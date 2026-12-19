@@ -1,0 +1,31 @@
+@page "/"
+@inject NotificationService NotificationService
+
+<PageTitle>VetApp — Gestão Sanitária e Clínica</PageTitle>
+
+<RadzenStack Gap="1rem" class="rz-p-4">
+    <RadzenText TextStyle="TextStyle.H4" TagName="TagName.H1">VetApp PWA</RadzenText>
+    <RadzenText TextStyle="TextStyle.Body1">
+        Gestão sanitária e clínica para animais de grande porte.
+    </RadzenText>
+    <RadzenButton Text="Validar Radzen Blazor"
+                  Icon="check_circle"
+                  ButtonStyle="ButtonStyle.Primary"
+                  Click="@OnValidarClick" />
+</RadzenStack>
+
+@code {
+    /// <summary>
+    /// Exibe uma notificação confirmando que os componentes do Radzen Blazor estão operacionais.
+    /// </summary>
+    private void OnValidarClick()
+    {
+        NotificationService.Notify(new NotificationMessage
+        {
+            Severity = NotificationSeverity.Success,
+            Summary = "Radzen Blazor ativo",
+            Detail = "Tema Material configurado com sucesso no VetApp PWA.",
+            Duration = 4000
+        });
+    }
+}

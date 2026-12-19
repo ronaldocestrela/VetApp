@@ -16,7 +16,7 @@ Este documento especifica em profundidade cada fase, tarefa macro e subtarefa pa
 *Objetivo: Estabelecer a solução em Monólito Modular (.NET 10), banco SQL Server 2025, padrão `Result<T>`, segurança via `.env`, OpenAPI com Scalar e documentação viva.*
 
 ### 1.1. Setup da Solução e Projetos (.NET 10)
-* [ ] **1.1.1. Criação da Solution e Estrutura de Pastas**
+* [x] **1.1.1. Criação da Solution e Estrutura de Pastas**
   * **Especificação:** Criar `VetApp.sln` com pastas lógicas `src/` e `tests/`.
   * **Subprojetos obrigatórios:**
     * `src/VetApp.Api`: ASP.NET Core Web API (.NET 10), ponto de entrada HTTP e composição de DI dos módulos.
@@ -24,10 +24,10 @@ Este documento especifica em profundidade cada fase, tarefa macro e subtarefa pa
     * `src/VetApp.Shared`: Biblioteca de classes com DTOs públicos, Enums compartilhados, `Result<T>` e contratos de validação.
     * `tests/VetApp.Tests.Unit`: Testes unitários utilizando **xUnit** e **NUnit**.
     * `tests/VetApp.Tests.Integration`: Testes de integração utilizando `WebApplicationFactory<Program>`, SQL Server 2025 (ou container/banco de teste) e validação de contratos HTTP.
-* [ ] **1.1.2. Configuração do OpenAPI Nativo e Scalar no `VetApp.Api`**
+* [x] **1.1.2. Configuração do OpenAPI Nativo e Scalar no `VetApp.Api`**
   * **Especificação:** Habilitar `AddOpenApi()` nativo do .NET 10 e registrar a interface visual do **Scalar** (`MapScalarApiReference()`).
   * **Detalhes técnicos:** Configurar suporte a autenticação **Bearer JWT** no documento OpenAPI para permitir testes autenticados diretamente pelo Scalar. Garantir que os comentários XML (`<summary>`) sejam gerados (`GenerateDocumentationFile=true`) e incluídos no schema.
-* [ ] **1.1.3. Instalação e Configuração do Radzen Blazor no `VetApp.Client`**
+* [x] **1.1.3. Instalação e Configuração do Radzen Blazor no `VetApp.Client`**
   * **Especificação:** Adicionar pacote `Radzen.Blazor`, registrar serviços (`AddRadzenComponents()`), incluir CSS do tema escolhido e `<RadzenComponents />` no layout principal (`MainLayout.razor`).
   * **Critério de aceite:** Aplicação Blazor WASM compila e renderiza um componente `RadzenButton` sem erros no console.
 
