@@ -1,0 +1,25 @@
+# Architecture Decision Records (ADRs) — VetApp
+
+Este diretório concentra os **Architecture Decision Records (ADRs)** do **VetApp**, mantendo a documentação viva das decisões arquiteturais mais relevantes do projeto.
+
+## Convenções
+
+- **Nomenclatura:** `NNNN-titulo-em-kebab-case.md` (numeração sequencial de 4 dígitos, ex.: `0005-geracao-pdf-atendimento.md`).
+- **Template obrigatório:** toda nova decisão deve partir de [template.md](./template.md), mantendo as seções `Status`, `Data`, `Contexto`, `Decisão` e `Consequências`.
+- **Ciclo de vida (`Status`):**
+  - `Proposto` — em discussão ou aguardando validação;
+  - `Aceito` — decisão vigente adotada pelo time;
+  - `Rejeitado` — alternativa avaliada e descartada;
+  - `Substituído por ADR-XXXX` — substituído por uma decisão posterior (sem apagar o histórico);
+  - `Obsoleto` — deixou de se aplicar por mudança de contexto.
+- **Segurança:** nunca inclua credenciais, strings de conexão reais ou chaves secretas em ADRs.
+
+## Índice de ADRs
+
+| ID | Título | Status | Data | Arquivo |
+| :--- | :--- | :--- | :--- | :--- |
+| Template | Modelo Padrão de ADR | Referência | 2026-12-20 | [template.md](./template.md) |
+| ADR-0001 | Monólito Modular com Injeção de Dependência Padrão do .NET | Aceito | 2026-12-20 | [0001-monolito-modular-com-di-padrao.md](./0001-monolito-modular-com-di-padrao.md) |
+| ADR-0002 | Autenticação com ASP.NET Core Identity e JWT Bearer Token | Aceito | 2026-12-20 | [0002-autenticacao-identity-jwt.md](./0002-autenticacao-identity-jwt.md) |
+| ADR-0003 | Estratégia Offline PWA com LocalStorage e SQLite WASM | Aceito | 2026-12-20 | [0003-estrategia-offline-localstorage-sqlite.md](./0003-estrategia-offline-localstorage-sqlite.md) |
+| ADR-0004 | Padrão `Result<T>` para Fluxo de Negócio e TDD Obrigatório | Aceito | 2026-12-20 | [0004-padrao-result-t-e-tdd.md](./0004-padrao-result-t-e-tdd.md) |

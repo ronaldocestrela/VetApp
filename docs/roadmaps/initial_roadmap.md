@@ -51,11 +51,11 @@ Este documento especifica em profundidade cada fase, tarefa macro e subtarefa pa
   * **Isolamento por Schema no Monólito Modular:** Definir schemas distintos no mesmo banco (`identity`, `animais`, `vacinacao`, `acesso`, `clinico`) para garantir separação lógica estrita entre módulos.
 
 ### 1.3. Documentação Viva e ADRs Iniciais (`docs/adr/`)
-* [ ] **1.3.1. Criar template padrão de ADR** contendo: *Título, Status, Data, Contexto, Decisão e Consequências*.
-* [ ] **1.3.2. `0001-monolito-modular-com-di-padrao.md`:** Documentar isolamento de módulos, proibição de acesso cruzado a `DbContext` e uso exclusivo de interfaces públicas via DI padrão do .NET.
-* [ ] **1.3.3. `0002-autenticacao-identity-jwt.md`:** Documentar ASP.NET Core Identity + JWT Bearer Token e separação de roles (`Proprietario`, `Veterinario`).
-* [ ] **1.3.4. `0003-estrategia-offline-localstorage-sqlite.md`:** Documentar armazenamento de token/preferências no `LocalStorage` e rascunhos/cache clínico no `SQLite` WASM.
-* [ ] **1.3.5. `0004-padrao-result-t-e-tdd.md`:** Documentar abolição de exceções para fluxo de negócio e obrigatoriedade do ciclo TDD com xUnit/NUnit.
+* [x] **1.3.1. Criar template padrão de ADR** contendo: *Título, Status, Data, Contexto, Decisão e Consequências*.
+* [x] **1.3.2. `0001-monolito-modular-com-di-padrao.md`:** Documentar isolamento de módulos, proibição de acesso cruzado a `DbContext` e uso exclusivo de interfaces públicas via DI padrão do .NET.
+* [x] **1.3.3. `0002-autenticacao-identity-jwt.md`:** Documentar ASP.NET Core Identity + JWT Bearer Token e separação de roles (`Proprietario`, `Veterinario`).
+* [x] **1.3.4. `0003-estrategia-offline-localstorage-sqlite.md`:** Documentar armazenamento de token/preferências no `LocalStorage` e rascunhos/cache clínico no `SQLite` WASM.
+* [x] **1.3.5. `0004-padrao-result-t-e-tdd.md`:** Documentar abolição de exceções para fluxo de negócio e obrigatoriedade do ciclo TDD com xUnit/NUnit.
 
 ---
 

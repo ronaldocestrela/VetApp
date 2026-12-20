@@ -1,0 +1,100 @@
+using NUnit.Framework;
+
+namespace VetApp.Tests.Unit.Documentation;
+
+/// <summary>
+/// Testes unitários em NUnit que validam a existência e a estrutura mínima dos ADRs em <c>docs/adr/</c>.
+/// </summary>
+[TestFixture]
+public sealed class AdrDocumentationNUnitTests
+{
+    private static readonly string[] ArquivosAdrObrigatorios =
+    [
+        "template.md",
+        "0001-monolito-modular-com-di-padrao.md",
+        "0002-autenticacao-identity-jwt.md",
+        "0003-estrategia-offline-localstorage-sqlite.md",
+        "0004-padrao-result-t-e-tdd.md"
+    ];
+
+    private static readonly string[] SecoesObrigatorias =
+    [
+        "## Status",
+        "## Data",
+        "## Contexto",
+        "## Decisão",
+        "## Consequências"
+    ];
+
+    /// <summary>
+    /// Garante que o índice <c>docs/adr/README.md</c> existe e referencia o template e todos os ADRs iniciais.
+    /// </summary>
+    [Test]
+    public void IndiceAdr_DeveExistirEReferenciarTodosOsArquivosObrigatorios()
+    {
+        var diretorioAdr = ObterDiretorioAdr();
+        var caminhoIndice = Path.Combine(diretorioAdr, "README.md");
+
+        Assert.That(File.Exists(caminhoIndice), Is.True, $"Arquivo de índice não encontrado em '{caminhoIndice}'.");
+
+        var conteudo = File.ReadAllText(caminhoIndice);
+
+        foreach (var arquivo in ArquivosAdrObrigatorios)
+        {
+            Assert.That(
+                conteudo,
+                Does.Contain(arquivo),
+                $"O índice 'docs/adr/README.md' deve referenciar '{arquivo}'.");
+        }
+    }
+
+    /// <summary>
+    /// Garante que o template e cada ADR inicial existem e contêm título H1 e todas as seções obrigatórias.
+    /// </summary>
+    /// <param name="nomeArquivo">Nome do arquivo Markdown esperado em <c>docs/adr/</c>.</param>
+    [TestCase("template.md")]
+    [TestCase("0001-monolito-modular-com-di-padrao.md")]
+    [TestCase("0002-autenticacao-identity-jwt.md")]
+    [TestCase("0003-estrategia-offline-localstorage-sqlite.md")]
+    [TestCase("0004-padrao-result-t-e-tdd.md")]
+    public void DocumentoAdr_DeveExistirEConterSecoesObrigatorias(string nomeArquivo)
+    {
+        var diretorioAdr = ObterDiretorioAdr();
+        var caminhoArquivo = Path.Combine(diretorioAdr, nomeArquivo);
+
+        Assert.That(File.Exists(caminhoArquivo), Is.True, $"Documento ADR não encontrado em '{caminhoArquivo}'.");
+
+        var conteudo = File.ReadAllText(caminhoArquivo);
+        var primeiraLinhaNaoVazia = conteudo
+            .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+            .FirstOrDefault() ?? string.Empty;
+
+        Assert.That(
+            primeiraLinhaNaoVazia,
+            Does.StartWith("# "),
+            $"O documento '{nomeArquivo}' deve iniciar com um título Markdown H1 ('# ...').");
+
+        foreach (var secao in SecoesObrigatorias)
+        {
+            Assert.That(
+                conteudo,
+                Does.Contain(secao),
+                $"O documento '{nomeArquivo}' deve conter a seção obrigatória '{secao}'.");
+        }
+    }
+
+    private static string ObterDiretorioAdr()
+    {
+        // Percorre os diretórios ancestrais a partir do diretório de execução até localizar VetApp.sln.
+        var atual = new DirectoryInfo(AppContext.BaseDirectory);
+
+        while (atual is not null && !File.Exists(Path.Combine(atual.FullName, "VetApp.sln")))
+        {
+            atual = atual.Parent;
+        }
+
+        Assert.That(atual, Is.Not.Null, "Não foi possível localizar a raiz do repositório contendo 'VetApp.sln'.");
+
+        return Path.Combine(atual!.FullName, "docs", "adr");
+    }
+}
