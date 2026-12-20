@@ -1,0 +1,111 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using Microsoft.AspNetCore.Mvc;
+using VetApp.Api.Extensions;
+using VetApp.Modules.Identidade.Services;
+using VetApp.Shared.Contracts.Identidade;
+using VetApp.Shared.Results;
+
+namespace VetApp.Api.Endpoints;
+
+/// <summary>
+/// Define os endpoints de autenticação, registro de perfis e consulta de sessão em <c>/api/v1/auth</c>.
+/// </summary>
+public static class AuthEndpoints
+{
+    /// <summary>
+    /// Mapeia o grupo de rotas de autenticação em <c>/api/v1/auth</c>.
+    /// </summary>
+    /// <param name="app">Construtor de rotas da aplicação ASP.NET Core.</param>
+    /// <returns>O próprio <see cref="IEndpointRouteBuilder"/> para encadeamento.</returns>
+    public static IEndpointRouteBuilder MapAuthEndpoints(this IEndpointRouteBuilder app)
+    {
+        var group = app
+            .MapGroup("/api/v1/auth")
+            .WithTags("Autenticação");
+
+        group.MapPost("/registrar-proprietario", RegistrarProprietarioAsync)
+            .AllowAnonymous()
+            .WithName("RegistrarProprietario")
+            .WithSummary("Registra um novo usuário com perfil de proprietário.")
+            .WithDescription("Cria a conta no ASP.NET Core Identity, atribui a role Proprietario, persiste o ProprietarioPerfil e retorna um token JWT.")
+            .Produces<AuthResponseDto>(StatusCodes.Status201Created)
+            .Produces<ProblemDetails>(StatusCodes.Status400BadRequest)
+            .Produces<ProblemDetails>(StatusCodes.Status409Conflict);
+
+        group.MapPost("/registrar-veterinario", RegistrarVeterinarioAsync)
+            .AllowAnonymous()
+            .WithName("RegistrarVeterinario")
+            .WithSummary("Registra um novo usuário com perfil de médico veterinário.")
+            .WithDescription("Valida o formato e a unicidade composta (CRMV + UF), cria a conta, atribui a role Veterinario, persiste o VeterinarioPerfil e retorna um token JWT.")
+            .Produces<AuthResponseDto>(StatusCodes.Status201Created)
+            .Produces<ProblemDetails>(StatusCodes.Status400BadRequest)
+            .Produces<ProblemDetails>(StatusCodes.Status409Conflict);
+
+        group.MapPost("/login", LoginAsync)
+            .AllowAnonymous()
+            .WithName("Login")
+            .WithSummary("Autentica um usuário cadastrado via e-mail e senha.")
+            .WithDescription("Valida as credenciais informadas e retorna um token JWT Bearer junto aos dados básicos do perfil.")
+            .Produces<AuthResponseDto>(StatusCodes.Status200OK)
+            .Produces<ProblemDetails>(StatusCodes.Status400BadRequest)
+            .Produces<ProblemDetails>(StatusCodes.Status401Unauthorized);
+
+        group.MapGet("/me", ObterPerfilAtualAsync)
+            .RequireAuthorization()
+            .WithName("ObterPerfilAtual")
+            .WithSummary("Retorna o perfil completo do usuário autenticado.")
+            .WithDescription("Requer um token JWT Bearer válido e retorna os dados básicos da conta junto ao perfil complementar (Proprietário ou Veterinário).")
+            .Produces<UsuarioMeDto>(StatusCodes.Status200OK)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces<ProblemDetails>(StatusCodes.Status404NotFound);
+
+        return app;
+    }
+
+    private static async Task<IResult> RegistrarProprietarioAsync(
+        [FromBody] RegistrarProprietarioRequest request,
+        IAuthService authService,
+        CancellationToken cancellationToken)
+    {
+        var result = await authService.RegistrarProprietarioAsync(request, cancellationToken);
+        return result.ToCreatedHttpResult("/api/v1/auth/me");
+    }
+
+    private static async Task<IResult> RegistrarVeterinarioAsync(
+        [FromBody] RegistrarVeterinarioRequest request,
+        IAuthService authService,
+        CancellationToken cancellationToken)
+    {
+        var result = await authService.RegistrarVeterinarioAsync(request, cancellationToken);
+        return result.ToCreatedHttpResult("/api/v1/auth/me");
+    }
+
+    private static async Task<IResult> LoginAsync(
+        [FromBody] LoginRequest request,
+        IAuthService authService,
+        CancellationToken cancellationToken)
+    {
+        var result = await authService.LoginAsync(request, cancellationToken);
+        return result.ToHttpResult();
+    }
+
+    private static async Task<IResult> ObterPerfilAtualAsync(
+        ClaimsPrincipal user,
+        IAuthService authService,
+        CancellationToken cancellationToken)
+    {
+        var subject = user.FindFirstValue(JwtRegisteredClaimNames.Sub)
+            ?? user.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        if (!Guid.TryParse(subject, out var userId))
+        {
+            return Result.Failure<UsuarioMeDto>(
+                Error.Unauthorized("Identidade.TokenInvalido", "Não foi possível identificar o usuário a partir do token JWT."))
+                .ToHttpResult();
+        }
+
+        var result = await authService.ObterPerfilAtualAsync(userId, cancellationToken);
+        return result.ToHttpResult();
+    }
+}

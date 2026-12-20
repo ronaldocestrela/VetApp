@@ -1,0 +1,58 @@
+@page "/meus-animais"
+@attribute [Authorize(Roles = VetAppRoles.Proprietario)]
+@inject AuthApiClient AuthApiClient
+
+<PageTitle>Meus Animais — VetApp</PageTitle>
+
+<RadzenStack Gap="1rem">
+    <RadzenText TextStyle="TextStyle.H4" TagName="TagName.H1" class="rz-mb-0">
+        Meus Animais
+    </RadzenText>
+
+    @if (_carregando)
+    {
+        <RadzenProgressBarCircular ShowValue="false" Mode="ProgressBarMode.Indeterminate" />
+    }
+    else if (_perfil is not null)
+    {
+        <RadzenCard>
+            <RadzenStack Gap="0.5rem">
+                <RadzenBadge BadgeStyle="BadgeStyle.Primary" Text="Proprietário" Style="width: fit-content;" />
+                <RadzenText TextStyle="TextStyle.H6" class="rz-mb-0">@_perfil.NomeCompleto</RadzenText>
+                <RadzenText TextStyle="TextStyle.Body2">@_perfil.Email · @_perfil.Telefone</RadzenText>
+
+                @if (_perfil.Proprietario is not null && !string.IsNullOrWhiteSpace(_perfil.Proprietario.NomePropriedade))
+                {
+                    <RadzenText TextStyle="TextStyle.Body2">
+                        Propriedade: @_perfil.Proprietario.NomePropriedade
+                        @if (!string.IsNullOrWhiteSpace(_perfil.Proprietario.Cidade))
+                        {
+                            @($" — {_perfil.Proprietario.Cidade}/{_perfil.Proprietario.Estado}")
+                        }
+                    </RadzenText>
+                }
+            </RadzenStack>
+        </RadzenCard>
+    }
+
+    <RadzenAlert AlertStyle="AlertStyle.Info" Variant="Variant.Flat" Shade="Shade.Lighter">
+        O cadastro e gestão completa de animais e vacinação será habilitado na Fase 3 do VetApp.
+    </RadzenAlert>
+</RadzenStack>
+
+@code {
+    private UsuarioMeDto? _perfil;
+    private bool _carregando = true;
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await AuthApiClient.ObterPerfilAtualAsync();
+        if (result.IsSuccess)
+        {
+            _perfil = result.Value;
+        }
+
+        _carregando = false;
+    }
+}

@@ -1,0 +1,207 @@
+using System.ComponentModel.DataAnnotations;
+
+namespace VetApp.Shared.Contracts.Identidade;
+
+/// <summary>
+/// Dados necessários para registrar um novo usuário com perfil de proprietário.
+/// </summary>
+public sealed class RegistrarProprietarioRequest
+{
+    /// <summary>
+    /// Nome completo do proprietário (obrigatório, máximo 150 caracteres).
+    /// </summary>
+    [Required(ErrorMessage = "O nome completo é obrigatório.")]
+    [StringLength(150, ErrorMessage = "O nome completo deve ter no máximo 150 caracteres.")]
+    public string NomeCompleto { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Endereço de e-mail utilizado como credencial de acesso.
+    /// </summary>
+    [Required(ErrorMessage = "O e-mail é obrigatório.")]
+    [EmailAddress(ErrorMessage = "Informe um endereço de e-mail válido.")]
+    [StringLength(256, ErrorMessage = "O e-mail deve ter no máximo 256 caracteres.")]
+    public string Email { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Telefone de contato do proprietário (obrigatório, máximo 20 caracteres).
+    /// </summary>
+    [Required(ErrorMessage = "O telefone é obrigatório.")]
+    [StringLength(20, ErrorMessage = "O telefone deve ter no máximo 20 caracteres.")]
+    public string Telefone { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Senha de acesso do usuário.
+    /// </summary>
+    [Required(ErrorMessage = "A senha é obrigatória.")]
+    [MinLength(8, ErrorMessage = "A senha deve ter no mínimo 8 caracteres.")]
+    public string Senha { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Nome da fazenda, sítio ou propriedade rural (opcional, máximo 150 caracteres).
+    /// </summary>
+    [StringLength(150, ErrorMessage = "O nome da propriedade deve ter no máximo 150 caracteres.")]
+    public string? NomePropriedade { get; set; }
+
+    /// <summary>
+    /// Endereço da propriedade rural (opcional, máximo 300 caracteres).
+    /// </summary>
+    [StringLength(300, ErrorMessage = "O endereço da propriedade deve ter no máximo 300 caracteres.")]
+    public string? EnderecoPropriedade { get; set; }
+
+    /// <summary>
+    /// Cidade onde se localiza a propriedade (opcional, máximo 100 caracteres).
+    /// </summary>
+    [StringLength(100, ErrorMessage = "A cidade deve ter no máximo 100 caracteres.")]
+    public string? Cidade { get; set; }
+
+    /// <summary>
+    /// Sigla da Unidade Federativa (UF) da propriedade (opcional, 2 caracteres).
+    /// </summary>
+    [StringLength(2, MinimumLength = 2, ErrorMessage = "O estado (UF) deve conter exatamente 2 letras.")]
+    public string? Estado { get; set; }
+}
+
+/// <summary>
+/// Dados necessários para registrar um novo usuário com perfil de médico veterinário.
+/// </summary>
+public sealed class RegistrarVeterinarioRequest
+{
+    /// <summary>
+    /// Nome completo do médico veterinário (obrigatório, máximo 150 caracteres).
+    /// </summary>
+    [Required(ErrorMessage = "O nome completo é obrigatório.")]
+    [StringLength(150, ErrorMessage = "O nome completo deve ter no máximo 150 caracteres.")]
+    public string NomeCompleto { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Endereço de e-mail utilizado como credencial de acesso.
+    /// </summary>
+    [Required(ErrorMessage = "O e-mail é obrigatório.")]
+    [EmailAddress(ErrorMessage = "Informe um endereço de e-mail válido.")]
+    [StringLength(256, ErrorMessage = "O e-mail deve ter no máximo 256 caracteres.")]
+    public string Email { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Telefone de contato do veterinário (obrigatório, máximo 20 caracteres).
+    /// </summary>
+    [Required(ErrorMessage = "O telefone é obrigatório.")]
+    [StringLength(20, ErrorMessage = "O telefone deve ter no máximo 20 caracteres.")]
+    public string Telefone { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Senha de acesso do usuário.
+    /// </summary>
+    [Required(ErrorMessage = "A senha é obrigatória.")]
+    [MinLength(8, ErrorMessage = "A senha deve ter no mínimo 8 caracteres.")]
+    public string Senha { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Número de registro no Conselho Regional de Medicina Veterinária (obrigatório, máximo 30 caracteres).
+    /// </summary>
+    [Required(ErrorMessage = "O número do CRMV é obrigatório.")]
+    [StringLength(30, ErrorMessage = "O CRMV deve ter no máximo 30 caracteres.")]
+    public string Crmv { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Sigla da Unidade Federativa (UF) de emissão do CRMV (obrigatório, 2 caracteres).
+    /// </summary>
+    [Required(ErrorMessage = "A UF do CRMV é obrigatória.")]
+    [StringLength(2, MinimumLength = 2, ErrorMessage = "A UF do CRMV deve conter exatamente 2 letras.")]
+    public string UfCrmv { get; set; } = string.Empty;
+}
+
+/// <summary>
+/// Credenciais enviadas para autenticação via e-mail e senha.
+/// </summary>
+public sealed class LoginRequest
+{
+    /// <summary>
+    /// Endereço de e-mail cadastrado.
+    /// </summary>
+    [Required(ErrorMessage = "O e-mail é obrigatório.")]
+    [EmailAddress(ErrorMessage = "Informe um endereço de e-mail válido.")]
+    public string Email { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Senha cadastrada do usuário.
+    /// </summary>
+    [Required(ErrorMessage = "A senha é obrigatória.")]
+    public string Senha { get; set; } = string.Empty;
+}
+
+/// <summary>
+/// Resposta padronizada de autenticação contendo o token JWT e o resumo do usuário autenticado.
+/// </summary>
+/// <param name="AccessToken">Token JWT assinado com HMAC-SHA256.</param>
+/// <param name="ExpiraEmUtc">Instante UTC de expiração do token JWT.</param>
+/// <param name="Usuario">Dados básicos do usuário autenticado.</param>
+public sealed record AuthResponseDto(
+    string AccessToken,
+    DateTimeOffset ExpiraEmUtc,
+    UsuarioResumoDto Usuario);
+
+/// <summary>
+/// Resumo dos dados de identificação de um usuário autenticado.
+/// </summary>
+/// <param name="Id">Identificador único do usuário.</param>
+/// <param name="NomeCompleto">Nome completo do usuário.</param>
+/// <param name="Email">E-mail do usuário.</param>
+/// <param name="TipoPerfil">Tipo de perfil (<see cref="TipoPerfilUsuario"/>).</param>
+/// <param name="Role">Role principal atribuída ao usuário.</param>
+/// <param name="Crmv">Número do CRMV, quando aplicável ao perfil veterinário.</param>
+/// <param name="UfCrmv">UF do CRMV, quando aplicável ao perfil veterinário.</param>
+public sealed record UsuarioResumoDto(
+    Guid Id,
+    string NomeCompleto,
+    string Email,
+    TipoPerfilUsuario TipoPerfil,
+    string Role,
+    string? Crmv = null,
+    string? UfCrmv = null);
+
+/// <summary>
+/// Dados complementares do perfil de proprietário.
+/// </summary>
+/// <param name="NomePropriedade">Nome da fazenda ou propriedade.</param>
+/// <param name="EnderecoPropriedade">Endereço completo da propriedade.</param>
+/// <param name="Cidade">Cidade da propriedade.</param>
+/// <param name="Estado">UF da propriedade.</param>
+public sealed record ProprietarioPerfilDto(
+    string? NomePropriedade,
+    string? EnderecoPropriedade,
+    string? Cidade,
+    string? Estado);
+
+/// <summary>
+/// Dados complementares do perfil de médico veterinário.
+/// </summary>
+/// <param name="Crmv">Número de registro no CRMV.</param>
+/// <param name="UfCrmv">Unidade Federativa do CRMV.</param>
+public sealed record VeterinarioPerfilDto(
+    string Crmv,
+    string UfCrmv);
+
+/// <summary>
+/// Representa o perfil completo do usuário autenticado retornado pelo endpoint <c>GET /api/v1/auth/me</c>.
+/// </summary>
+/// <param name="Id">Identificador único do usuário.</param>
+/// <param name="NomeCompleto">Nome completo do usuário.</param>
+/// <param name="Email">Endereço de e-mail do usuário.</param>
+/// <param name="Telefone">Telefone de contato do usuário.</param>
+/// <param name="TipoPerfil">Tipo de perfil do usuário.</param>
+/// <param name="Role">Role principal do usuário.</param>
+/// <param name="Ativo">Indica se a conta está ativa.</param>
+/// <param name="DataCriacaoUtc">Data e hora UTC de criação da conta.</param>
+/// <param name="Proprietario">Dados complementares de proprietário, quando aplicável.</param>
+/// <param name="Veterinario">Dados complementares de veterinário, quando aplicável.</param>
+public sealed record UsuarioMeDto(
+    Guid Id,
+    string NomeCompleto,
+    string Email,
+    string Telefone,
+    TipoPerfilUsuario TipoPerfil,
+    string Role,
+    bool Ativo,
+    DateTimeOffset DataCriacaoUtc,
+    ProprietarioPerfilDto? Proprietario = null,
+    VeterinarioPerfilDto? Veterinario = null);

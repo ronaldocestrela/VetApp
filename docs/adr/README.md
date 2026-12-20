@@ -23,3 +23,4 @@ Este diretório concentra os **Architecture Decision Records (ADRs)** do **VetAp
 | ADR-0002 | Autenticação com ASP.NET Core Identity e JWT Bearer Token | Aceito | 2026-12-20 | [0002-autenticacao-identity-jwt.md](./0002-autenticacao-identity-jwt.md) |
 | ADR-0003 | Estratégia Offline PWA com LocalStorage e SQLite WASM | Aceito | 2026-12-20 | [0003-estrategia-offline-localstorage-sqlite.md](./0003-estrategia-offline-localstorage-sqlite.md) |
 | ADR-0004 | Padrão `Result<T>` para Fluxo de Negócio e TDD Obrigatório | Aceito | 2026-12-20 | [0004-padrao-result-t-e-tdd.md](./0004-padrao-result-t-e-tdd.md) |
+| ADR-0005 | Isolamento Físico de Módulos, Unicidade Composta de CRMV e Testes com SQLite In-Memory | Aceito | 2026-12-20 | [0005-isolamento-fisico-modulos-e-identidade.md](./0005-isolamento-fisico-modulos-e-identidade.md) |

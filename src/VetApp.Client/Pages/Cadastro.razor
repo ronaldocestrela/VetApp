@@ -1,0 +1,194 @@
+@page "/cadastro"
+@inject AuthApiClient AuthApiClient
+@inject NotificationService NotificationService
+@inject NavigationManager Navigation
+
+<PageTitle>Cadastro — VetApp</PageTitle>
+
+<RadzenStack AlignItems="AlignItems.Center" JustifyContent="JustifyContent.Center" class="rz-my-6">
+    <RadzenCard Style="width: 100%; max-width: 560px;">
+        <RadzenStack Gap="1rem">
+            <RadzenText TextStyle="TextStyle.H4" TagName="TagName.H1" class="rz-mb-0">
+                Criar conta no VetApp
+            </RadzenText>
+            <RadzenText TextStyle="TextStyle.Body2" Style="color: var(--rz-text-secondary-color);">
+                Selecione seu perfil para preencher os dados adequados.
+            </RadzenText>
+
+            <RadzenSelectBar TValue="TipoPerfilUsuario" @bind-Value="@_perfilSelecionado" Style="width: 100%;">
+                <Items>
+                    <RadzenSelectBarItem Text="Sou Proprietário" Value="TipoPerfilUsuario.Proprietario" />
+                    <RadzenSelectBarItem Text="Sou Veterinário" Value="TipoPerfilUsuario.Veterinario" />
+                </Items>
+            </RadzenSelectBar>
+
+            <RadzenTemplateForm TItem="CadastroFormModel" Data="@_model" Submit="@CadastrarAsync">
+                <RadzenStack Gap="0.9rem">
+                    <RadzenFormField Text="Nome completo" Variant="Variant.Outlined" Style="width: 100%;">
+                        <RadzenTextBox Name="NomeCompleto" @bind-Value="@_model.NomeCompleto" MaxLength="150" Style="width: 100%;" />
+                    </RadzenFormField>
+                    <RadzenRequiredValidator Component="NomeCompleto" Text="O nome completo é obrigatório." />
+
+                    <RadzenFormField Text="E-mail" Variant="Variant.Outlined" Style="width: 100%;">
+                        <RadzenTextBox Name="Email" @bind-Value="@_model.Email" MaxLength="256" Style="width: 100%;" AutoCompleteType="AutoCompleteType.Email" />
+                    </RadzenFormField>
+                    <RadzenRequiredValidator Component="Email" Text="O e-mail é obrigatório." />
+                    <RadzenEmailValidator Component="Email" Text="Informe um e-mail válido." />
+
+                    <RadzenFormField Text="Telefone" Variant="Variant.Outlined" Style="width: 100%;">
+                        <RadzenTextBox Name="Telefone" @bind-Value="@_model.Telefone" MaxLength="20" Style="width: 100%;" />
+                    </RadzenFormField>
+                    <RadzenRequiredValidator Component="Telefone" Text="O telefone é obrigatório." />
+
+                    <RadzenFormField Text="Senha (mínimo 8 caracteres, com maiúscula, minúscula e número)" Variant="Variant.Outlined" Style="width: 100%;">
+                        <RadzenPassword Name="Senha" @bind-Value="@_model.Senha" Style="width: 100%;" AutoCompleteType="AutoCompleteType.NewPassword" />
+                    </RadzenFormField>
+                    <RadzenRequiredValidator Component="Senha" Text="A senha é obrigatória." />
+                    <RadzenLengthValidator Component="Senha" Min="8" Text="A senha deve ter no mínimo 8 caracteres." />
+
+                    @if (_perfilSelecionado == TipoPerfilUsuario.Proprietario)
+                    {
+                        <RadzenText TextStyle="TextStyle.Subtitle2" class="rz-mt-2 rz-mb-0">
+                            Dados da Propriedade (opcional)
+                        </RadzenText>
+
+                        <RadzenFormField Text="Nome da propriedade" Variant="Variant.Outlined" Style="width: 100%;">
+                            <RadzenTextBox Name="NomePropriedade" @bind-Value="@_model.NomePropriedade" MaxLength="150" Style="width: 100%;" />
+                        </RadzenFormField>
+
+                        <RadzenFormField Text="Endereço da propriedade" Variant="Variant.Outlined" Style="width: 100%;">
+                            <RadzenTextBox Name="EnderecoPropriedade" @bind-Value="@_model.EnderecoPropriedade" MaxLength="300" Style="width: 100%;" />
+                        </RadzenFormField>
+
+                        <RadzenRow Gap="0.75rem">
+                            <RadzenColumn Size="12" SizeSM="8">
+                                <RadzenFormField Text="Cidade" Variant="Variant.Outlined" Style="width: 100%;">
+                                    <RadzenTextBox Name="Cidade" @bind-Value="@_model.Cidade" MaxLength="100" Style="width: 100%;" />
+                                </RadzenFormField>
+                            </RadzenColumn>
+                            <RadzenColumn Size="12" SizeSM="4">
+                                <RadzenFormField Text="Estado (UF)" Variant="Variant.Outlined" Style="width: 100%;">
+                                    <RadzenTextBox Name="Estado" @bind-Value="@_model.Estado" MaxLength="2" Style="width: 100%;" />
+                                </RadzenFormField>
+                            </RadzenColumn>
+                        </RadzenRow>
+                    }
+                    else
+                    {
+                        <RadzenText TextStyle="TextStyle.Subtitle2" class="rz-mt-2 rz-mb-0">
+                            Registro Profissional
+                        </RadzenText>
+
+                        <RadzenRow Gap="0.75rem">
+                            <RadzenColumn Size="12" SizeSM="8">
+                                <RadzenFormField Text="Número do CRMV" Variant="Variant.Outlined" Style="width: 100%;">
+                                    <RadzenTextBox Name="Crmv" @bind-Value="@_model.Crmv" MaxLength="30" Style="width: 100%;" />
+                                </RadzenFormField>
+                                <RadzenRequiredValidator Component="Crmv" Text="O número do CRMV é obrigatório." />
+                            </RadzenColumn>
+                            <RadzenColumn Size="12" SizeSM="4">
+                                <RadzenFormField Text="UF do CRMV" Variant="Variant.Outlined" Style="width: 100%;">
+                                    <RadzenTextBox Name="UfCrmv" @bind-Value="@_model.UfCrmv" MaxLength="2" Style="width: 100%;" />
+                                </RadzenFormField>
+                                <RadzenRequiredValidator Component="UfCrmv" Text="A UF é obrigatória." />
+                                <RadzenLengthValidator Component="UfCrmv" Min="2" Max="2" Text="Informe 2 letras." />
+                            </RadzenColumn>
+                        </RadzenRow>
+                    }
+
+                    <RadzenButton ButtonType="ButtonType.Submit"
+                                  Text="Finalizar Cadastro"
+                                  Icon="person_add"
+                                  ButtonStyle="ButtonStyle.Primary"
+                                  IsBusy="@_enviando"
+                                  BusyText="Cadastrando..."
+                                  Style="width: 100%;" />
+                </RadzenStack>
+            </RadzenTemplateForm>
+
+            <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.Center" Gap="0.25rem">
+                <RadzenText TextStyle="TextStyle.Body2">Já possui conta?</RadzenText>
+                <RadzenLink Path="/login" Text="Entrar" />
+            </RadzenStack>
+        </RadzenStack>
+    </RadzenCard>
+</RadzenStack>
+
+@code {
+    private TipoPerfilUsuario _perfilSelecionado = TipoPerfilUsuario.Proprietario;
+    private readonly CadastroFormModel _model = new();
+    private bool _enviando;
+
+    private async Task CadastrarAsync(CadastroFormModel form)
+    {
+        _enviando = true;
+        try
+        {
+            var result = _perfilSelecionado == TipoPerfilUsuario.Proprietario
+                ? await AuthApiClient.RegistrarProprietarioAsync(new RegistrarProprietarioRequest
+                {
+                    NomeCompleto = form.NomeCompleto,
+                    Email = form.Email,
+                    Telefone = form.Telefone,
+                    Senha = form.Senha,
+                    NomePropriedade = form.NomePropriedade,
+                    EnderecoPropriedade = form.EnderecoPropriedade,
+                    Cidade = form.Cidade,
+                    Estado = form.Estado
+                })
+                : await AuthApiClient.RegistrarVeterinarioAsync(new RegistrarVeterinarioRequest
+                {
+                    NomeCompleto = form.NomeCompleto,
+                    Email = form.Email,
+                    Telefone = form.Telefone,
+                    Senha = form.Senha,
+                    Crmv = form.Crmv,
+                    UfCrmv = form.UfCrmv
+                });
+
+            if (result.IsFailure)
+            {
+                NotificationService.Notify(new NotificationMessage
+                {
+                    Severity = NotificationSeverity.Error,
+                    Summary = "Erro no cadastro",
+                    Detail = result.Error.Message,
+                    Duration = 6000
+                });
+                return;
+            }
+
+            NotificationService.Notify(new NotificationMessage
+            {
+                Severity = NotificationSeverity.Success,
+                Summary = "Cadastro concluído!",
+                Detail = "Sua conta foi criada e autenticada com sucesso.",
+                Duration = 3500
+            });
+
+            var destino = result.Value.Usuario.Role == VetAppRoles.Veterinario
+                ? "/pacientes"
+                : "/meus-animais";
+
+            Navigation.NavigateTo(destino, replace: true);
+        }
+        finally
+        {
+            _enviando = false;
+        }
+    }
+
+    private sealed class CadastroFormModel
+    {
+        public string NomeCompleto { get; set; } = string.Empty;
+        public string Email { get; set; } = string.Empty;
+        public string Telefone { get; set; } = string.Empty;
+        public string Senha { get; set; } = string.Empty;
+        public string? NomePropriedade { get; set; }
+        public string? EnderecoPropriedade { get; set; }
+        public string? Cidade { get; set; }
+        public string? Estado { get; set; }
+        public string Crmv { get; set; } = string.Empty;
+        public string UfCrmv { get; set; } = string.Empty;
+    }
+}

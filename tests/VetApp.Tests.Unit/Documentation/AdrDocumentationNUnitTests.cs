@@ -14,7 +14,8 @@ public sealed class AdrDocumentationNUnitTests
         "0001-monolito-modular-com-di-padrao.md",
         "0002-autenticacao-identity-jwt.md",
         "0003-estrategia-offline-localstorage-sqlite.md",
-        "0004-padrao-result-t-e-tdd.md"
+        "0004-padrao-result-t-e-tdd.md",
+        "0005-isolamento-fisico-modulos-e-identidade.md"
     ];
 
     private static readonly string[] SecoesObrigatorias =
@@ -57,6 +58,7 @@ public sealed class AdrDocumentationNUnitTests
     [TestCase("0002-autenticacao-identity-jwt.md")]
     [TestCase("0003-estrategia-offline-localstorage-sqlite.md")]
     [TestCase("0004-padrao-result-t-e-tdd.md")]
+    [TestCase("0005-isolamento-fisico-modulos-e-identidade.md")]
     public void DocumentoAdr_DeveExistirEConterSecoesObrigatorias(string nomeArquivo)
     {
         var diretorioAdr = ObterDiretorioAdr();

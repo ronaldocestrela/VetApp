@@ -1,0 +1,90 @@
+@page "/login"
+@inject AuthApiClient AuthApiClient
+@inject NotificationService NotificationService
+@inject NavigationManager Navigation
+
+<PageTitle>Entrar — VetApp</PageTitle>
+
+<RadzenStack AlignItems="AlignItems.Center" JustifyContent="JustifyContent.Center" class="rz-my-6">
+    <RadzenCard Style="width: 100%; max-width: 440px;">
+        <RadzenStack Gap="1rem">
+            <RadzenText TextStyle="TextStyle.H4" TagName="TagName.H1" class="rz-mb-0">
+                Acessar VetApp
+            </RadzenText>
+            <RadzenText TextStyle="TextStyle.Body2" Style="color: var(--rz-text-secondary-color);">
+                Entre com seu e-mail e senha para gerenciar animais ou atendimentos clínicos.
+            </RadzenText>
+
+            <RadzenTemplateForm TItem="LoginRequest" Data="@_model" Submit="@EntrarAsync">
+                <RadzenStack Gap="1rem">
+                    <RadzenFormField Text="E-mail" Variant="Variant.Outlined" Style="width: 100%;">
+                        <RadzenTextBox Name="Email" @bind-Value="@_model.Email" Style="width: 100%;" AutoCompleteType="AutoCompleteType.Email" />
+                    </RadzenFormField>
+                    <RadzenRequiredValidator Component="Email" Text="O e-mail é obrigatório." />
+                    <RadzenEmailValidator Component="Email" Text="Informe um e-mail válido." />
+
+                    <RadzenFormField Text="Senha" Variant="Variant.Outlined" Style="width: 100%;">
+                        <RadzenPassword Name="Senha" @bind-Value="@_model.Senha" Style="width: 100%;" AutoCompleteType="AutoCompleteType.CurrentPassword" />
+                    </RadzenFormField>
+                    <RadzenRequiredValidator Component="Senha" Text="A senha é obrigatória." />
+
+                    <RadzenButton ButtonType="ButtonType.Submit"
+                                  Text="Entrar"
+                                  Icon="login"
+                                  ButtonStyle="ButtonStyle.Primary"
+                                  IsBusy="@_enviando"
+                                  BusyText="Autenticando..."
+                                  Style="width: 100%;" />
+                </RadzenStack>
+            </RadzenTemplateForm>
+
+            <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.Center" Gap="0.25rem">
+                <RadzenText TextStyle="TextStyle.Body2">Ainda não tem conta?</RadzenText>
+                <RadzenLink Path="/cadastro" Text="Cadastre-se aqui" />
+            </RadzenStack>
+        </RadzenStack>
+    </RadzenCard>
+</RadzenStack>
+
+@code {
+    private readonly LoginRequest _model = new();
+    private bool _enviando;
+
+    private async Task EntrarAsync(LoginRequest request)
+    {
+        _enviando = true;
+        try
+        {
+            var result = await AuthApiClient.LoginAsync(request);
+            if (result.IsFailure)
+            {
+                NotificationService.Notify(new NotificationMessage
+                {
+                    Severity = NotificationSeverity.Error,
+                    Summary = "Falha no login",
+                    Detail = result.Error.Message,
+                    Duration = 5000
+                });
+                return;
+            }
+
+            NotificationService.Notify(new NotificationMessage
+            {
+                Severity = NotificationSeverity.Success,
+                Summary = "Bem-vindo!",
+                Detail = $"Sessão iniciada como {result.Value.Usuario.NomeCompleto}.",
+                Duration = 3000
+            });
+
+            var destino = result.Value.Usuario.Role == VetAppRoles.Veterinario
+                ? "/pacientes"
+                : "/meus-animais";
+
+            Navigation.NavigateTo(destino, replace: true);
+        }
+        finally
+        {
+            _enviando = false;
+        }
+    }
+}

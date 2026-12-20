@@ -1,0 +1,54 @@
+@page "/pacientes"
+@attribute [Authorize(Roles = VetAppRoles.Veterinario)]
+@inject AuthApiClient AuthApiClient
+
+<PageTitle>Pacientes — VetApp</PageTitle>
+
+<RadzenStack Gap="1rem">
+    <RadzenText TextStyle="TextStyle.H4" TagName="TagName.H1" class="rz-mb-0">
+        Pacientes Autorizados
+    </RadzenText>
+
+    @if (_carregando)
+    {
+        <RadzenProgressBarCircular ShowValue="false" Mode="ProgressBarMode.Indeterminate" />
+    }
+    else if (_perfil is not null)
+    {
+        <RadzenCard>
+            <RadzenStack Gap="0.5rem">
+                <RadzenBadge BadgeStyle="BadgeStyle.Success" Text="Médico Veterinário" Style="width: fit-content;" />
+                <RadzenText TextStyle="TextStyle.H6" class="rz-mb-0">@_perfil.NomeCompleto</RadzenText>
+                <RadzenText TextStyle="TextStyle.Body2">@_perfil.Email · @_perfil.Telefone</RadzenText>
+
+                @if (_perfil.Veterinario is not null)
+                {
+                    <RadzenText TextStyle="TextStyle.Body2">
+                        CRMV: <strong>@_perfil.Veterinario.Crmv/@_perfil.Veterinario.UfCrmv</strong>
+                    </RadzenText>
+                }
+            </RadzenStack>
+        </RadzenCard>
+    }
+
+    <RadzenAlert AlertStyle="AlertStyle.Info" Variant="Variant.Flat" Shade="Shade.Lighter">
+        O vínculo por código de acesso e listagem de pacientes autorizados será habilitado na Fase 4 do VetApp.
+    </RadzenAlert>
+</RadzenStack>
+
+@code {
+    private UsuarioMeDto? _perfil;
+    private bool _carregando = true;
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await AuthApiClient.ObterPerfilAtualAsync();
+        if (result.IsSuccess)
+        {
+            _perfil = result.Value;
+        }
+
+        _carregando = false;
+    }
+}

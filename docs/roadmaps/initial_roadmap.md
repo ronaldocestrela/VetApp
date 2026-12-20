@@ -64,31 +64,31 @@ Este documento especifica em profundidade cada fase, tarefa macro e subtarefa pa
 *Objetivo: Implementar autenticação segura com ASP.NET Core Identity e JWT, diferenciando Proprietários e Veterinários.*
 
 ### 2.1. Módulo de Identidade (Backend — Schema `identity`)
-* [ ] **2.1.1. Configuração do `IdentityDbContext`**
+* [x] **2.1.1. Configuração do `IdentityDbContext`**
   * **Especificação:** Herdar de `IdentityDbContext<ApplicationUser, IdentityRole<Guid>, Guid>` no schema `identity`.
   * **Campos extras em `ApplicationUser`:** `NomeCompleto` (obrigatório, max 150), `Telefone` (obrigatório, max 20), `TipoPerfil` (`Proprietario` | `Veterinario`), `DataCriacaoUtc`, `Ativo`.
-* [ ] **2.1.2. Entidades de Perfil Complementar**
+* [x] **2.1.2. Entidades de Perfil Complementar**
   * **`ProprietarioPerfil`:** `UserId` (FK), `NomePropriedade` (max 150), `EnderecoPropriedade` (max 300), `Cidade`, `Estado` (UF).
   * **`VeterinarioPerfil`:** `UserId` (FK), `CRMV` (obrigatório, max 30, único), `UF_CRMV` (char 2).
-* [ ] **2.1.3. Serviço de Token JWT (`IJwtTokenService`)**
+* [x] **2.1.3. Serviço de Token JWT (`IJwtTokenService`)**
   * **Especificação:** Gerar token assinado com `HmacSha256` usando `JWT_SECRET_KEY` do `.env`.
   * **Claims obrigatórias:** `sub` (`UserId`), `email`, `name`, `role` (`Proprietario` ou `Veterinario`), `crmv` (quando aplicável), `jti`.
-* [ ] **2.1.4. Endpoints da API (`/api/v1/auth`)**
+* [x] **2.1.4. Endpoints da API (`/api/v1/auth`)**
   * `POST /api/v1/auth/registrar-proprietario` → Cria usuário, atribui role `Proprietario`, cria `ProprietarioPerfil`, retorna `Result<AuthResponseDto>`.
   * `POST /api/v1/auth/registrar-veterinario` → Cria usuário, valida unicidade do CRMV, atribui role `Veterinario`, cria `VeterinarioPerfil`, retorna `Result<AuthResponseDto>`.
   * `POST /api/v1/auth/login` → Valida credenciais, retorna JWT + dados básicos do perfil.
   * `GET /api/v1/auth/me` (Autenticado) → Retorna perfil completo do usuário logado.
-* [ ] **2.1.5. Testes de Autenticação (TDD — xUnit & NUnit)**
+* [x] **2.1.5. Testes de Autenticação (TDD — xUnit & NUnit)**
   * Cadastro de proprietário com sucesso e falha por e-mail duplicado.
   * Cadastro de veterinário com sucesso e falha por CRMV duplicado ou inválido.
   * Login com senha válida (retorna JWT válido com claims corretas) e senha inválida (retorna `ErrorType.Unauthorized`).
   * Acesso a `/me` sem token (`401`) e com token válido (`200`).
 
 ### 2.2. Interface de Autenticação (Blazor + Radzen)
-* [ ] **2.2.1. `JwtAuthenticationStateProvider`**
+* [x] **2.2.1. `JwtAuthenticationStateProvider`**
   * **Especificação:** Ler token JWT do `LocalStorage`, fazer parse das claims, verificar expiração (`exp`) e notificar o estado de autenticação do Blazor.
   * **Interceptor HTTP (`AuthorizationMessageHandler`):** Anexar automaticamente `Authorization: Bearer {token}` em todas as requisições para `VetApp.Api`.
-* [ ] **2.2.2. Telas em Radzen Blazor**
+* [x] **2.2.2. Telas em Radzen Blazor**
   * **Tela `/login`:** `RadzenTemplateForm` com e-mail, senha, feedback de erro via `RadzenNotification` e redirecionamento por role.
   * **Tela `/cadastro`:** Seletor de perfil (`RadzenSelectBar`: *Sou Proprietário* vs. *Sou Veterinário*) exibindo campos condicionais (Endereço da propriedade ou CRMV/UF).
 
