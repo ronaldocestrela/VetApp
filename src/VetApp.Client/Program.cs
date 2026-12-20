@@ -28,5 +28,7 @@ builder.Services.AddHttpClient("VetApp.Api", client =>
 
 builder.Services.AddScoped(sp => sp.GetRequiredService<IHttpClientFactory>().CreateClient("VetApp.Api"));
 builder.Services.AddScoped<AuthApiClient>();
+builder.Services.AddScoped<AnimaisApiClient>();
+builder.Services.AddScoped<VacinacaoApiClient>();
 
 await builder.Build().RunAsync();

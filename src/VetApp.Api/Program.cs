@@ -1,9 +1,14 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Scalar.AspNetCore;
 using VetApp.Api.Configuration;
 using VetApp.Api.Endpoints;
 using VetApp.Api.OpenApi;
+using VetApp.Api.Services;
+using VetApp.Modules.Animais;
 using VetApp.Modules.Identidade;
 using VetApp.Modules.Identidade.Configuration;
+using VetApp.Modules.Vacinacao;
+using VetApp.Shared.Contracts.Modules;
 
 EnvironmentConfigurationExtensions.LoadDotEnvIfPresent();
 
@@ -23,6 +28,15 @@ builder.Services.AddIdentidadeModule(
             Audience: env.JwtAudience,
             ExpirationMinutes: env.JwtExpirationMinutes);
     });
+
+builder.Services.AddAnimaisModule(
+    connectionStringFactory: sp => sp.GetRequiredService<EnvironmentSettings>().DbConnectionString);
+
+builder.Services.AddVacinacaoModule(
+    connectionStringFactory: sp => sp.GetRequiredService<EnvironmentSettings>().DbConnectionString);
+
+// Implementação padrão fail-closed até a introdução do módulo Acesso (Fase 4).
+builder.Services.TryAddScoped<IAcessoModuleApi, DenyAllAcessoModuleApi>();
 
 // OpenAPI nativo do .NET 10 com esquema de segurança Bearer JWT para o Scalar.
 builder.Services.AddOpenApi("v1", options =>
@@ -53,6 +67,8 @@ app.UseAuthorization();
 
 app.MapHealthEndpoints();
 app.MapAuthEndpoints();
+app.MapAnimaisEndpoints();
+app.MapVacinacaoEndpoints();
 
 app.Run();
 

@@ -1,0 +1,310 @@
+@page "/animais/{AnimalId:guid}/vacinacao"
+@attribute [Authorize(Roles = VetAppRoles.Proprietario)]
+@inject AnimaisApiClient AnimaisApiClient
+@inject VacinacaoApiClient VacinacaoApiClient
+@inject NavigationManager NavigationManager
+@inject NotificationService NotificationService
+@inject DialogService DialogService
+
+<PageTitle>Cartão de Vacinação — VetApp</PageTitle>
+
+<RadzenStack Gap="1rem">
+    <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.5rem" Wrap="FlexWrap.Wrap">
+        <RadzenButton Icon="arrow_back"
+                      ButtonStyle="ButtonStyle.Light"
+                      Size="ButtonSize.Small"
+                      Click="@(() => NavigationManager.NavigateTo("/meus-animais"))" />
+        <RadzenText TextStyle="TextStyle.H4" TagName="TagName.H1" class="rz-mb-0">
+            Vacinação e Vermifugação @(_animal is not null ? $"— {_animal.Nome}" : string.Empty)
+        </RadzenText>
+    </RadzenStack>
+
+    <RadzenCard>
+        <RadzenText TextStyle="TextStyle.H6" class="rz-mb-3">
+            @(_registroEditandoId.HasValue ? "Editar Aplicação Sanitária" : "Nova Aplicação Sanitária")
+        </RadzenText>
+
+        <RadzenTemplateForm TItem="VacinaFormModel" Data="@_modelo" Submit="@SalvarRegistroAsync">
+            <RadzenStack Gap="0.75rem">
+                <RadzenSelectBar TValue="TipoAplicacaoSanitaria" @bind-Value="_modelo.Tipo" Size="ButtonSize.Small">
+                    <Items>
+                        <RadzenSelectBarItem Text="Vacina" Value="TipoAplicacaoSanitaria.Vacina" />
+                        <RadzenSelectBarItem Text="Vermífugo" Value="TipoAplicacaoSanitaria.Vermifugo" />
+                    </Items>
+                </RadzenSelectBar>
+
+                <RadzenRow Gap="0.75rem">
+                    <RadzenColumn Size="12" SizeMD="6">
+                        <RadzenFormField Text="Nome do Produto *" Variant="Variant.Outlined" Style="width: 100%;">
+                            <RadzenTextBox Name="NomeProduto" @bind-Value="_modelo.NomeProduto" MaxLength="150" Style="width: 100%;" />
+                            <RadzenRequiredValidator Component="NomeProduto" Text="Informe o nome do produto." />
+                        </RadzenFormField>
+                    </RadzenColumn>
+
+                    <RadzenColumn Size="12" SizeMD="3">
+                        <RadzenFormField Text="Data de Aplicação *" Variant="Variant.Outlined" Style="width: 100%;">
+                            <RadzenDatePicker TValue="DateTime?" Name="DataAplicacao" @bind-Value="_modelo.DataAplicacao" DateFormat="dd/MM/yyyy" Style="width: 100%;" />
+                            <RadzenRequiredValidator Component="DataAplicacao" Text="Informe a data de aplicação." />
+                        </RadzenFormField>
+                    </RadzenColumn>
+
+                    <RadzenColumn Size="12" SizeMD="3">
+                        <RadzenFormField Text="Próxima Dose" Variant="Variant.Outlined" Style="width: 100%;">
+                            <RadzenDatePicker TValue="DateTime?" Name="ProximaDose" @bind-Value="_modelo.ProximaDose" DateFormat="dd/MM/yyyy" Style="width: 100%;" />
+                        </RadzenFormField>
+                    </RadzenColumn>
+                </RadzenRow>
+
+                <RadzenFormField Text="Observações" Variant="Variant.Outlined" Style="width: 100%;">
+                    <RadzenTextArea Name="Observacoes" @bind-Value="_modelo.Observacoes" Rows="2" MaxLength="500" Style="width: 100%;" />
+                </RadzenFormField>
+
+                <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End" Gap="0.5rem">
+                    @if (_registroEditandoId.HasValue)
+                    {
+                        <RadzenButton Text="Cancelar Edição"
+                                      ButtonStyle="ButtonStyle.Light"
+                                      Click="@CancelarEdicao" />
+                    }
+
+                    <RadzenButton ButtonType="ButtonType.Submit"
+                                  Text="@(_registroEditandoId.HasValue ? "Atualizar Registro" : "Registrar Aplicação")"
+                                  Icon="save"
+                                  ButtonStyle="ButtonStyle.Primary"
+                                  IsBusy="@_salvando" />
+                </RadzenStack>
+            </RadzenStack>
+        </RadzenTemplateForm>
+    </RadzenCard>
+
+    @if (_carregando)
+    {
+        <RadzenStack AlignItems="AlignItems.Center" class="rz-p-4">
+            <RadzenProgressBarCircular ShowValue="false" Mode="ProgressBarMode.Indeterminate" />
+        </RadzenStack>
+    }
+    else
+    {
+        <RadzenDataGrid Data="@_registros"
+                        TItem="RegistroVacinaDto"
+                        AllowSorting="true"
+                        Responsive="true"
+                        EmptyText="Nenhum registro de vacina ou vermífugo cadastrado para este animal.">
+            <Columns>
+                <RadzenDataGridColumn TItem="RegistroVacinaDto" Property="Tipo" Title="Tipo" Width="120px">
+                    <Template Context="item">
+                        <RadzenBadge BadgeStyle="@(item.Tipo == TipoAplicacaoSanitaria.Vacina ? BadgeStyle.Primary : BadgeStyle.Secondary)"
+                                     Text="@(item.Tipo == TipoAplicacaoSanitaria.Vacina ? "Vacina" : "Vermífugo")" />
+                    </Template>
+                </RadzenDataGridColumn>
+
+                <RadzenDataGridColumn TItem="RegistroVacinaDto" Property="NomeProduto" Title="Produto" />
+
+                <RadzenDataGridColumn TItem="RegistroVacinaDto" Property="DataAplicacao" Title="Aplicação" Width="120px">
+                    <Template Context="item">@item.DataAplicacao.ToString("dd/MM/yyyy")</Template>
+                </RadzenDataGridColumn>
+
+                <RadzenDataGridColumn TItem="RegistroVacinaDto" Property="ProximaDose" Title="Próxima Dose" Width="130px">
+                    <Template Context="item">@(item.ProximaDose?.ToString("dd/MM/yyyy") ?? "—")</Template>
+                </RadzenDataGridColumn>
+
+                <RadzenDataGridColumn TItem="RegistroVacinaDto" Property="Status" Title="Status" Width="170px">
+                    <Template Context="item">
+                        <RadzenBadge BadgeStyle="@ObterEstiloStatus(item.Status)" Text="@ObterTextoStatus(item.Status)" />
+                    </Template>
+                </RadzenDataGridColumn>
+
+                <RadzenDataGridColumn TItem="RegistroVacinaDto" Property="Observacoes" Title="Observações" />
+
+                <RadzenDataGridColumn TItem="RegistroVacinaDto" Title="Ações" Sortable="false" Width="110px">
+                    <Template Context="item">
+                        <RadzenStack Orientation="Orientation.Horizontal" Gap="0.25rem">
+                            <RadzenButton Icon="edit"
+                                          Size="ButtonSize.ExtraSmall"
+                                          ButtonStyle="ButtonStyle.Secondary"
+                                          Click="@(() => IniciarEdicao(item))" />
+                            <RadzenButton Icon="delete"
+                                          Size="ButtonSize.ExtraSmall"
+                                          ButtonStyle="ButtonStyle.Danger"
+                                          Variant="Variant.Flat"
+                                          Click="@(() => ConfirmarExclusaoAsync(item))" />
+                        </RadzenStack>
+                    </Template>
+                </RadzenDataGridColumn>
+            </Columns>
+        </RadzenDataGrid>
+    }
+</RadzenStack>
+
+@code {
+    /// <summary>
+    /// Identificador único do animal cujo cartão de vacinação está sendo gerenciado.
+    /// </summary>
+    [Parameter]
+    public Guid AnimalId { get; set; }
+
+    private AnimalDto? _animal;
+    private List<RegistroVacinaDto> _registros = [];
+    private VacinaFormModel _modelo = new();
+    private Guid? _registroEditandoId;
+    private bool _carregando = true;
+    private bool _salvando;
+
+    /// <inheritdoc />
+    protected override async Task OnParametersSetAsync()
+    {
+        await CarregarDadosAsync();
+    }
+
+    private async Task CarregarDadosAsync()
+    {
+        _carregando = true;
+
+        var animalResult = await AnimaisApiClient.ObterPorIdAsync(AnimalId);
+        if (animalResult.IsFailure)
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Animal não encontrado", animalResult.Error.Message);
+            NavigationManager.NavigateTo("/meus-animais");
+            return;
+        }
+
+        _animal = animalResult.Value;
+
+        var vacinasResult = await VacinacaoApiClient.ListarPorAnimalAsync(AnimalId);
+        if (vacinasResult.IsSuccess)
+        {
+            _registros = vacinasResult.Value.ToList();
+        }
+        else
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Erro ao carregar cartão", vacinasResult.Error.Message);
+        }
+
+        _carregando = false;
+    }
+
+    private async Task SalvarRegistroAsync(VacinaFormModel modelo)
+    {
+        if (!modelo.DataAplicacao.HasValue)
+        {
+            return;
+        }
+
+        _salvando = true;
+        var dataAplicacao = DateOnly.FromDateTime(modelo.DataAplicacao.Value);
+        DateOnly? proximaDose = modelo.ProximaDose.HasValue
+            ? DateOnly.FromDateTime(modelo.ProximaDose.Value)
+            : null;
+
+        if (_registroEditandoId.HasValue)
+        {
+            var req = new AtualizarRegistroVacinaRequest(
+                modelo.Tipo,
+                modelo.NomeProduto,
+                dataAplicacao,
+                proximaDose,
+                modelo.Observacoes);
+
+            var res = await VacinacaoApiClient.AtualizarAsync(AnimalId, _registroEditandoId.Value, req);
+            if (res.IsSuccess)
+            {
+                NotificationService.Notify(NotificationSeverity.Success, "Registro atualizado", "Aplicação atualizada com sucesso.");
+                CancelarEdicao();
+                await CarregarDadosAsync();
+            }
+            else
+            {
+                NotificationService.Notify(NotificationSeverity.Error, "Erro ao atualizar", res.Error.Message);
+            }
+        }
+        else
+        {
+            var req = new CriarRegistroVacinaRequest(
+                modelo.Tipo,
+                modelo.NomeProduto,
+                dataAplicacao,
+                proximaDose,
+                modelo.Observacoes);
+
+            var res = await VacinacaoApiClient.RegistrarAsync(AnimalId, req);
+            if (res.IsSuccess)
+            {
+                NotificationService.Notify(NotificationSeverity.Success, "Aplicação registrada", $"{res.Value.NomeProduto} adicionado ao cartão.");
+                _modelo = new VacinaFormModel();
+                await CarregarDadosAsync();
+            }
+            else
+            {
+                NotificationService.Notify(NotificationSeverity.Error, "Erro ao registrar", res.Error.Message);
+            }
+        }
+
+        _salvando = false;
+    }
+
+    private void IniciarEdicao(RegistroVacinaDto registro)
+    {
+        _registroEditandoId = registro.Id;
+        _modelo = new VacinaFormModel
+        {
+            Tipo = registro.Tipo,
+            NomeProduto = registro.NomeProduto,
+            DataAplicacao = registro.DataAplicacao.ToDateTime(TimeOnly.MinValue),
+            ProximaDose = registro.ProximaDose?.ToDateTime(TimeOnly.MinValue),
+            Observacoes = registro.Observacoes
+        };
+    }
+
+    private void CancelarEdicao()
+    {
+        _registroEditandoId = null;
+        _modelo = new VacinaFormModel();
+    }
+
+    private async Task ConfirmarExclusaoAsync(RegistroVacinaDto registro)
+    {
+        var confirmado = await DialogService.Confirm(
+            $"Deseja remover o registro \"{registro.NomeProduto}\" ({registro.DataAplicacao:dd/MM/yyyy})?",
+            "Remover Registro",
+            new ConfirmOptions { OkButtonText = "Remover", CancelButtonText = "Cancelar" });
+
+        if (confirmado != true)
+        {
+            return;
+        }
+
+        var res = await VacinacaoApiClient.ExcluirAsync(AnimalId, registro.Id);
+        if (res.IsSuccess)
+        {
+            NotificationService.Notify(NotificationSeverity.Success, "Registro removido", "O registro foi removido do cartão.");
+            await CarregarDadosAsync();
+        }
+        else
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Erro ao remover", res.Error.Message);
+        }
+    }
+
+    private static BadgeStyle ObterEstiloStatus(StatusSanitario status) => status switch
+    {
+        StatusSanitario.Vencida => BadgeStyle.Danger,
+        StatusSanitario.ProximaDoVencimento => BadgeStyle.Warning,
+        _ => BadgeStyle.Success
+    };
+
+    private static string ObterTextoStatus(StatusSanitario status) => status switch
+    {
+        StatusSanitario.Vencida => "Vencida",
+        StatusSanitario.ProximaDoVencimento => "Próx. do vencimento",
+        _ => "Em dia"
+    };
+
+    private sealed class VacinaFormModel
+    {
+        public TipoAplicacaoSanitaria Tipo { get; set; } = TipoAplicacaoSanitaria.Vacina;
+        public string NomeProduto { get; set; } = string.Empty;
+        public DateTime? DataAplicacao { get; set; } = DateTime.Today;
+        public DateTime? ProximaDose { get; set; }
+        public string? Observacoes { get; set; }
+    }
+}

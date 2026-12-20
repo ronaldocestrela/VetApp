@@ -1,0 +1,222 @@
+@page "/animais/novo"
+@page "/animais/{Id:guid}/editar"
+@attribute [Authorize(Roles = VetAppRoles.Proprietario)]
+@inject AnimaisApiClient AnimaisApiClient
+@inject NavigationManager NavigationManager
+@inject NotificationService NotificationService
+
+<PageTitle>@(_ehEdicao ? "Editar Animal" : "Novo Animal") — VetApp</PageTitle>
+
+<RadzenStack Gap="1rem" Style="max-width: 720px; margin: 0 auto;">
+    <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.5rem">
+        <RadzenButton Icon="arrow_back"
+                      ButtonStyle="ButtonStyle.Light"
+                      Size="ButtonSize.Small"
+                      Click="@(() => NavigationManager.NavigateTo("/meus-animais"))" />
+        <RadzenText TextStyle="TextStyle.H4" TagName="TagName.H1" class="rz-mb-0">
+            @(_ehEdicao ? "Editar Animal" : "Cadastrar Novo Animal")
+        </RadzenText>
+    </RadzenStack>
+
+    @if (_carregando)
+    {
+        <RadzenStack AlignItems="AlignItems.Center" class="rz-p-4">
+            <RadzenProgressBarCircular ShowValue="false" Mode="ProgressBarMode.Indeterminate" />
+        </RadzenStack>
+    }
+    else
+    {
+        <RadzenCard>
+            <RadzenTemplateForm TItem="AnimalFormModel" Data="@_modelo" Submit="@SalvarAsync">
+                <RadzenStack Gap="1rem">
+                    <RadzenFormField Text="Nome do Animal *" Variant="Variant.Outlined" Style="width: 100%;">
+                        <RadzenTextBox Name="Nome" @bind-Value="_modelo.Nome" MaxLength="100" Style="width: 100%;" />
+                        <RadzenRequiredValidator Component="Nome" Text="O nome do animal é obrigatório." />
+                    </RadzenFormField>
+
+                    <RadzenRow Gap="1rem">
+                        <RadzenColumn Size="12" SizeMD="6">
+                            <RadzenFormField Text="Espécie *" Variant="Variant.Outlined" Style="width: 100%;">
+                                <RadzenDropDown Name="Especie"
+                                                @bind-Value="_modelo.Especie"
+                                                Data="@_opcoesEspecie"
+                                                TextProperty="Rotulo"
+                                                ValueProperty="Valor"
+                                                Style="width: 100%;" />
+                            </RadzenFormField>
+                        </RadzenColumn>
+
+                        <RadzenColumn Size="12" SizeMD="6">
+                            <RadzenFormField Text="Raça" Variant="Variant.Outlined" Style="width: 100%;">
+                                <RadzenTextBox Name="Raca" @bind-Value="_modelo.Raca" MaxLength="80" Style="width: 100%;" />
+                            </RadzenFormField>
+                        </RadzenColumn>
+                    </RadzenRow>
+
+                    <RadzenRow Gap="1rem">
+                        <RadzenColumn Size="12" SizeMD="4">
+                            <RadzenFormField Text="Idade (meses)" Variant="Variant.Outlined" Style="width: 100%;">
+                                <RadzenNumeric TValue="int?" Name="IdadeMeses" @bind-Value="_modelo.IdadeMeses" Min="0" Style="width: 100%;" />
+                            </RadzenFormField>
+                        </RadzenColumn>
+
+                        <RadzenColumn Size="12" SizeMD="4">
+                            <RadzenFormField Text="Tamanho / Altura (cm)" Variant="Variant.Outlined" Style="width: 100%;">
+                                <RadzenNumeric TValue="decimal?" Name="TamanhoCm" @bind-Value="_modelo.TamanhoCm" Min="0.01m" Step="0.5" Style="width: 100%;" />
+                            </RadzenFormField>
+                        </RadzenColumn>
+
+                        <RadzenColumn Size="12" SizeMD="4">
+                            <RadzenFormField Text="Peso (kg)" Variant="Variant.Outlined" Style="width: 100%;">
+                                <RadzenNumeric TValue="decimal?" Name="PesoKg" @bind-Value="_modelo.PesoKg" Min="0.01m" Step="0.5" Style="width: 100%;" />
+                            </RadzenFormField>
+                        </RadzenColumn>
+                    </RadzenRow>
+
+                    <RadzenFormField Text="Alimentação" Variant="Variant.Outlined" Style="width: 100%;">
+                        <RadzenTextArea Name="Alimentacao" @bind-Value="_modelo.Alimentacao" Rows="2" MaxLength="300" Style="width: 100%;" />
+                    </RadzenFormField>
+
+                    <RadzenFormField Text="Ambiente onde vive" Variant="Variant.Outlined" Style="width: 100%;">
+                        <RadzenTextArea Name="AmbienteVive" @bind-Value="_modelo.AmbienteVive" Rows="2" MaxLength="300" Style="width: 100%;" />
+                    </RadzenFormField>
+
+                    <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End" Gap="0.5rem">
+                        <RadzenButton Text="Cancelar"
+                                      ButtonStyle="ButtonStyle.Light"
+                                      Click="@(() => NavigationManager.NavigateTo("/meus-animais"))" />
+                        <RadzenButton ButtonType="ButtonType.Submit"
+                                      Text="@(_ehEdicao ? "Salvar Alterações" : "Cadastrar Animal")"
+                                      Icon="save"
+                                      ButtonStyle="ButtonStyle.Primary"
+                                      IsBusy="@_salvando" />
+                    </RadzenStack>
+                </RadzenStack>
+            </RadzenTemplateForm>
+        </RadzenCard>
+    }
+</RadzenStack>
+
+@code {
+    /// <summary>
+    /// Identificador do animal quando a página é aberta em modo de edição (<c>/animais/{Id}/editar</c>).
+    /// </summary>
+    [Parameter]
+    public Guid? Id { get; set; }
+
+    private readonly List<OpcaoEspecie> _opcoesEspecie =
+    [
+        new("Bovino", EspecieAnimal.Bovino),
+        new("Equino", EspecieAnimal.Equino),
+        new("Caprino", EspecieAnimal.Caprino),
+        new("Outro", EspecieAnimal.Outro)
+    ];
+
+    private AnimalFormModel _modelo = new();
+    private bool _ehEdicao => Id.HasValue;
+    private bool _carregando;
+    private bool _salvando;
+
+    /// <inheritdoc />
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Id.HasValue)
+        {
+            _modelo = new AnimalFormModel();
+            return;
+        }
+
+        _carregando = true;
+        var resultado = await AnimaisApiClient.ObterPorIdAsync(Id.Value);
+        if (resultado.IsSuccess)
+        {
+            var dto = resultado.Value;
+            _modelo = new AnimalFormModel
+            {
+                Nome = dto.Nome,
+                Especie = dto.Especie,
+                Raca = dto.Raca,
+                IdadeMeses = dto.IdadeMeses,
+                TamanhoCm = dto.TamanhoCm,
+                PesoKg = dto.PesoKg,
+                Alimentacao = dto.Alimentacao,
+                AmbienteVive = dto.AmbienteVive
+            };
+        }
+        else
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Animal não encontrado", resultado.Error.Message);
+            NavigationManager.NavigateTo("/meus-animais");
+        }
+
+        _carregando = false;
+    }
+
+    private async Task SalvarAsync(AnimalFormModel modelo)
+    {
+        _salvando = true;
+
+        if (_ehEdicao && Id.HasValue)
+        {
+            var req = new AtualizarAnimalRequest(
+                modelo.Nome,
+                modelo.Especie,
+                modelo.Raca,
+                modelo.IdadeMeses,
+                modelo.TamanhoCm,
+                modelo.PesoKg,
+                modelo.Alimentacao,
+                modelo.AmbienteVive);
+
+            var res = await AnimaisApiClient.AtualizarAsync(Id.Value, req);
+            if (res.IsSuccess)
+            {
+                NotificationService.Notify(NotificationSeverity.Success, "Animal atualizado", $"{res.Value.Nome} foi atualizado.");
+                NavigationManager.NavigateTo("/meus-animais");
+            }
+            else
+            {
+                NotificationService.Notify(NotificationSeverity.Error, "Erro ao atualizar", res.Error.Message);
+            }
+        }
+        else
+        {
+            var req = new CriarAnimalRequest(
+                modelo.Nome,
+                modelo.Especie,
+                modelo.Raca,
+                modelo.IdadeMeses,
+                modelo.TamanhoCm,
+                modelo.PesoKg,
+                modelo.Alimentacao,
+                modelo.AmbienteVive);
+
+            var res = await AnimaisApiClient.CriarAsync(req);
+            if (res.IsSuccess)
+            {
+                NotificationService.Notify(NotificationSeverity.Success, "Animal cadastrado", $"{res.Value.Nome} foi adicionado ao seu rebanho.");
+                NavigationManager.NavigateTo("/meus-animais");
+            }
+            else
+            {
+                NotificationService.Notify(NotificationSeverity.Error, "Erro ao cadastrar", res.Error.Message);
+            }
+        }
+
+        _salvando = false;
+    }
+
+    private sealed class AnimalFormModel
+    {
+        public string Nome { get; set; } = string.Empty;
+        public EspecieAnimal Especie { get; set; } = EspecieAnimal.Bovino;
+        public string? Raca { get; set; }
+        public int? IdadeMeses { get; set; }
+        public decimal? TamanhoCm { get; set; }
+        public decimal? PesoKg { get; set; }
+        public string? Alimentacao { get; set; }
+        public string? AmbienteVive { get; set; }
+    }
+
+    private sealed record OpcaoEspecie(string Rotulo, EspecieAnimal Valor);
+}

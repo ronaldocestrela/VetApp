@@ -1,58 +1,219 @@
 @page "/meus-animais"
 @attribute [Authorize(Roles = VetAppRoles.Proprietario)]
-@inject AuthApiClient AuthApiClient
+@inject AnimaisApiClient AnimaisApiClient
+@inject NavigationManager NavigationManager
+@inject NotificationService NotificationService
+@inject DialogService DialogService
 
 <PageTitle>Meus Animais — VetApp</PageTitle>
 
 <RadzenStack Gap="1rem">
-    <RadzenText TextStyle="TextStyle.H4" TagName="TagName.H1" class="rz-mb-0">
-        Meus Animais
-    </RadzenText>
+    <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap" Gap="0.75rem">
+        <RadzenText TextStyle="TextStyle.H4" TagName="TagName.H1" class="rz-mb-0">
+            Meus Animais
+        </RadzenText>
+
+        <RadzenButton Text="Novo Animal"
+                      Icon="add"
+                      ButtonStyle="ButtonStyle.Primary"
+                      Click="@(() => NavigationManager.NavigateTo("/animais/novo"))" />
+    </RadzenStack>
+
+    <RadzenCard>
+        <RadzenStack Gap="0.75rem">
+            <RadzenSelectBar TValue="int"
+                             Value="@_especieSelecionada"
+                             Change="@AoAlterarEspecieAsync"
+                             Size="ButtonSize.Small">
+                <Items>
+                    <RadzenSelectBarItem Text="Todos" Value="0" />
+                    <RadzenSelectBarItem Text="Bovinos" Value="@((int)EspecieAnimal.Bovino)" />
+                    <RadzenSelectBarItem Text="Equinos" Value="@((int)EspecieAnimal.Equino)" />
+                    <RadzenSelectBarItem Text="Caprinos" Value="@((int)EspecieAnimal.Caprino)" />
+                    <RadzenSelectBarItem Text="Outros" Value="@((int)EspecieAnimal.Outro)" />
+                </Items>
+            </RadzenSelectBar>
+
+            <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap">
+                <RadzenTextBox @bind-Value="_termoBusca"
+                               Placeholder="Buscar animal pelo nome..."
+                               Style="flex: 1; min-width: 220px;" />
+                <RadzenButton Text="Buscar"
+                              Icon="search"
+                              ButtonStyle="ButtonStyle.Secondary"
+                              Click="@CarregarAnimaisAsync" />
+            </RadzenStack>
+        </RadzenStack>
+    </RadzenCard>
 
     @if (_carregando)
     {
-        <RadzenProgressBarCircular ShowValue="false" Mode="ProgressBarMode.Indeterminate" />
+        <RadzenStack AlignItems="AlignItems.Center" class="rz-p-4">
+            <RadzenProgressBarCircular ShowValue="false" Mode="ProgressBarMode.Indeterminate" />
+        </RadzenStack>
     }
-    else if (_perfil is not null)
+    else if (_animais.Count == 0)
     {
-        <RadzenCard>
-            <RadzenStack Gap="0.5rem">
-                <RadzenBadge BadgeStyle="BadgeStyle.Primary" Text="Proprietário" Style="width: fit-content;" />
-                <RadzenText TextStyle="TextStyle.H6" class="rz-mb-0">@_perfil.NomeCompleto</RadzenText>
-                <RadzenText TextStyle="TextStyle.Body2">@_perfil.Email · @_perfil.Telefone</RadzenText>
-
-                @if (_perfil.Proprietario is not null && !string.IsNullOrWhiteSpace(_perfil.Proprietario.NomePropriedade))
-                {
-                    <RadzenText TextStyle="TextStyle.Body2">
-                        Propriedade: @_perfil.Proprietario.NomePropriedade
-                        @if (!string.IsNullOrWhiteSpace(_perfil.Proprietario.Cidade))
-                        {
-                            @($" — {_perfil.Proprietario.Cidade}/{_perfil.Proprietario.Estado}")
-                        }
-                    </RadzenText>
-                }
-            </RadzenStack>
-        </RadzenCard>
+        <RadzenAlert AlertStyle="AlertStyle.Info" Variant="Variant.Flat" Shade="Shade.Lighter" AllowClose="false">
+            Nenhum animal encontrado com os filtros atuais. Clique em <strong>Novo Animal</strong> para cadastrar o primeiro.
+        </RadzenAlert>
     }
+    else
+    {
+        <RadzenRow Gap="1rem">
+            @foreach (var animal in _animais)
+            {
+                <RadzenColumn Size="12" SizeMD="6" SizeLG="4">
+                    <RadzenCard Style="height: 100%;">
+                        <RadzenStack Gap="0.5rem" JustifyContent="JustifyContent.SpaceBetween" Style="height: 100%;">
+                            <RadzenStack Gap="0.35rem">
+                                <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" AlignItems="AlignItems.Center">
+                                    <RadzenText TextStyle="TextStyle.H6" class="rz-mb-0">@animal.Nome</RadzenText>
+                                    <RadzenBadge BadgeStyle="BadgeStyle.Info" Text="@ObterRotuloEspecie(animal.Especie)" />
+                                </RadzenStack>
 
-    <RadzenAlert AlertStyle="AlertStyle.Info" Variant="Variant.Flat" Shade="Shade.Lighter">
-        O cadastro e gestão completa de animais e vacinação será habilitado na Fase 3 do VetApp.
-    </RadzenAlert>
+                                @if (!string.IsNullOrWhiteSpace(animal.Raca))
+                                {
+                                    <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">
+                                        <strong>Raça:</strong> @animal.Raca
+                                    </RadzenText>
+                                }
+
+                                <RadzenStack Orientation="Orientation.Horizontal" Gap="1rem" Wrap="FlexWrap.Wrap">
+                                    @if (animal.IdadeMeses.HasValue)
+                                    {
+                                        <RadzenText TextStyle="TextStyle.Caption" class="rz-mb-0">
+                                            <strong>Idade:</strong> @FormatarIdade(animal.IdadeMeses.Value)
+                                        </RadzenText>
+                                    }
+
+                                    @if (animal.PesoKg.HasValue)
+                                    {
+                                        <RadzenText TextStyle="TextStyle.Caption" class="rz-mb-0">
+                                            <strong>Peso:</strong> @animal.PesoKg.Value.ToString("0.##") kg
+                                        </RadzenText>
+                                    }
+                                </RadzenStack>
+                            </RadzenStack>
+
+                            <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem" Wrap="FlexWrap.Wrap" class="rz-mt-2">
+                                <RadzenButton Text="Vacinas"
+                                              Icon="vaccines"
+                                              Size="ButtonSize.Small"
+                                              ButtonStyle="ButtonStyle.Success"
+                                              Click="@(() => NavigationManager.NavigateTo($"/animais/{animal.Id}/vacinacao"))" />
+                                <RadzenButton Text="Acessos"
+                                              Icon="vpn_key"
+                                              Size="ButtonSize.Small"
+                                              ButtonStyle="ButtonStyle.Light"
+                                              Click="@AvisarAcessosFase4" />
+                                <RadzenButton Icon="edit"
+                                              title="Editar animal"
+                                              Size="ButtonSize.Small"
+                                              ButtonStyle="ButtonStyle.Secondary"
+                                              Click="@(() => NavigationManager.NavigateTo($"/animais/{animal.Id}/editar"))" />
+                                <RadzenButton Icon="delete"
+                                              title="Inativar animal"
+                                              Size="ButtonSize.Small"
+                                              ButtonStyle="ButtonStyle.Danger"
+                                              Variant="Variant.Flat"
+                                              Click="@(() => ConfirmarInativacaoAsync(animal))" />
+                            </RadzenStack>
+                        </RadzenStack>
+                    </RadzenCard>
+                </RadzenColumn>
+            }
+        </RadzenRow>
+    }
 </RadzenStack>
 
 @code {
-    private UsuarioMeDto? _perfil;
+    private List<AnimalDto> _animais = [];
+    private int _especieSelecionada;
+    private string _termoBusca = string.Empty;
     private bool _carregando = true;
 
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
     {
-        var result = await AuthApiClient.ObterPerfilAtualAsync();
-        if (result.IsSuccess)
+        await CarregarAnimaisAsync();
+    }
+
+    private async Task AoAlterarEspecieAsync(int valor)
+    {
+        _especieSelecionada = valor;
+        await CarregarAnimaisAsync();
+    }
+
+    private async Task CarregarAnimaisAsync()
+    {
+        _carregando = true;
+        EspecieAnimal? filtroEspecie = _especieSelecionada == 0
+            ? null
+            : (EspecieAnimal)_especieSelecionada;
+
+        var resultado = await AnimaisApiClient.ListarAsync(filtroEspecie, _termoBusca);
+        if (resultado.IsSuccess)
         {
-            _perfil = result.Value;
+            _animais = resultado.Value.ToList();
+        }
+        else
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Erro ao carregar animais", resultado.Error.Message);
         }
 
         _carregando = false;
+    }
+
+    private async Task ConfirmarInativacaoAsync(AnimalDto animal)
+    {
+        var confirmado = await DialogService.Confirm(
+            $"Deseja realmente inativar o animal \"{animal.Nome}\"? Ele será ocultado da sua lista ativa.",
+            "Inativar Animal",
+            new ConfirmOptions { OkButtonText = "Sim, inativar", CancelButtonText = "Cancelar" });
+
+        if (confirmado != true)
+        {
+            return;
+        }
+
+        var resultado = await AnimaisApiClient.InativarAsync(animal.Id);
+        if (resultado.IsSuccess)
+        {
+            NotificationService.Notify(NotificationSeverity.Success, "Animal inativado", $"{animal.Nome} foi inativado com sucesso.");
+            await CarregarAnimaisAsync();
+        }
+        else
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Erro ao inativar", resultado.Error.Message);
+        }
+    }
+
+    private void AvisarAcessosFase4()
+    {
+        NotificationService.Notify(
+            NotificationSeverity.Info,
+            "Controle de Acessos",
+            "O compartilhamento por código de acesso com veterinários será habilitado na Fase 4.");
+    }
+
+    private static string ObterRotuloEspecie(EspecieAnimal especie) => especie switch
+    {
+        EspecieAnimal.Bovino => "Bovino",
+        EspecieAnimal.Equino => "Equino",
+        EspecieAnimal.Caprino => "Caprino",
+        _ => "Outro"
+    };
+
+    private static string FormatarIdade(int meses)
+    {
+        var anos = meses / 12;
+        var restoMeses = meses % 12;
+        return (anos, restoMeses) switch
+        {
+            (0, _) => $"{restoMeses} mês(es)",
+            (_, 0) => $"{anos} ano(s)",
+            _ => $"{anos}a {restoMeses}m"
+        };
     }
 }

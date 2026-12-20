@@ -1,0 +1,38 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using VetApp.Modules.Vacinacao.Data;
+using VetApp.Modules.Vacinacao.Services;
+using VetApp.Shared.Database;
+
+namespace VetApp.Modules.Vacinacao;
+
+/// <summary>
+/// Métodos de extensão para registro do módulo <c>Vacinacao</c> na Injeção de Dependência padrão do .NET.
+/// </summary>
+public static class VacinacaoModuleExtensions
+{
+    /// <summary>
+    /// Registra o <see cref="VacinacaoDbContext"/> (schema <c>vacinacao</c>) e <see cref="IVacinacaoService"/>.
+    /// </summary>
+    /// <param name="services">Coleção de serviços da aplicação.</param>
+    /// <param name="connectionStringFactory">Função que resolve a connection string do SQL Server 2025 via DI.</param>
+    /// <returns>A própria <see cref="IServiceCollection"/> para encadeamento.</returns>
+    public static IServiceCollection AddVacinacaoModule(
+        this IServiceCollection services,
+        Func<IServiceProvider, string> connectionStringFactory)
+    {
+        services.TryAddSingleton(TimeProvider.System);
+
+        services.AddDbContext<VacinacaoDbContext>((sp, options) =>
+        {
+            var connectionString = connectionStringFactory(sp);
+            options.UseSqlServer(connectionString, sql =>
+                sql.MigrationsHistoryTable("__EFMigrationsHistory", DatabaseSchemas.Vacinacao));
+        });
+
+        services.AddScoped<IVacinacaoService, VacinacaoService>();
+
+        return services;
+    }
+}

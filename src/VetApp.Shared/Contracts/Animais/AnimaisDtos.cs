@@ -1,0 +1,91 @@
+namespace VetApp.Shared.Contracts.Animais;
+
+/// <summary>
+/// Requisição para cadastro de um novo animal pelo proprietário.
+/// </summary>
+/// <param name="Nome">Nome ou identificação do animal (obrigatório, máximo de 100 caracteres).</param>
+/// <param name="Especie">Espécie do animal de grande porte.</param>
+/// <param name="Raca">Raça do animal (opcional, máximo de 80 caracteres).</param>
+/// <param name="IdadeMeses">Idade aproximada em meses (opcional, maior ou igual a zero).</param>
+/// <param name="TamanhoCm">Altura ou porte aproximado em centímetros (opcional, maior que zero).</param>
+/// <param name="PesoKg">Peso aproximado em quilogramas (opcional, maior que zero).</param>
+/// <param name="Alimentacao">Descrição da dieta/alimentação do animal (opcional, máximo de 300 caracteres).</param>
+/// <param name="AmbienteVive">Descrição do ambiente em que o animal vive (opcional, máximo de 300 caracteres).</param>
+public sealed record CriarAnimalRequest(
+    string Nome,
+    EspecieAnimal Especie,
+    string? Raca,
+    int? IdadeMeses,
+    decimal? TamanhoCm,
+    decimal? PesoKg,
+    string? Alimentacao,
+    string? AmbienteVive);
+
+/// <summary>
+/// Requisição para atualização dos dados cadastrais de um animal existente.
+/// </summary>
+/// <param name="Nome">Nome ou identificação do animal (obrigatório, máximo de 100 caracteres).</param>
+/// <param name="Especie">Espécie do animal de grande porte.</param>
+/// <param name="Raca">Raça do animal (opcional, máximo de 80 caracteres).</param>
+/// <param name="IdadeMeses">Idade aproximada em meses (opcional, maior ou igual a zero).</param>
+/// <param name="TamanhoCm">Altura ou porte aproximado em centímetros (opcional, maior que zero).</param>
+/// <param name="PesoKg">Peso aproximado em quilogramas (opcional, maior que zero).</param>
+/// <param name="Alimentacao">Descrição da dieta/alimentação do animal (opcional, máximo de 300 caracteres).</param>
+/// <param name="AmbienteVive">Descrição do ambiente em que o animal vive (opcional, máximo de 300 caracteres).</param>
+public sealed record AtualizarAnimalRequest(
+    string Nome,
+    EspecieAnimal Especie,
+    string? Raca,
+    int? IdadeMeses,
+    decimal? TamanhoCm,
+    decimal? PesoKg,
+    string? Alimentacao,
+    string? AmbienteVive);
+
+/// <summary>
+/// Representação completa de um animal cadastrado no VetApp.
+/// </summary>
+/// <param name="Id">Identificador único do animal.</param>
+/// <param name="ProprietarioId">Identificador do proprietário dono do animal.</param>
+/// <param name="Nome">Nome ou identificação do animal.</param>
+/// <param name="Especie">Espécie do animal.</param>
+/// <param name="Raca">Raça do animal.</param>
+/// <param name="IdadeMeses">Idade em meses.</param>
+/// <param name="TamanhoCm">Tamanho/altura em centímetros.</param>
+/// <param name="PesoKg">Peso em quilogramas.</param>
+/// <param name="Alimentacao">Descrição da alimentação.</param>
+/// <param name="AmbienteVive">Descrição do ambiente em que o animal vive.</param>
+/// <param name="Ativo">Indica se o cadastro do animal está ativo.</param>
+/// <param name="DataCadastroUtc">Data e hora UTC do cadastro.</param>
+/// <param name="DataAtualizacaoUtc">Data e hora UTC da última atualização.</param>
+public sealed record AnimalDto(
+    Guid Id,
+    Guid ProprietarioId,
+    string Nome,
+    EspecieAnimal Especie,
+    string? Raca,
+    int? IdadeMeses,
+    decimal? TamanhoCm,
+    decimal? PesoKg,
+    string? Alimentacao,
+    string? AmbienteVive,
+    bool Ativo,
+    DateTime DataCadastroUtc,
+    DateTime DataAtualizacaoUtc);
+
+/// <summary>
+/// Metadados resumidos de um animal expostos via contrato inter-módulos (<c>IAnimaisModuleApi</c>).
+/// </summary>
+/// <param name="Id">Identificador único do animal.</param>
+/// <param name="ProprietarioId">Identificador do proprietário dono do animal.</param>
+/// <param name="Nome">Nome ou identificação do animal.</param>
+/// <param name="Especie">Espécie do animal.</param>
+/// <param name="Raca">Raça do animal.</param>
+/// <param name="Ativo">Indica se o animal está ativo.</param>
+public sealed record AnimalResumoDto(
+    Guid Id,
+    Guid ProprietarioId,
+    string Nome,
+    EspecieAnimal Especie,
+    string? Raca,
+    bool Ativo);

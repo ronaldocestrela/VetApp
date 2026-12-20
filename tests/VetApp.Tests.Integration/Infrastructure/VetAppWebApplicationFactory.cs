@@ -6,25 +6,30 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using VetApp.Modules.Animais.Data;
 using VetApp.Modules.Identidade.Data;
+using VetApp.Modules.Vacinacao.Data;
 
 namespace VetApp.Tests.Integration.Infrastructure;
 
 /// <summary>
 /// Fábrica base de testes de integração que injeta variáveis de ambiente fictícias válidas em memória
-/// e configura o banco SQLite In-Memory para execução 100% determinística sem depender de Docker.
+/// e configura conexões SQLite In-Memory isoladas por módulo para execução 100% determinística sem depender de Docker.
 /// </summary>
 public sealed class VetAppWebApplicationFactory : WebApplicationFactory<Program>
 {
-    private readonly SqliteConnection _sqliteConnection;
+    private readonly SqliteConnection _identityConnection;
+    private readonly SqliteConnection _animaisConnection;
+    private readonly SqliteConnection _vacinacaoConnection;
 
     /// <summary>
-    /// Inicializa uma nova instância isolada de <see cref="VetAppWebApplicationFactory"/> com sua própria conexão SQLite em memória.
+    /// Inicializa uma nova instância isolada de <see cref="VetAppWebApplicationFactory"/> com conexões SQLite em memória dedicadas por módulo.
     /// </summary>
     public VetAppWebApplicationFactory()
     {
-        _sqliteConnection = new SqliteConnection("DataSource=:memory:");
-        _sqliteConnection.Open();
+        _identityConnection = CriarConexaoEmMemoria();
+        _animaisConnection = CriarConexaoEmMemoria();
+        _vacinacaoConnection = CriarConexaoEmMemoria();
     }
 
     /// <inheritdoc />
@@ -46,17 +51,14 @@ public sealed class VetAppWebApplicationFactory : WebApplicationFactory<Program>
 
         builder.ConfigureServices(services =>
         {
-            // Substitui o DbContext SQL Server por SQLite In-Memory isolado para a instância de teste.
-            services.RemoveAll<IDbContextOptionsConfiguration<VetAppIdentityDbContext>>();
-            services.RemoveAll<DbContextOptions<VetAppIdentityDbContext>>();
-            services.RemoveAll<VetAppIdentityDbContext>();
-
-            services.AddDbContext<VetAppIdentityDbContext>(options =>
-                options.UseSqlite(_sqliteConnection));
+            SubstituirDbContextPorSqlite<VetAppIdentityDbContext>(services, _identityConnection);
+            SubstituirDbContextPorSqlite<AnimaisDbContext>(services, _animaisConnection);
+            SubstituirDbContextPorSqlite<VacinacaoDbContext>(services, _vacinacaoConnection);
 
             using var scope = services.BuildServiceProvider().CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<VetAppIdentityDbContext>();
-            db.Database.EnsureCreated();
+            scope.ServiceProvider.GetRequiredService<VetAppIdentityDbContext>().Database.EnsureCreated();
+            scope.ServiceProvider.GetRequiredService<AnimaisDbContext>().Database.EnsureCreated();
+            scope.ServiceProvider.GetRequiredService<VacinacaoDbContext>().Database.EnsureCreated();
         });
     }
 
@@ -66,7 +68,28 @@ public sealed class VetAppWebApplicationFactory : WebApplicationFactory<Program>
         base.Dispose(disposing);
         if (disposing)
         {
-            _sqliteConnection.Dispose();
+            _identityConnection.Dispose();
+            _animaisConnection.Dispose();
+            _vacinacaoConnection.Dispose();
         }
+    }
+
+    private static SqliteConnection CriarConexaoEmMemoria()
+    {
+        var connection = new SqliteConnection("DataSource=:memory:");
+        connection.Open();
+        return connection;
+    }
+
+    private static void SubstituirDbContextPorSqlite<TDbContext>(
+        IServiceCollection services,
+        SqliteConnection connection)
+        where TDbContext : DbContext
+    {
+        services.RemoveAll<IDbContextOptionsConfiguration<TDbContext>>();
+        services.RemoveAll<DbContextOptions<TDbContext>>();
+        services.RemoveAll<TDbContext>();
+
+        services.AddDbContext<TDbContext>(options => options.UseSqlite(connection));
     }
 }

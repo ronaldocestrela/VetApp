@@ -24,3 +24,4 @@ Este diretório concentra os **Architecture Decision Records (ADRs)** do **VetAp
 | ADR-0003 | Estratégia Offline PWA com LocalStorage e SQLite WASM | Aceito | 2026-12-20 | [0003-estrategia-offline-localstorage-sqlite.md](./0003-estrategia-offline-localstorage-sqlite.md) |
 | ADR-0004 | Padrão `Result<T>` para Fluxo de Negócio e TDD Obrigatório | Aceito | 2026-12-20 | [0004-padrao-result-t-e-tdd.md](./0004-padrao-result-t-e-tdd.md) |
 | ADR-0005 | Isolamento Físico de Módulos, Unicidade Composta de CRMV e Testes com SQLite In-Memory | Aceito | 2026-12-20 | [0005-isolamento-fisico-modulos-e-identidade.md](./0005-isolamento-fisico-modulos-e-identidade.md) |
+| ADR-0006 | Contratos Inter-Módulos em VetApp.Shared, Fallback Fail-Closed de Acesso e Regras Sanitárias | Aceito | 2026-12-20 | [0006-contratos-intermodulos-e-regras-sanitarias.md](./0006-contratos-intermodulos-e-regras-sanitarias.md) |

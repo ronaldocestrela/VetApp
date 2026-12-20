@@ -1,5 +1,4 @@
 using System.Net.Http.Json;
-using System.Text.Json;
 using VetApp.Client.Auth;
 using VetApp.Shared.Contracts.Identidade;
 using VetApp.Shared.Results;
@@ -77,7 +76,7 @@ public sealed class AuthApiClient
         var response = await _httpClient.GetAsync("api/v1/auth/me", cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
-            return Result.Failure<UsuarioMeDto>(await LerErroHttpAsync(response, cancellationToken));
+            return Result.Failure<UsuarioMeDto>(await ApiErrorReader.LerErroHttpAsync(response, cancellationToken));
         }
 
         var dto = await response.Content.ReadFromJsonAsync<UsuarioMeDto>(cancellationToken: cancellationToken);
@@ -97,7 +96,7 @@ public sealed class AuthApiClient
     {
         if (!response.IsSuccessStatusCode)
         {
-            return Result.Failure<AuthResponseDto>(await LerErroHttpAsync(response, cancellationToken));
+            return Result.Failure<AuthResponseDto>(await ApiErrorReader.LerErroHttpAsync(response, cancellationToken));
         }
 
         var dto = await response.Content.ReadFromJsonAsync<AuthResponseDto>(cancellationToken: cancellationToken);
@@ -108,36 +107,5 @@ public sealed class AuthApiClient
 
         await _authStateProvider.MarcarUsuarioAutenticadoAsync(dto.AccessToken);
         return Result.Success(dto);
-    }
-
-    private static async Task<Error> LerErroHttpAsync(HttpResponseMessage response, CancellationToken cancellationToken)
-    {
-        try
-        {
-            var json = await response.Content.ReadAsStringAsync(cancellationToken);
-            if (!string.IsNullOrWhiteSpace(json))
-            {
-                using var doc = JsonDocument.Parse(json);
-                var root = doc.RootElement;
-                var detail = root.TryGetProperty("detail", out var detailProp) ? detailProp.GetString() : null;
-                var code = root.TryGetProperty("errorCode", out var codeProp) ? codeProp.GetString() : null;
-                var typeStr = root.TryGetProperty("errorType", out var typeProp) ? typeProp.GetString() : null;
-
-                var errorType = Enum.TryParse<ErrorType>(typeStr, out var parsed)
-                    ? parsed
-                    : ErrorType.Failure;
-
-                return new Error(
-                    code ?? $"Http.{(int)response.StatusCode}",
-                    detail ?? "Não foi possível concluir a solicitação.",
-                    errorType);
-            }
-        }
-        catch (JsonException)
-        {
-            // Fallback para erro HTTP genérico quando o corpo não é ProblemDetails JSON.
-        }
-
-        return Error.Failure($"Http.{(int)response.StatusCode}", "Erro ao comunicar com a API do VetApp.");
     }
 }

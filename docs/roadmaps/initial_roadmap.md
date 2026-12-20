@@ -99,38 +99,39 @@ Este documento especifica em profundidade cada fase, tarefa macro e subtarefa pa
 *Objetivo: Permitir que o proprietário cadastre seus animais (bovino, equino, caprino) e gerencie o cartão de vacinação/vermifugação.*
 
 ### 3.1. Módulo `Animais` (Backend — Schema `animais`)
-* [ ] **3.1.1. Modelagem de Entidades e Enums**
+* [x] **3.1.1. Modelagem de Entidades e Enums**
+  * **Especificação:**
   * **Enum `EspecieAnimal`:** `Bovino = 1`, `Equino = 2`, `Caprino = 3`, `Outro = 99`.
   * **Entidade `Animal`:**
     * `Id` (`Guid`), `ProprietarioId` (`Guid`), `Nome` (obrigatório, max 100), `Especie` (`EspecieAnimal`), `Raca` (max 80), `IdadeMeses` (int? / cálculo exibido em anos/meses), `TamanhoCm` (decimal?, altura/porte), `PesoKg` (decimal?, peso > 0), `Alimentacao` (max 300), `AmbienteVive` (max 300), `Ativo` (bool, soft delete), `DataCadastroUtc`, `DataAtualizacaoUtc`.
-* [ ] **3.1.2. `AnimaisDbContext` e Migrations**
+* [x] **3.1.2. `AnimaisDbContext` e Migrations**
   * Configurar Fluent API com índices em `ProprietarioId` e `Especie`. Gerar migration inicial no SQL Server 2025.
-* [ ] **3.1.3. Contrato Público (`IAnimaisModuleApi`) e Serviços**
+* [x] **3.1.3. Contrato Público (`IAnimaisModuleApi`) e Serviços**
   * Expor interface para outros módulos consultarem metadados básicos de um animal (`ObterResumoAnimalAsync(Guid animalId)`) sem expor o `DbContext`.
   * Implementar `CriarAnimalAsync`, `AtualizarAnimalAsync`, `InativarAnimalAsync`, `ObterPorIdAsync`, `ListarPorProprietarioAsync` (todos retornando `Result<T>`).
-* [ ] **3.1.4. Endpoints (`/api/v1/animais`) — Role: `Proprietario` (leitura estendida para `Veterinario` autorizado)**
+* [x] **3.1.4. Endpoints (`/api/v1/animais`) — Role: `Proprietario` (leitura estendida para `Veterinario` autorizado)**
   * `POST /api/v1/animais`, `PUT /api/v1/animais/{id}`, `DELETE /api/v1/animais/{id}`, `GET /api/v1/animais`, `GET /api/v1/animais/{id}`.
-* [ ] **3.1.5. Testes (TDD)**
+* [x] **3.1.5. Testes (TDD)**
   * Validação de peso/tamanho negativos, nome obrigatório.
   * Garantia de isolamento: Proprietário A **não** pode ler, editar ou inativar animal do Proprietário B (`ErrorType.Forbidden`).
 
 ### 3.2. Módulo `Vacinacao` (Backend — Schema `vacinacao`)
-* [ ] **3.2.1. Modelagem de Entidades**
+* [x] **3.2.1. Modelagem de Entidades**
   * **Enum `TipoAplicacaoSanitaria`:** `Vacina = 1`, `Vermifugo = 2`.
   * **Entidade `RegistroVacinaVermifugo`:** `Id` (`Guid`), `AnimalId` (`Guid`), `Tipo` (`TipoAplicacaoSanitaria`), `NomeProduto` (obrigatório, max 150), `DataAplicacao` (`DateOnly`), `ProximaDose` (`DateOnly?`), `Observacoes` (max 500), `RegistradoPorUserId` (`Guid`).
-* [ ] **3.2.2. Regras de Negócio e Endpoints (`/api/v1/animais/{animalId}/vacinas`)**
+* [x] **3.2.2. Regras de Negócio e Endpoints (`/api/v1/animais/{animalId}/vacinas`)**
   * Validar via `IAnimaisModuleApi` se o animal existe e pertence ao proprietário (ou se o veterinário possui acesso ativo via `IAcessoModuleApi`).
   * Validar que `ProximaDose`, quando informada, deve ser maior ou igual à `DataAplicacao`.
   * Retornar lista ordenada por `DataAplicacao` decrescente com flag calculada `Vencida` / `ProximaDoVencimento`.
-* [ ] **3.2.3. Testes (TDD)**
+* [x] **3.2.3. Testes (TDD)**
   * Criação de registro de vacina e vermífugo.
   * Rejeição quando `ProximaDose < DataAplicacao`.
   * Rejeição quando usuário não é dono nem veterinário autorizado.
 
 ### 3.3. Interface do Proprietário (Blazor + Radzen)
-* [ ] **3.3.1. Painel `/meus-animais`:** Filtro por espécie (`RadzenSelectBar`), barra de busca por nome, cards responsivos (`RadzenCard`) mostrando nome, espécie, raça, peso e botão rápido para "Vacinas" e "Acessos".
-* [ ] **3.3.2. Modal/Página `/animais/novo` e `/animais/{id}/editar`:** Formulário mobile-first com validações inline e feedback via notificação.
-* [ ] **3.3.3. Tela `/animais/{id}/vacinacao`:** Linha do tempo ou tabela responsiva (`RadzenDataGrid`) com badges coloridos (`RadzenBadge`) destacando vacinas em dia, próximas do vencimento ou atrasadas.
+* [x] **3.3.1. Painel `/meus-animais`:** Filtro por espécie (`RadzenSelectBar`), barra de busca por nome, cards responsivos (`RadzenCard`) mostrando nome, espécie, raça, peso e botão rápido para "Vacinas" e "Acessos".
+* [x] **3.3.2. Modal/Página `/animais/novo` e `/animais/{id}/editar`:** Formulário mobile-first com validações inline e feedback via notificação.
+* [x] **3.3.3. Tela `/animais/{id}/vacinacao`:** Linha do tempo ou tabela responsiva (`RadzenDataGrid`) com badges coloridos (`RadzenBadge`) destacando vacinas em dia, próximas do vencimento ou atrasadas.
 
 ---
 

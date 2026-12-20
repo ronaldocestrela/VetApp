@@ -1,0 +1,76 @@
+using VetApp.Shared.Contracts.Animais;
+using VetApp.Shared.Results;
+
+namespace VetApp.Modules.Animais.Services;
+
+/// <summary>
+/// Serviço de aplicação responsável pelo gerenciamento de animais de grande porte do proprietário.
+/// </summary>
+public interface IAnimaisService
+{
+    /// <summary>
+    /// Cadastra um novo animal vinculado ao proprietário autenticado.
+    /// </summary>
+    /// <param name="proprietarioId">Identificador do proprietário dono do animal.</param>
+    /// <param name="request">Dados cadastrais do animal.</param>
+    /// <param name="cancellationToken">Token de cancelamento.</param>
+    /// <returns><see cref="Result{T}"/> com o <see cref="AnimalDto"/> criado.</returns>
+    Task<Result<AnimalDto>> CriarAnimalAsync(
+        Guid proprietarioId,
+        CriarAnimalRequest request,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Atualiza os dados cadastrais de um animal ativo pertencente ao proprietário informado.
+    /// </summary>
+    /// <param name="animalId">Identificador do animal.</param>
+    /// <param name="proprietarioId">Identificador do proprietário autenticado.</param>
+    /// <param name="request">Novos dados cadastrais do animal.</param>
+    /// <param name="cancellationToken">Token de cancelamento.</param>
+    /// <returns><see cref="Result{T}"/> com o <see cref="AnimalDto"/> atualizado.</returns>
+    Task<Result<AnimalDto>> AtualizarAnimalAsync(
+        Guid animalId,
+        Guid proprietarioId,
+        AtualizarAnimalRequest request,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Executa a inativação lógica (soft delete) de um animal pertencente ao proprietário informado.
+    /// </summary>
+    /// <param name="animalId">Identificador do animal.</param>
+    /// <param name="proprietarioId">Identificador do proprietário autenticado.</param>
+    /// <param name="cancellationToken">Token de cancelamento.</param>
+    /// <returns><see cref="Result"/> indicando sucesso ou falha tipada.</returns>
+    Task<Result> InativarAnimalAsync(
+        Guid animalId,
+        Guid proprietarioId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Obtém os detalhes de um animal ativo para o proprietário dono ou para um veterinário autorizado.
+    /// </summary>
+    /// <param name="animalId">Identificador do animal.</param>
+    /// <param name="usuarioId">Identificador do usuário autenticado.</param>
+    /// <param name="role">Role do usuário autenticado (<c>Proprietario</c> ou <c>Veterinario</c>).</param>
+    /// <param name="cancellationToken">Token de cancelamento.</param>
+    /// <returns><see cref="Result{T}"/> com <see cref="AnimalDto"/>.</returns>
+    Task<Result<AnimalDto>> ObterPorIdAsync(
+        Guid animalId,
+        Guid usuarioId,
+        string role,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Lista os animais ativos do proprietário com suporte a filtro por espécie e busca por nome.
+    /// </summary>
+    /// <param name="proprietarioId">Identificador do proprietário.</param>
+    /// <param name="especie">Filtro opcional por espécie.</param>
+    /// <param name="busca">Texto opcional para busca parcial por nome.</param>
+    /// <param name="cancellationToken">Token de cancelamento.</param>
+    /// <returns><see cref="Result{T}"/> com a lista ordenada de <see cref="AnimalDto"/>.</returns>
+    Task<Result<IReadOnlyList<AnimalDto>>> ListarPorProprietarioAsync(
+        Guid proprietarioId,
+        EspecieAnimal? especie = null,
+        string? busca = null,
+        CancellationToken cancellationToken = default);
+}
