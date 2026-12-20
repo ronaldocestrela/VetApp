@@ -32,12 +32,12 @@ Este documento especifica em profundidade cada fase, tarefa macro e subtarefa pa
   * **Critério de aceite:** Aplicação Blazor WASM compila e renderiza um componente `RadzenButton` sem erros no console.
 
 ### 1.2. Padrões Base, `Result<T>` e Segurança (`.env`)
-* [ ] **1.2.1. Implementação do Padrão `Result<T>` e `Result` em `VetApp.Shared`**
+* [x] **1.2.1. Implementação do Padrão `Result<T>` e `Result` em `VetApp.Shared`**
   * **Especificação:** Criar record/classe `Error(string Code, string Message, ErrorType Type)` onde `ErrorType` contém: `Validation`, `NotFound`, `Unauthorized`, `Forbidden`, `Conflict`, `Failure`.
   * **Estrutura:** `Result` (`IsSuccess`, `IsFailure`, `Error`) e `Result<T>` (`Value`, `IsSuccess`, `IsFailure`, `Error`, operadores implícitos para conversão limpa).
   * **Mapeamento HTTP na API:** Criar método de extensão `ToHttpResult()` para converter `Result<T>` automaticamente em `200 OK`, `201 Created`, `400 Bad Request`, `401 Unauthorized`, `403 Forbidden`, `404 Not Found` ou `409 Conflict` usando `ProblemDetails`.
   * **Testes (TDD):** Testar criação de sucesso, falha, acesso a `Value` em resultado com falha (deve lançar exceção de guarda interna ou ser protegido) e mapeamento para códigos HTTP.
-* [ ] **1.2.2. Gestão de Variáveis de Ambiente (`.env`)**
+* [x] **1.2.2. Gestão de Variáveis de Ambiente (`.env`)**
   * **Especificação:** Configurar carregamento de `.env` na inicialização de `VetApp.Api` (ex.: `DotNetEnv`).
   * **Variáveis obrigatórias no `.env.example`:**
     * `DB_CONNECTION_STRING` (string de conexão do SQL Server 2025)
@@ -46,7 +46,7 @@ Este documento especifica em profundidade cada fase, tarefa macro e subtarefa pa
     * `JWT_EXPIRATION_MINUTES`
     * `CORS_ALLOWED_ORIGINS`
   * **Segurança:** Adicionar `.env`, `*.env.local` e secrets ao `.gitignore`. Validar na inicialização da API se todas as variáveis críticas estão preenchidas (fail-fast).
-* [ ] **1.2.3. Configuração do Banco de Dados SQL Server 2025**
+* [x] **1.2.3. Configuração do Banco de Dados SQL Server 2025**
   * **Especificação:** Criar `docker-compose.yml` (ou guia de instância local) subindo **SQL Server 2025** com volume persistente e senha lida via `.env`.
   * **Isolamento por Schema no Monólito Modular:** Definir schemas distintos no mesmo banco (`identity`, `animais`, `vacinacao`, `acesso`, `clinico`) para garantir separação lógica estrita entre módulos.
 

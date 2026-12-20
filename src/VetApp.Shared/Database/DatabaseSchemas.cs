@@ -1,0 +1,44 @@
+namespace VetApp.Shared.Database;
+
+/// <summary>
+/// Centraliza os nomes dos schemas isolados por módulo no banco de dados SQL Server 2025 do Monólito Modular.
+/// </summary>
+public static class DatabaseSchemas
+{
+    /// <summary>
+    /// Schema dedicado ao módulo de Identidade, autenticação e perfis de usuários.
+    /// </summary>
+    public const string Identity = "identity";
+
+    /// <summary>
+    /// Schema dedicado ao módulo de cadastro de animais de grande porte.
+    /// </summary>
+    public const string Animais = "animais";
+
+    /// <summary>
+    /// Schema dedicado ao módulo de controle sanitário (vacinação e vermifugação).
+    /// </summary>
+    public const string Vacinacao = "vacinacao";
+
+    /// <summary>
+    /// Schema dedicado ao módulo de convites e permissões Proprietário ↔ Veterinário.
+    /// </summary>
+    public const string Acesso = "acesso";
+
+    /// <summary>
+    /// Schema dedicado ao módulo de atendimento clínico e exames físicos por sistemas.
+    /// </summary>
+    public const string Clinico = "clinico";
+
+    /// <summary>
+    /// Lista somente leitura contendo todos os schemas registrados para os módulos do VetApp.
+    /// </summary>
+    public static IReadOnlyList<string> All { get; } =
+    [
+        Identity,
+        Animais,
+        Vacinacao,
+        Acesso,
+        Clinico
+    ];
+}

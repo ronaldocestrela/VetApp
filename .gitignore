@@ -483,5 +483,8 @@ $RECYCLE.BIN/
 
 # Variáveis de ambiente e segredos locais (AGENTS.md)
 .env
+.env.*
+!.env.example
 *.env.local
 appsettings.*.local.json
+secrets.json

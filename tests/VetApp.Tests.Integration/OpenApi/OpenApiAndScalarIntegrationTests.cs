@@ -1,28 +1,25 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
 using VetApp.Shared.Contracts.Sistema;
+using VetApp.Tests.Integration.Infrastructure;
 
 namespace VetApp.Tests.Integration.OpenApi;
 
 /// <summary>
 /// Testes de integração validando o endpoint de saúde, o documento OpenAPI nativo e a interface do Scalar.
 /// </summary>
-public sealed class OpenApiAndScalarIntegrationTests : IClassFixture<WebApplicationFactory<Program>>
+public sealed class OpenApiAndScalarIntegrationTests : IClassFixture<VetAppWebApplicationFactory>
 {
     private readonly HttpClient _client;
 
     /// <summary>
     /// Inicializa o cliente HTTP de integração no ambiente de desenvolvimento para expor OpenAPI e Scalar.
     /// </summary>
-    /// <param name="factory">Fábrica de aplicação ASP.NET Core para testes de integração.</param>
-    public OpenApiAndScalarIntegrationTests(WebApplicationFactory<Program> factory)
+    /// <param name="factory">Fábrica de aplicação ASP.NET Core configurada para testes de integração.</param>
+    public OpenApiAndScalarIntegrationTests(VetAppWebApplicationFactory factory)
     {
-        _client = factory
-            .WithWebHostBuilder(builder => builder.UseEnvironment("Development"))
-            .CreateClient();
+        _client = factory.CreateClient();
     }
 
     /// <summary>
