@@ -97,6 +97,11 @@
                             </RadzenStack>
 
                             <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem" Wrap="FlexWrap.Wrap" class="rz-mt-2">
+                                <RadzenButton Text="Histórico"
+                                              Icon="history"
+                                              Size="ButtonSize.Small"
+                                              ButtonStyle="ButtonStyle.Primary"
+                                              Click="@(() => NavigationManager.NavigateTo($"/animais/{animal.Id}/historico"))" />
                                 <RadzenButton Text="Vacinas"
                                               Icon="vaccines"
                                               Size="ButtonSize.Small"

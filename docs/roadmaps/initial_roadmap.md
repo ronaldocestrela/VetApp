@@ -168,7 +168,7 @@ Este documento especifica em profundidade cada fase, tarefa macro e subtarefa pa
 *Objetivo: Digitalizar integralmente a Ficha de Atendimento Clínico de Grandes Animais em um fluxo rápido (Wizard) otimizado para celular no campo.*
 
 ### 5.1. Modelagem e Backend (`AtendimentoClinico` — Schema `clinico`)
-* [ ] **5.1.1. Enums Clínicos em `VetApp.Shared`**
+* [x] **5.1.1. Enums Clínicos em `VetApp.Shared`**
   * `Temperamento`: `Docil`, `Agressivo`, `Inseguro`.
   * `NivelConsciencia`: `Apatico`, `Alerta`, `Excitado`, `Coma`.
   * `Postura`: `Quadrupedal`, `Decubito`, `Anormal`.
@@ -177,31 +177,31 @@ Este documento especifica em profundidade cada fase, tarefa macro e subtarefa pa
   * `ClassificacaoFrequenciaRespiratoria`: `Bradipneia`, `Normopneia`, `Taquipneia`.
   * `ClassificacaoTemperatura`: `Hipotermia`, `Normotermia`, `Hipertermia`.
   * `SistemaCorporal`: `Respiratorio`, `Cardiaco`, `Digestorio`, `GenitoUrinario`, `Locomotor`, `Neurologico`.
-* [ ] **5.1.2. Entidade `AtendimentoClinico`**
+* [x] **5.1.2. Entidade `AtendimentoClinico`**
   * **Identificação:** `Id`, `AnimalId`, `VeterinarioId`, `DataAtendimentoUtc`.
   * **Anamnese Geral:** `QueixaPrincipal`, `HistoricoMedicoPregresso`, `FormaContencao`.
   * **Avaliação Geral:** `Temperamento`, `NivelConsciencia`, `Postura`, `EstadoNutricional`.
   * **Funções Vitais:** `FrequenciaCardiacaBpm`, `ClassificacaoFC`, `FrequenciaRespiratoriaMpm`, `ClassificacaoFR`, `TemperaturaCelsius`, `ClassificacaoTemp`, `Hidratacao`, `Mucosa`, `GloboOcular`, `Comportamento`, `TempoPreenchimentoCapilar`, `Pulso`.
   * **Exame Físico por Sistemas (`ICollection<ExameSistema>`):** `Sistema` (`SistemaCorporal`), `Inspecao`, `Ausculta`, `Palpacao`, `Percussao`.
   * **Conclusão:** `SuspeitaClinica`, `ExamesComplementares`, `Prognostico`, `PrescricaoTratamentos`.
-* [ ] **5.1.3. Regras de Negócio e Endpoints (`/api/v1/atendimentos`)**
+* [x] **5.1.3. Regras de Negócio e Endpoints (`/api/v1/atendimentos`)**
   * `POST /api/v1/atendimentos` (`Veterinario`) → **Obrigatório** validar permissão ativa via `IAcessoModuleApi.VeterinarioPossuiAcessoAsync`.
   * `GET /api/v1/atendimentos/animal/{animalId}` (`Proprietario` do animal ou `Veterinario` autorizado) → Histórico ordenado do mais recente ao mais antigo.
   * `GET /api/v1/atendimentos/{id}` (`Proprietario` ou `Veterinario` autorizado) → Detalhes completos da ficha.
-* [ ] **5.1.4. Testes (TDD)**
+* [x] **5.1.4. Testes (TDD)**
   * Bloqueio de criação de atendimento por veterinário sem acesso ou com acesso revogado (`403 Forbidden`).
   * Criação e recuperação completa da ficha incluindo múltiplos `ExameSistema`.
   * Visibilidade do histórico pelo proprietário do animal.
 
 ### 5.2. Interface Wizard Mobile-First (Blazor + Radzen)
-* [ ] **5.2.1. Página `/pacientes/{animalId}/novo-atendimento` com `RadzenSteps`:**
+* [x] **5.2.1. Página `/pacientes/{animalId}/novo-atendimento` com `RadzenSteps`:**
   * **Etapa 1 — Identificação:** Card somente leitura com dados do animal e proprietário + data/hora atual.
   * **Etapa 2 — Anamnese Geral:** Campos `RadzenTextArea` para queixa principal, histórico médico pregresso e forma de contenção.
   * **Etapa 3 — Avaliação Geral:** Botões/seletores de toque rápido (`RadzenSelectBar`) para Temperamento, Nível de consciência, Postura e Estado nutricional.
   * **Etapa 4 — Funções Vitais:** Campos numéricos (`RadzenNumeric`) para FC, FR e Temperatura com seleção rápida da classificação (Taqui/Normo/Bradi, Hiper/Normo/Hipo) + inputs para Hidratação, Mucosa, Globo ocular, TPC e Pulso.
   * **Etapa 5 — Exame Físico por Sistemas:** `RadzenAccordion` permitindo expandir apenas os sistemas avaliados (Respiratório, Cardíaco, Digestório, Gênito-urinário, Locomotor e Neurológico) com campos Inspeção, Ausculta, Palpação e Percussão.
   * **Etapa 6 — Conclusão e Prescrição:** Suspeita clínica, exames complementares, prognóstico e prescrição/tratamentos + botão "Finalizar Atendimento".
-* [ ] **5.2.2. Página `/animais/{animalId}/historico`:** Lista cronológica de todos os atendimentos clínicos com acesso aos detalhes e botão para PDF.
+* [x] **5.2.2. Página `/animais/{animalId}/historico`:** Lista cronológica de todos os atendimentos clínicos com acesso aos detalhes e botão para PDF.
 
 ---
 

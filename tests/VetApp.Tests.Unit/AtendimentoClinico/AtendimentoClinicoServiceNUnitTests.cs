@@ -1,0 +1,291 @@
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using NUnit.Framework;
+using VetApp.Modules.AtendimentoClinico.Data;
+using VetApp.Modules.AtendimentoClinico.Services;
+using VetApp.Shared.Contracts.Animais;
+using VetApp.Shared.Contracts.AtendimentoClinico;
+using VetApp.Shared.Contracts.Identidade;
+using VetApp.Shared.Contracts.Modules;
+using VetApp.Shared.Results;
+
+namespace VetApp.Tests.Unit.AtendimentoClinico;
+
+/// <summary>
+/// Testes unitários em NUnit para o <see cref="AtendimentoClinicoService"/>, validando autorização via
+/// <see cref="IAcessoModuleApi"/>, persistência completa com múltiplos <c>ExameSistema</c> e visibilidade do histórico.
+/// </summary>
+[TestFixture]
+public sealed class AtendimentoClinicoServiceNUnitTests
+{
+    private SqliteConnection _connection = null!;
+    private AtendimentoClinicoDbContext _dbContext = null!;
+    private FakeAnimaisModuleApi _animaisApi = null!;
+    private FakeAcessoModuleApi _acessoApi = null!;
+    private FakeIdentidadeModuleApi _identidadeApi = null!;
+    private FakeTimeProvider _timeProvider = null!;
+    private AtendimentoClinicoService _service = null!;
+
+    private Guid _proprietarioId;
+    private Guid _outroProprietarioId;
+    private Guid _veterinarioId;
+    private Guid _veterinarioSemAcessoId;
+    private Guid _animalId;
+
+    /// <summary>
+    /// Prepara o banco SQLite em memória e os fakes dos contratos inter-módulos antes de cada teste.
+    /// </summary>
+    [SetUp]
+    public void SetUp()
+    {
+        _connection = new SqliteConnection("DataSource=:memory:");
+        _connection.Open();
+
+        var options = new DbContextOptionsBuilder<AtendimentoClinicoDbContext>()
+            .UseSqlite(_connection)
+            .Options;
+
+        _dbContext = new AtendimentoClinicoDbContext(options);
+        _dbContext.Database.EnsureCreated();
+
+        _proprietarioId = Guid.NewGuid();
+        _outroProprietarioId = Guid.NewGuid();
+        _veterinarioId = Guid.NewGuid();
+        _veterinarioSemAcessoId = Guid.NewGuid();
+        _animalId = Guid.NewGuid();
+
+        _animaisApi = new FakeAnimaisModuleApi();
+        _animaisApi.Adicionar(new AnimalResumoDto(_animalId, _proprietarioId, "Trovão", EspecieAnimal.Equino, "Mangalarga", true));
+
+        _acessoApi = new FakeAcessoModuleApi();
+        _acessoApi.Conceder(_veterinarioId, _animalId);
+
+        _identidadeApi = new FakeIdentidadeModuleApi();
+        _identidadeApi.Adicionar(new UsuarioResumoDto(_proprietarioId, "Carlos Fazenda", "carlos@fazenda.com", TipoPerfilUsuario.Proprietario, VetAppRoles.Proprietario));
+        _identidadeApi.Adicionar(new UsuarioResumoDto(_veterinarioId, "Dra. Marina Vet", "marina@vet.com", TipoPerfilUsuario.Veterinario, VetAppRoles.Veterinario, "12345", "MG"));
+        _identidadeApi.Adicionar(new UsuarioResumoDto(_veterinarioSemAcessoId, "Dr. Sem Acesso", "sem@vet.com", TipoPerfilUsuario.Veterinario, VetAppRoles.Veterinario, "99999", "SP"));
+
+        _timeProvider = new FakeTimeProvider(new DateTimeOffset(2026, 12, 20, 14, 0, 0, TimeSpan.Zero));
+
+        _service = new AtendimentoClinicoService(
+            _dbContext,
+            _animaisApi,
+            _acessoApi,
+            _identidadeApi,
+            _timeProvider);
+    }
+
+    /// <summary>
+    /// Libera o contexto EF Core e a conexão SQLite após cada teste.
+    /// </summary>
+    [TearDown]
+    public void TearDown()
+    {
+        _dbContext.Dispose();
+        _connection.Dispose();
+    }
+
+    /// <summary>
+    /// Garante bloqueio (403 Forbidden) quando um veterinário sem acesso tenta criar uma ficha clínica.
+    /// </summary>
+    [Test]
+    public async Task CriarAsync_DeveRetornarForbidden_QuandoVeterinarioNaoPossuirAcesso()
+    {
+        var request = CriarRequestCompleto(_animalId);
+
+        var result = await _service.CriarAsync(_veterinarioSemAcessoId, request);
+
+        Assert.That(result.IsFailure, Is.True);
+        Assert.That(result.Error.Type, Is.EqualTo(ErrorType.Forbidden));
+        Assert.That(result.Error.Code, Is.EqualTo("AtendimentoClinico.AcessoNegado"));
+    }
+
+    /// <summary>
+    /// Garante bloqueio imediato (403 Forbidden) após a revogação do acesso do veterinário.
+    /// </summary>
+    [Test]
+    public async Task CriarAsync_DeveRetornarForbidden_QuandoAcessoDoVeterinarioForRevogado()
+    {
+        _acessoApi.Revogar(_veterinarioId, _animalId);
+
+        var result = await _service.CriarAsync(_veterinarioId, CriarRequestCompleto(_animalId));
+
+        Assert.That(result.IsFailure, Is.True);
+        Assert.That(result.Error.Type, Is.EqualTo(ErrorType.Forbidden));
+    }
+
+    /// <summary>
+    /// Garante criação e recuperação completa da ficha clínica incluindo múltiplos exames por sistema e metadados enriquecidos.
+    /// </summary>
+    [Test]
+    public async Task CriarEObterPorIdAsync_DevePersistirERecuperarFichaCompletaComMultiplosExamesSistema()
+    {
+        var criacao = await _service.CriarAsync(_veterinarioId, CriarRequestCompleto(_animalId));
+
+        Assert.That(criacao.IsSuccess, Is.True);
+        Assert.That(criacao.Value.AnimalId, Is.EqualTo(_animalId));
+        Assert.That(criacao.Value.NomeAnimal, Is.EqualTo("Trovão"));
+        Assert.That(criacao.Value.NomeProprietario, Is.EqualTo("Carlos Fazenda"));
+        Assert.That(criacao.Value.NomeVeterinario, Is.EqualTo("Dra. Marina Vet"));
+        Assert.That(criacao.Value.CrmvVeterinario, Is.EqualTo("12345"));
+        Assert.That(criacao.Value.ExamesSistemas, Has.Count.EqualTo(2));
+
+        var consulta = await _service.ObterPorIdAsync(criacao.Value.Id, _proprietarioId, VetAppRoles.Proprietario);
+
+        Assert.That(consulta.IsSuccess, Is.True);
+        Assert.That(consulta.Value.Id, Is.EqualTo(criacao.Value.Id));
+        Assert.That(consulta.Value.QueixaPrincipal, Is.EqualTo("Cólica aguda com sudorese."));
+        Assert.That(consulta.Value.TemperaturaCelsius, Is.EqualTo(38.9m));
+        Assert.That(consulta.Value.ExamesSistemas.Select(e => e.Sistema),
+            Is.EquivalentTo(new[] { SistemaCorporal.Digestorio, SistemaCorporal.Cardiaco }));
+    }
+
+    /// <summary>
+    /// Garante que o proprietário do animal visualiza o histórico ordenado do mais recente ao mais antigo.
+    /// </summary>
+    [Test]
+    public async Task ListarPorAnimalAsync_DeveRetornarHistoricoOrdenadoParaProprietario()
+    {
+        var antigo = CriarRequestCompleto(_animalId) with
+        {
+            DataAtendimentoUtc = new DateTime(2026, 12, 10, 10, 0, 0, DateTimeKind.Utc),
+            QueixaPrincipal = "Atendimento antigo"
+        };
+        var recente = CriarRequestCompleto(_animalId) with
+        {
+            DataAtendimentoUtc = new DateTime(2026, 12, 19, 15, 30, 0, DateTimeKind.Utc),
+            QueixaPrincipal = "Atendimento recente"
+        };
+
+        await _service.CriarAsync(_veterinarioId, antigo);
+        await _service.CriarAsync(_veterinarioId, recente);
+
+        var historico = await _service.ListarPorAnimalAsync(_animalId, _proprietarioId, VetAppRoles.Proprietario);
+
+        Assert.That(historico.IsSuccess, Is.True);
+        Assert.That(historico.Value, Has.Count.EqualTo(2));
+        Assert.That(historico.Value[0].QueixaPrincipal, Is.EqualTo("Atendimento recente"));
+        Assert.That(historico.Value[1].QueixaPrincipal, Is.EqualTo("Atendimento antigo"));
+        Assert.That(historico.Value[0].QuantidadeSistemasAvaliados, Is.EqualTo(2));
+    }
+
+    /// <summary>
+    /// Garante isolamento entre proprietários: Proprietário B não pode consultar histórico do animal do Proprietário A.
+    /// </summary>
+    [Test]
+    public async Task ListarPorAnimalAsync_DeveRetornarForbidden_QuandoProprietarioNaoForDono()
+    {
+        var result = await _service.ListarPorAnimalAsync(_animalId, _outroProprietarioId, VetAppRoles.Proprietario);
+
+        Assert.That(result.IsFailure, Is.True);
+        Assert.That(result.Error.Type, Is.EqualTo(ErrorType.Forbidden));
+    }
+
+    /// <summary>
+    /// Garante que animal inexistente retorna 404 NotFound.
+    /// </summary>
+    [Test]
+    public async Task CriarAsync_DeveRetornarNotFound_QuandoAnimalNaoExistir()
+    {
+        var result = await _service.CriarAsync(_veterinarioId, CriarRequestCompleto(Guid.NewGuid()));
+
+        Assert.That(result.IsFailure, Is.True);
+        Assert.That(result.Error.Type, Is.EqualTo(ErrorType.NotFound));
+    }
+
+    private static CriarAtendimentoClinicoRequest CriarRequestCompleto(Guid animalId) => new(
+        AnimalId: animalId,
+        DataAtendimentoUtc: null,
+        QueixaPrincipal: "Cólica aguda com sudorese.",
+        HistoricoMedicoPregresso: "Mudança recente de ração concentrada.",
+        FormaContencao: "Cabresto em tronco",
+        Temperamento: Temperamento.Inseguro,
+        NivelConsciencia: NivelConsciencia.Alerta,
+        Postura: Postura.Anormal,
+        EstadoNutricional: EstadoNutricional.Regular,
+        FrequenciaCardiacaBpm: 62,
+        ClassificacaoFC: ClassificacaoFrequenciaCardiaca.Taquicardia,
+        FrequenciaRespiratoriaMpm: 24,
+        ClassificacaoFR: ClassificacaoFrequenciaRespiratoria.Taquipneia,
+        TemperaturaCelsius: 38.9m,
+        ClassificacaoTemp: ClassificacaoTemperatura.Hipertermia,
+        Hidratacao: "Desidratação leve (6%)",
+        Mucosa: "Congesta",
+        GloboOcular: "Levemente retraído",
+        Comportamento: "Olhando para o flanco",
+        TempoPreenchimentoCapilar: "3 segundos",
+        Pulso: "Acelerado",
+        ExamesSistemas:
+        [
+            new ExameSistemaRequest(SistemaCorporal.Digestorio, "Distensão abdominal leve", "Hipomotilidade cecal", "Sensibilidade abdominal", "Timpanismo discreto"),
+            new ExameSistemaRequest(SistemaCorporal.Cardiaco, null, "Taquicardia sem sopros", null, null)
+        ],
+        SuspeitaClinica: "Compactação de cólon maior",
+        ExamesComplementares: "Hemograma e lactato sérico",
+        Prognostico: "Reservado",
+        PrescricaoTratamentos: "Fluidoterapia com Ringer Lactato + Flunixin Meglumine 1,1 mg/kg IV.");
+
+    private sealed class FakeAnimaisModuleApi : IAnimaisModuleApi
+    {
+        private readonly Dictionary<Guid, AnimalResumoDto> _animais = [];
+
+        public void Adicionar(AnimalResumoDto animal) => _animais[animal.Id] = animal;
+
+        public Task<Result<AnimalResumoDto>> ObterResumoAnimalAsync(Guid animalId, CancellationToken cancellationToken = default)
+            => Task.FromResult(_animais.TryGetValue(animalId, out var animal)
+                ? Result.Success(animal)
+                : Result.Failure<AnimalResumoDto>(Error.NotFound("Animais.NaoEncontrado", "Animal não encontrado.")));
+
+        public Task<Result<IReadOnlyList<AnimalResumoDto>>> ListarResumosAnimaisAsync(IReadOnlyCollection<Guid> animalIds, CancellationToken cancellationToken = default)
+        {
+            IReadOnlyList<AnimalResumoDto> lista = animalIds
+                .Where(_animais.ContainsKey)
+                .Select(id => _animais[id])
+                .ToList();
+            return Task.FromResult(Result.Success(lista));
+        }
+    }
+
+    private sealed class FakeAcessoModuleApi : IAcessoModuleApi
+    {
+        private readonly HashSet<(Guid VetId, Guid AnimalId)> _acessos = [];
+
+        public void Conceder(Guid vetId, Guid animalId) => _acessos.Add((vetId, animalId));
+        public void Revogar(Guid vetId, Guid animalId) => _acessos.Remove((vetId, animalId));
+
+        public Task<Result<bool>> VeterinarioPossuiAcessoAsync(Guid veterinarioId, Guid animalId, CancellationToken cancellationToken = default)
+            => Task.FromResult(Result.Success(_acessos.Contains((veterinarioId, animalId))));
+
+        public Task<Result<IReadOnlyList<Guid>>> ListarAnimaisAutorizadosAsync(Guid veterinarioId, CancellationToken cancellationToken = default)
+        {
+            IReadOnlyList<Guid> ids = _acessos.Where(a => a.VetId == veterinarioId).Select(a => a.AnimalId).ToList();
+            return Task.FromResult(Result.Success(ids));
+        }
+    }
+
+    private sealed class FakeIdentidadeModuleApi : IIdentidadeModuleApi
+    {
+        private readonly Dictionary<Guid, UsuarioResumoDto> _usuarios = [];
+
+        public void Adicionar(UsuarioResumoDto usuario) => _usuarios[usuario.Id] = usuario;
+
+        public Task<Result<UsuarioResumoDto>> ObterResumoUsuarioAsync(Guid userId, CancellationToken cancellationToken = default)
+            => Task.FromResult(_usuarios.TryGetValue(userId, out var u)
+                ? Result.Success(u)
+                : Result.Failure<UsuarioResumoDto>(Error.NotFound("Identidade.NaoEncontrado", "Usuário não encontrado.")));
+
+        public Task<Result<IReadOnlyDictionary<Guid, UsuarioResumoDto>>> ObterResumosUsuariosAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken = default)
+        {
+            IReadOnlyDictionary<Guid, UsuarioResumoDto> dict = userIds
+                .Distinct()
+                .Where(_usuarios.ContainsKey)
+                .ToDictionary(id => id, id => _usuarios[id]);
+            return Task.FromResult(Result.Success(dict));
+        }
+    }
+
+    private sealed class FakeTimeProvider(DateTimeOffset agora) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => agora;
+    }
+}

@@ -1,0 +1,322 @@
+@page "/animais/{AnimalId:guid}/historico"
+@attribute [Authorize(Roles = $"{VetAppRoles.Proprietario},{VetAppRoles.Veterinario}")]
+@inject AnimaisApiClient AnimaisApiClient
+@inject AtendimentoClinicoApiClient AtendimentoClinicoApiClient
+@inject NavigationManager NavigationManager
+@inject NotificationService NotificationService
+
+<PageTitle>Histórico Clínico — VetApp</PageTitle>
+
+<RadzenStack Gap="1rem">
+    <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap" Gap="0.5rem">
+        <RadzenStack Gap="0.15rem">
+            <RadzenText TextStyle="TextStyle.H4" TagName="TagName.H1" class="rz-mb-0">
+                Histórico Clínico
+            </RadzenText>
+            @if (_animal is not null)
+            {
+                <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">
+                    <strong>@_animal.Nome</strong> · @ObterRotuloEspecie(_animal.Especie)
+                    @if (!string.IsNullOrWhiteSpace(_animal.Raca))
+                    {
+                        <span> · @_animal.Raca</span>
+                    }
+                </RadzenText>
+            }
+        </RadzenStack>
+
+        <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem" Wrap="FlexWrap.Wrap">
+            <AuthorizeView Roles="@VetAppRoles.Veterinario">
+                <Authorized>
+                    <RadzenButton Text="Novo Atendimento"
+                                  Icon="add"
+                                  ButtonStyle="ButtonStyle.Primary"
+                                  Size="ButtonSize.Small"
+                                  Click="@(() => NavigationManager.NavigateTo($"/pacientes/{AnimalId}/novo-atendimento"))" />
+                </Authorized>
+            </AuthorizeView>
+
+            <AuthorizeView Roles="@VetAppRoles.Proprietario">
+                <Authorized>
+                    <RadzenButton Text="Meus Animais"
+                                  Icon="arrow_back"
+                                  ButtonStyle="ButtonStyle.Light"
+                                  Size="ButtonSize.Small"
+                                  Click="@(() => NavigationManager.NavigateTo("/meus-animais"))" />
+                </Authorized>
+            </AuthorizeView>
+
+            <AuthorizeView Roles="@VetAppRoles.Veterinario">
+                <Authorized>
+                    <RadzenButton Text="Pacientes"
+                                  Icon="arrow_back"
+                                  ButtonStyle="ButtonStyle.Light"
+                                  Size="ButtonSize.Small"
+                                  Click="@(() => NavigationManager.NavigateTo("/pacientes"))" />
+                </Authorized>
+            </AuthorizeView>
+        </RadzenStack>
+    </RadzenStack>
+
+    @if (_carregando)
+    {
+        <RadzenStack AlignItems="AlignItems.Center" class="rz-p-4">
+            <RadzenProgressBarCircular ShowValue="false" Mode="ProgressBarMode.Indeterminate" />
+        </RadzenStack>
+    }
+    else if (_atendimentos.Count == 0)
+    {
+        <RadzenAlert AlertStyle="AlertStyle.Info" Variant="Variant.Flat" Shade="Shade.Lighter" AllowClose="false">
+            Nenhum atendimento clínico registrado para este animal até o momento.
+        </RadzenAlert>
+    }
+    else
+    {
+        <RadzenStack Gap="0.75rem">
+            @foreach (var item in _atendimentos)
+            {
+                <RadzenCard>
+                    <RadzenStack Gap="0.5rem">
+                        <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap" Gap="0.5rem">
+                            <RadzenStack Gap="0.1rem">
+                                <RadzenText TextStyle="TextStyle.H6" class="rz-mb-0">
+                                    @item.DataAtendimentoUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")
+                                </RadzenText>
+                                <RadzenText TextStyle="TextStyle.Caption" class="rz-mb-0">
+                                    @item.NomeVeterinario
+                                    @if (!string.IsNullOrWhiteSpace(item.CrmvVeterinario))
+                                    {
+                                        <span> · CRMV @item.CrmvVeterinario/@item.UfCrmvVeterinario</span>
+                                    }
+                                </RadzenText>
+                            </RadzenStack>
+
+                            <RadzenBadge BadgeStyle="BadgeStyle.Info" Text="@($"{item.QuantidadeSistemasAvaliados} sistema(s)")" />
+                        </RadzenStack>
+
+                        <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">
+                            <strong>Queixa Principal:</strong> @item.QueixaPrincipal
+                        </RadzenText>
+
+                        @if (!string.IsNullOrWhiteSpace(item.SuspeitaClinica))
+                        {
+                            <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">
+                                <strong>Suspeita Clínica:</strong> @item.SuspeitaClinica
+                            </RadzenText>
+                        }
+
+                        <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem" Wrap="FlexWrap.Wrap" class="rz-mt-1">
+                            <RadzenButton Text="Ver Ficha Completa"
+                                          Icon="visibility"
+                                          Size="ButtonSize.Small"
+                                          ButtonStyle="ButtonStyle.Secondary"
+                                          IsBusy="@(_carregandoDetalheId == item.Id)"
+                                          Click="@(() => CarregarDetalheAsync(item.Id))" />
+
+                            <RadzenButton Text="PDF (Fase 6)"
+                                          Icon="picture_as_pdf"
+                                          Size="ButtonSize.Small"
+                                          ButtonStyle="ButtonStyle.Light"
+                                          Disabled="true"
+                                          title="Exportação em PDF disponível na Fase 6" />
+                        </RadzenStack>
+                    </RadzenStack>
+                </RadzenCard>
+            }
+        </RadzenStack>
+    }
+
+    @if (_detalheSelecionado is not null)
+    {
+        <RadzenCard Style="border-left: 4px solid var(--rz-primary);">
+            <RadzenStack Gap="0.75rem">
+                <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap">
+                    <RadzenText TextStyle="TextStyle.H5" class="rz-mb-0">
+                        Detalhes da Ficha Clínica — @_detalheSelecionado.DataAtendimentoUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")
+                    </RadzenText>
+                    <RadzenButton Icon="close"
+                                  Size="ButtonSize.Small"
+                                  ButtonStyle="ButtonStyle.Light"
+                                  Click="@(() => _detalheSelecionado = null)" />
+                </RadzenStack>
+
+                <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">
+                    <strong>Veterinário:</strong> @_detalheSelecionado.NomeVeterinario
+                    @if (!string.IsNullOrWhiteSpace(_detalheSelecionado.CrmvVeterinario))
+                    {
+                        <span> (CRMV @_detalheSelecionado.CrmvVeterinario/@_detalheSelecionado.UfCrmvVeterinario)</span>
+                    }
+                    · <strong>Proprietário:</strong> @_detalheSelecionado.NomeProprietario
+                </RadzenText>
+
+                <RadzenText TextStyle="TextStyle.Subtitle1" class="rz-mb-0">Anamnese</RadzenText>
+                <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0"><strong>Queixa Principal:</strong> @_detalheSelecionado.QueixaPrincipal</RadzenText>
+                @if (!string.IsNullOrWhiteSpace(_detalheSelecionado.HistoricoMedicoPregresso))
+                {
+                    <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0"><strong>Histórico Pregresso:</strong> @_detalheSelecionado.HistoricoMedicoPregresso</RadzenText>
+                }
+                @if (!string.IsNullOrWhiteSpace(_detalheSelecionado.FormaContencao))
+                {
+                    <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0"><strong>Contenção:</strong> @_detalheSelecionado.FormaContencao</RadzenText>
+                }
+
+                <RadzenText TextStyle="TextStyle.Subtitle1" class="rz-mb-0">Avaliação Geral &amp; Funções Vitais</RadzenText>
+                <RadzenRow Gap="0.5rem">
+                    @if (_detalheSelecionado.Temperamento.HasValue)
+                    {
+                        <RadzenColumn Size="6" SizeMD="3"><RadzenText TextStyle="TextStyle.Body2"><strong>Temperamento:</strong> @_detalheSelecionado.Temperamento</RadzenText></RadzenColumn>
+                    }
+                    @if (_detalheSelecionado.NivelConsciencia.HasValue)
+                    {
+                        <RadzenColumn Size="6" SizeMD="3"><RadzenText TextStyle="TextStyle.Body2"><strong>Consciência:</strong> @_detalheSelecionado.NivelConsciencia</RadzenText></RadzenColumn>
+                    }
+                    @if (_detalheSelecionado.Postura.HasValue)
+                    {
+                        <RadzenColumn Size="6" SizeMD="3"><RadzenText TextStyle="TextStyle.Body2"><strong>Postura:</strong> @_detalheSelecionado.Postura</RadzenText></RadzenColumn>
+                    }
+                    @if (_detalheSelecionado.EstadoNutricional.HasValue)
+                    {
+                        <RadzenColumn Size="6" SizeMD="3"><RadzenText TextStyle="TextStyle.Body2"><strong>Nutrição:</strong> @_detalheSelecionado.EstadoNutricional</RadzenText></RadzenColumn>
+                    }
+                    @if (_detalheSelecionado.FrequenciaCardiacaBpm.HasValue)
+                    {
+                        <RadzenColumn Size="6" SizeMD="4"><RadzenText TextStyle="TextStyle.Body2"><strong>FC:</strong> @_detalheSelecionado.FrequenciaCardiacaBpm bpm (@_detalheSelecionado.ClassificacaoFC)</RadzenText></RadzenColumn>
+                    }
+                    @if (_detalheSelecionado.FrequenciaRespiratoriaMpm.HasValue)
+                    {
+                        <RadzenColumn Size="6" SizeMD="4"><RadzenText TextStyle="TextStyle.Body2"><strong>FR:</strong> @_detalheSelecionado.FrequenciaRespiratoriaMpm mpm (@_detalheSelecionado.ClassificacaoFR)</RadzenText></RadzenColumn>
+                    }
+                    @if (_detalheSelecionado.TemperaturaCelsius.HasValue)
+                    {
+                        <RadzenColumn Size="6" SizeMD="4"><RadzenText TextStyle="TextStyle.Body2"><strong>Temp.:</strong> @_detalheSelecionado.TemperaturaCelsius.Value.ToString("0.0") °C (@_detalheSelecionado.ClassificacaoTemp)</RadzenText></RadzenColumn>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(_detalheSelecionado.Hidratacao))
+                    {
+                        <RadzenColumn Size="6" SizeMD="4"><RadzenText TextStyle="TextStyle.Body2"><strong>Hidratação:</strong> @_detalheSelecionado.Hidratacao</RadzenText></RadzenColumn>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(_detalheSelecionado.Mucosa))
+                    {
+                        <RadzenColumn Size="6" SizeMD="4"><RadzenText TextStyle="TextStyle.Body2"><strong>Mucosa:</strong> @_detalheSelecionado.Mucosa</RadzenText></RadzenColumn>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(_detalheSelecionado.TempoPreenchimentoCapilar))
+                    {
+                        <RadzenColumn Size="6" SizeMD="4"><RadzenText TextStyle="TextStyle.Body2"><strong>TPC:</strong> @_detalheSelecionado.TempoPreenchimentoCapilar</RadzenText></RadzenColumn>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(_detalheSelecionado.Pulso))
+                    {
+                        <RadzenColumn Size="6" SizeMD="4"><RadzenText TextStyle="TextStyle.Body2"><strong>Pulso:</strong> @_detalheSelecionado.Pulso</RadzenText></RadzenColumn>
+                    }
+                </RadzenRow>
+
+                @if (_detalheSelecionado.ExamesSistemas.Count > 0)
+                {
+                    <RadzenText TextStyle="TextStyle.Subtitle1" class="rz-mb-0">Exame Físico por Sistemas</RadzenText>
+                    @foreach (var exame in _detalheSelecionado.ExamesSistemas)
+                    {
+                        <RadzenCard Variant="Variant.Outlined">
+                            <RadzenStack Gap="0.25rem">
+                                <RadzenText TextStyle="TextStyle.Subtitle2" class="rz-mb-0">@ObterRotuloSistema(exame.Sistema)</RadzenText>
+                                @if (!string.IsNullOrWhiteSpace(exame.Inspecao)) { <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0"><strong>Inspeção:</strong> @exame.Inspecao</RadzenText> }
+                                @if (!string.IsNullOrWhiteSpace(exame.Ausculta)) { <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0"><strong>Ausculta:</strong> @exame.Ausculta</RadzenText> }
+                                @if (!string.IsNullOrWhiteSpace(exame.Palpacao)) { <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0"><strong>Palpação:</strong> @exame.Palpacao</RadzenText> }
+                                @if (!string.IsNullOrWhiteSpace(exame.Percussao)) { <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0"><strong>Percussão:</strong> @exame.Percussao</RadzenText> }
+                            </RadzenStack>
+                        </RadzenCard>
+                    }
+                }
+
+                <RadzenText TextStyle="TextStyle.Subtitle1" class="rz-mb-0">Conclusão &amp; Prescrição</RadzenText>
+                @if (!string.IsNullOrWhiteSpace(_detalheSelecionado.SuspeitaClinica))
+                {
+                    <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0"><strong>Suspeita Clínica:</strong> @_detalheSelecionado.SuspeitaClinica</RadzenText>
+                }
+                @if (!string.IsNullOrWhiteSpace(_detalheSelecionado.ExamesComplementares))
+                {
+                    <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0"><strong>Exames Complementares:</strong> @_detalheSelecionado.ExamesComplementares</RadzenText>
+                }
+                @if (!string.IsNullOrWhiteSpace(_detalheSelecionado.Prognostico))
+                {
+                    <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0"><strong>Prognóstico:</strong> @_detalheSelecionado.Prognostico</RadzenText>
+                }
+                @if (!string.IsNullOrWhiteSpace(_detalheSelecionado.PrescricaoTratamentos))
+                {
+                    <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0"><strong>Prescrição / Tratamentos:</strong> @_detalheSelecionado.PrescricaoTratamentos</RadzenText>
+                }
+            </RadzenStack>
+        </RadzenCard>
+    }
+</RadzenStack>
+
+@code {
+    /// <summary>
+    /// Identificador único do animal recebido via rota.
+    /// </summary>
+    [Parameter]
+    public Guid AnimalId { get; set; }
+
+    private AnimalDto? _animal;
+    private List<AtendimentoClinicoResumoDto> _atendimentos = [];
+    private AtendimentoClinicoDetalheDto? _detalheSelecionado;
+    private bool _carregando = true;
+    private Guid? _carregandoDetalheId;
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        var animalTask = AnimaisApiClient.ObterPorIdAsync(AnimalId);
+        var historicoTask = AtendimentoClinicoApiClient.ListarPorAnimalAsync(AnimalId);
+
+        await Task.WhenAll(animalTask, historicoTask);
+
+        if (animalTask.Result.IsSuccess)
+        {
+            _animal = animalTask.Result.Value;
+        }
+
+        if (historicoTask.Result.IsSuccess)
+        {
+            _atendimentos = historicoTask.Result.Value.ToList();
+        }
+        else
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Erro ao carregar histórico", historicoTask.Result.Error.Message);
+        }
+
+        _carregando = false;
+    }
+
+    private async Task CarregarDetalheAsync(Guid atendimentoId)
+    {
+        _carregandoDetalheId = atendimentoId;
+        var result = await AtendimentoClinicoApiClient.ObterPorIdAsync(atendimentoId);
+        if (result.IsSuccess)
+        {
+            _detalheSelecionado = result.Value;
+        }
+        else
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Erro ao carregar ficha", result.Error.Message);
+        }
+
+        _carregandoDetalheId = null;
+    }
+
+    private static string ObterRotuloEspecie(EspecieAnimal especie) => especie switch
+    {
+        EspecieAnimal.Bovino => "Bovino",
+        EspecieAnimal.Equino => "Equino",
+        EspecieAnimal.Caprino => "Caprino",
+        _ => "Outro"
+    };
+
+    private static string ObterRotuloSistema(SistemaCorporal sistema) => sistema switch
+    {
+        SistemaCorporal.Respiratorio => "Respiratório",
+        SistemaCorporal.Cardiaco => "Cardíaco",
+        SistemaCorporal.Digestorio => "Digestório",
+        SistemaCorporal.GenitoUrinario => "Gênito-urinário",
+        SistemaCorporal.Locomotor => "Locomotor",
+        SistemaCorporal.Neurologico => "Neurológico",
+        _ => sistema.ToString()
+    };
+}

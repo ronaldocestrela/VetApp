@@ -1,0 +1,516 @@
+@page "/pacientes/{AnimalId:guid}/novo-atendimento"
+@attribute [Authorize(Roles = VetAppRoles.Veterinario)]
+@inject AnimaisApiClient AnimaisApiClient
+@inject AcessoApiClient AcessoApiClient
+@inject AtendimentoClinicoApiClient AtendimentoClinicoApiClient
+@inject NavigationManager NavigationManager
+@inject NotificationService NotificationService
+
+<PageTitle>Novo Atendimento Clínico — VetApp</PageTitle>
+
+<RadzenStack Gap="1rem">
+    <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap" Gap="0.5rem">
+        <RadzenText TextStyle="TextStyle.H4" TagName="TagName.H1" class="rz-mb-0">
+            Ficha de Atendimento Clínico
+        </RadzenText>
+
+        <RadzenButton Text="Voltar aos Pacientes"
+                      Icon="arrow_back"
+                      ButtonStyle="ButtonStyle.Light"
+                      Size="ButtonSize.Small"
+                      Click="@(() => NavigationManager.NavigateTo("/pacientes"))" />
+    </RadzenStack>
+
+    @if (_carregando)
+    {
+        <RadzenStack AlignItems="AlignItems.Center" class="rz-p-4">
+            <RadzenProgressBarCircular ShowValue="false" Mode="ProgressBarMode.Indeterminate" />
+        </RadzenStack>
+    }
+    else if (_animal is null)
+    {
+        <RadzenAlert AlertStyle="AlertStyle.Danger" Variant="Variant.Flat" AllowClose="false">
+            Não foi possível carregar os dados do paciente. Verifique se você ainda possui autorização ativa do proprietário.
+        </RadzenAlert>
+    }
+    else
+    {
+        <RadzenSteps @bind-SelectedIndex="_etapaAtual" PreviousText="Anterior" NextText="Próximo">
+            <Steps>
+                @* Etapa 1 — Identificação *@
+                <RadzenStepsItem Text="Identificação">
+                    <RadzenCard>
+                        <RadzenStack Gap="0.75rem">
+                            <RadzenText TextStyle="TextStyle.H6" class="rz-mb-0">Identificação do Paciente</RadzenText>
+
+                            <RadzenRow Gap="0.75rem">
+                                <RadzenColumn Size="12" SizeMD="6">
+                                    <RadzenText TextStyle="TextStyle.Caption" class="rz-mb-0">Animal</RadzenText>
+                                    <RadzenText TextStyle="TextStyle.Body1" class="rz-mb-0">
+                                        <strong>@_animal.Nome</strong> (@ObterRotuloEspecie(_animal.Especie))
+                                    </RadzenText>
+                                </RadzenColumn>
+
+                                <RadzenColumn Size="12" SizeMD="6">
+                                    <RadzenText TextStyle="TextStyle.Caption" class="rz-mb-0">Proprietário</RadzenText>
+                                    <RadzenText TextStyle="TextStyle.Body1" class="rz-mb-0">
+                                        <strong>@(_nomeProprietario ?? "Proprietário autorizado")</strong>
+                                    </RadzenText>
+                                </RadzenColumn>
+
+                                @if (!string.IsNullOrWhiteSpace(_animal.Raca))
+                                {
+                                    <RadzenColumn Size="6" SizeMD="4">
+                                        <RadzenText TextStyle="TextStyle.Caption" class="rz-mb-0">Raça</RadzenText>
+                                        <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">@_animal.Raca</RadzenText>
+                                    </RadzenColumn>
+                                }
+
+                                @if (_animal.PesoKg.HasValue)
+                                {
+                                    <RadzenColumn Size="6" SizeMD="4">
+                                        <RadzenText TextStyle="TextStyle.Caption" class="rz-mb-0">Peso</RadzenText>
+                                        <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">@_animal.PesoKg.Value.ToString("0.##") kg</RadzenText>
+                                    </RadzenColumn>
+                                }
+
+                                <RadzenColumn Size="12" SizeMD="4">
+                                    <RadzenText TextStyle="TextStyle.Caption" class="rz-mb-0">Data e Hora do Atendimento</RadzenText>
+                                    <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">
+                                        @_dataAtendimentoLocal.ToString("dd/MM/yyyy HH:mm")
+                                    </RadzenText>
+                                </RadzenColumn>
+                            </RadzenRow>
+                        </RadzenStack>
+                    </RadzenCard>
+                </RadzenStepsItem>
+
+                @* Etapa 2 — Anamnese Geral *@
+                <RadzenStepsItem Text="Anamnese">
+                    <RadzenCard>
+                        <RadzenStack Gap="1rem">
+                            <RadzenText TextStyle="TextStyle.H6" class="rz-mb-0">Anamnese Geral</RadzenText>
+
+                            <RadzenFormField Text="Queixa Principal *" Variant="Variant.Outlined" Style="width: 100%;">
+                                <RadzenTextArea @bind-Value="_queixaPrincipal"
+                                                Rows="3"
+                                                MaxLength="1000"
+                                                Placeholder="Descreva o motivo principal do atendimento..."
+                                                Style="width: 100%;" />
+                            </RadzenFormField>
+
+                            <RadzenFormField Text="Histórico Médico Pregresso" Variant="Variant.Outlined" Style="width: 100%;">
+                                <RadzenTextArea @bind-Value="_historicoPregresso"
+                                                Rows="3"
+                                                MaxLength="2000"
+                                                Placeholder="Doenças anteriores, tratamentos recentes, manejo, alimentação..."
+                                                Style="width: 100%;" />
+                            </RadzenFormField>
+
+                            <RadzenFormField Text="Forma de Contenção" Variant="Variant.Outlined" Style="width: 100%;">
+                                <RadzenTextArea @bind-Value="_formaContencao"
+                                                Rows="2"
+                                                MaxLength="300"
+                                                Placeholder="Ex.: Tronco de contenção, cabresto, sedação leve..."
+                                                Style="width: 100%;" />
+                            </RadzenFormField>
+                        </RadzenStack>
+                    </RadzenCard>
+                </RadzenStepsItem>
+
+                @* Etapa 3 — Avaliação Geral *@
+                <RadzenStepsItem Text="Avaliação Geral">
+                    <RadzenCard>
+                        <RadzenStack Gap="1rem">
+                            <RadzenText TextStyle="TextStyle.H6" class="rz-mb-0">Avaliação Geral (Toque Rápido)</RadzenText>
+
+                            <RadzenStack Gap="0.35rem">
+                                <RadzenText TextStyle="TextStyle.Subtitle2" class="rz-mb-0">Temperamento</RadzenText>
+                                <RadzenSelectBar @bind-Value="_temperamento" TValue="Temperamento?" AllowClear="true">
+                                    <Items>
+                                        <RadzenSelectBarItem Text="Dócil" Value="@((Temperamento?)Temperamento.Docil)" />
+                                        <RadzenSelectBarItem Text="Agressivo" Value="@((Temperamento?)Temperamento.Agressivo)" />
+                                        <RadzenSelectBarItem Text="Inseguro" Value="@((Temperamento?)Temperamento.Inseguro)" />
+                                    </Items>
+                                </RadzenSelectBar>
+                            </RadzenStack>
+
+                            <RadzenStack Gap="0.35rem">
+                                <RadzenText TextStyle="TextStyle.Subtitle2" class="rz-mb-0">Nível de Consciência</RadzenText>
+                                <RadzenSelectBar @bind-Value="_nivelConsciencia" TValue="NivelConsciencia?" AllowClear="true">
+                                    <Items>
+                                        <RadzenSelectBarItem Text="Apático" Value="@((NivelConsciencia?)NivelConsciencia.Apatico)" />
+                                        <RadzenSelectBarItem Text="Alerta" Value="@((NivelConsciencia?)NivelConsciencia.Alerta)" />
+                                        <RadzenSelectBarItem Text="Excitado" Value="@((NivelConsciencia?)NivelConsciencia.Excitado)" />
+                                        <RadzenSelectBarItem Text="Coma" Value="@((NivelConsciencia?)NivelConsciencia.Coma)" />
+                                    </Items>
+                                </RadzenSelectBar>
+                            </RadzenStack>
+
+                            <RadzenStack Gap="0.35rem">
+                                <RadzenText TextStyle="TextStyle.Subtitle2" class="rz-mb-0">Postura</RadzenText>
+                                <RadzenSelectBar @bind-Value="_postura" TValue="Postura?" AllowClear="true">
+                                    <Items>
+                                        <RadzenSelectBarItem Text="Quadrupedal" Value="@((Postura?)Postura.Quadrupedal)" />
+                                        <RadzenSelectBarItem Text="Decúbito" Value="@((Postura?)Postura.Decubito)" />
+                                        <RadzenSelectBarItem Text="Anormal" Value="@((Postura?)Postura.Anormal)" />
+                                    </Items>
+                                </RadzenSelectBar>
+                            </RadzenStack>
+
+                            <RadzenStack Gap="0.35rem">
+                                <RadzenText TextStyle="TextStyle.Subtitle2" class="rz-mb-0">Estado Nutricional</RadzenText>
+                                <RadzenSelectBar @bind-Value="_estadoNutricional" TValue="EstadoNutricional?" AllowClear="true">
+                                    <Items>
+                                        <RadzenSelectBarItem Text="Caquético" Value="@((EstadoNutricional?)EstadoNutricional.Caquetico)" />
+                                        <RadzenSelectBarItem Text="Magro" Value="@((EstadoNutricional?)EstadoNutricional.Magro)" />
+                                        <RadzenSelectBarItem Text="Regular" Value="@((EstadoNutricional?)EstadoNutricional.Regular)" />
+                                        <RadzenSelectBarItem Text="Gordo" Value="@((EstadoNutricional?)EstadoNutricional.Gordo)" />
+                                    </Items>
+                                </RadzenSelectBar>
+                            </RadzenStack>
+                        </RadzenStack>
+                    </RadzenCard>
+                </RadzenStepsItem>
+
+                @* Etapa 4 — Funções Vitais *@
+                <RadzenStepsItem Text="Funções Vitais">
+                    <RadzenCard>
+                        <RadzenStack Gap="1rem">
+                            <RadzenText TextStyle="TextStyle.H6" class="rz-mb-0">Funções Vitais</RadzenText>
+
+                            <RadzenRow Gap="1rem">
+                                <RadzenColumn Size="12" SizeMD="4">
+                                    <RadzenStack Gap="0.5rem">
+                                        <RadzenFormField Text="Freq. Cardíaca (bpm)" Variant="Variant.Outlined" Style="width: 100%;">
+                                            <RadzenNumeric @bind-Value="_frequenciaCardiacaBpm" TValue="int?" Min="1" Max="300" Style="width: 100%;" />
+                                        </RadzenFormField>
+                                        <RadzenSelectBar @bind-Value="_classificacaoFC" TValue="ClassificacaoFrequenciaCardiaca?" Size="ButtonSize.Small" AllowClear="true">
+                                            <Items>
+                                                <RadzenSelectBarItem Text="Bradi" Value="@((ClassificacaoFrequenciaCardiaca?)ClassificacaoFrequenciaCardiaca.Bradicardia)" />
+                                                <RadzenSelectBarItem Text="Normo" Value="@((ClassificacaoFrequenciaCardiaca?)ClassificacaoFrequenciaCardiaca.Normocardia)" />
+                                                <RadzenSelectBarItem Text="Taqui" Value="@((ClassificacaoFrequenciaCardiaca?)ClassificacaoFrequenciaCardiaca.Taquicardia)" />
+                                            </Items>
+                                        </RadzenSelectBar>
+                                    </RadzenStack>
+                                </RadzenColumn>
+
+                                <RadzenColumn Size="12" SizeMD="4">
+                                    <RadzenStack Gap="0.5rem">
+                                        <RadzenFormField Text="Freq. Respiratória (mpm)" Variant="Variant.Outlined" Style="width: 100%;">
+                                            <RadzenNumeric @bind-Value="_frequenciaRespiratoriaMpm" TValue="int?" Min="1" Max="200" Style="width: 100%;" />
+                                        </RadzenFormField>
+                                        <RadzenSelectBar @bind-Value="_classificacaoFR" TValue="ClassificacaoFrequenciaRespiratoria?" Size="ButtonSize.Small" AllowClear="true">
+                                            <Items>
+                                                <RadzenSelectBarItem Text="Bradi" Value="@((ClassificacaoFrequenciaRespiratoria?)ClassificacaoFrequenciaRespiratoria.Bradipneia)" />
+                                                <RadzenSelectBarItem Text="Normo" Value="@((ClassificacaoFrequenciaRespiratoria?)ClassificacaoFrequenciaRespiratoria.Normopneia)" />
+                                                <RadzenSelectBarItem Text="Taqui" Value="@((ClassificacaoFrequenciaRespiratoria?)ClassificacaoFrequenciaRespiratoria.Taquipneia)" />
+                                            </Items>
+                                        </RadzenSelectBar>
+                                    </RadzenStack>
+                                </RadzenColumn>
+
+                                <RadzenColumn Size="12" SizeMD="4">
+                                    <RadzenStack Gap="0.5rem">
+                                        <RadzenFormField Text="Temperatura (°C)" Variant="Variant.Outlined" Style="width: 100%;">
+                                            <RadzenNumeric @bind-Value="_temperaturaCelsius" TValue="decimal?" Step="0.1" Min="25" Max="46" Style="width: 100%;" />
+                                        </RadzenFormField>
+                                        <RadzenSelectBar @bind-Value="_classificacaoTemp" TValue="ClassificacaoTemperatura?" Size="ButtonSize.Small" AllowClear="true">
+                                            <Items>
+                                                <RadzenSelectBarItem Text="Hipo" Value="@((ClassificacaoTemperatura?)ClassificacaoTemperatura.Hipotermia)" />
+                                                <RadzenSelectBarItem Text="Normo" Value="@((ClassificacaoTemperatura?)ClassificacaoTemperatura.Normotermia)" />
+                                                <RadzenSelectBarItem Text="Hiper" Value="@((ClassificacaoTemperatura?)ClassificacaoTemperatura.Hipertermia)" />
+                                            </Items>
+                                        </RadzenSelectBar>
+                                    </RadzenStack>
+                                </RadzenColumn>
+                            </RadzenRow>
+
+                            <RadzenRow Gap="0.75rem">
+                                <RadzenColumn Size="12" SizeMD="6">
+                                    <RadzenFormField Text="Hidratação" Variant="Variant.Outlined" Style="width: 100%;">
+                                        <RadzenTextBox @bind-Value="_hidratacao" MaxLength="200" Placeholder="Ex.: Normohidratado, desidratação 6%" Style="width: 100%;" />
+                                    </RadzenFormField>
+                                </RadzenColumn>
+                                <RadzenColumn Size="12" SizeMD="6">
+                                    <RadzenFormField Text="Mucosa" Variant="Variant.Outlined" Style="width: 100%;">
+                                        <RadzenTextBox @bind-Value="_mucosa" MaxLength="200" Placeholder="Ex.: Rósea, pálida, congesta, ictérica" Style="width: 100%;" />
+                                    </RadzenFormField>
+                                </RadzenColumn>
+                                <RadzenColumn Size="12" SizeMD="6">
+                                    <RadzenFormField Text="Globo Ocular" Variant="Variant.Outlined" Style="width: 100%;">
+                                        <RadzenTextBox @bind-Value="_globoOcular" MaxLength="200" Placeholder="Ex.: Normal, retraído" Style="width: 100%;" />
+                                    </RadzenFormField>
+                                </RadzenColumn>
+                                <RadzenColumn Size="12" SizeMD="6">
+                                    <RadzenFormField Text="Comportamento" Variant="Variant.Outlined" Style="width: 100%;">
+                                        <RadzenTextBox @bind-Value="_comportamento" MaxLength="200" Placeholder="Ex.: Calmo, desconforto abdominal" Style="width: 100%;" />
+                                    </RadzenFormField>
+                                </RadzenColumn>
+                                <RadzenColumn Size="12" SizeMD="6">
+                                    <RadzenFormField Text="Tempo de Preenchimento Capilar (TPC)" Variant="Variant.Outlined" Style="width: 100%;">
+                                        <RadzenTextBox @bind-Value="_tpc" MaxLength="100" Placeholder="Ex.: 2 segundos" Style="width: 100%;" />
+                                    </RadzenFormField>
+                                </RadzenColumn>
+                                <RadzenColumn Size="12" SizeMD="6">
+                                    <RadzenFormField Text="Pulso" Variant="Variant.Outlined" Style="width: 100%;">
+                                        <RadzenTextBox @bind-Value="_pulso" MaxLength="200" Placeholder="Ex.: Forte e regular" Style="width: 100%;" />
+                                    </RadzenFormField>
+                                </RadzenColumn>
+                            </RadzenRow>
+                        </RadzenStack>
+                    </RadzenCard>
+                </RadzenStepsItem>
+
+                @* Etapa 5 — Exame Físico por Sistemas *@
+                <RadzenStepsItem Text="Exame por Sistemas">
+                    <RadzenStack Gap="0.75rem">
+                        <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">
+                            Expanda apenas os sistemas corporais avaliados neste atendimento. Sistemas deixados em branco não serão registrados.
+                        </RadzenText>
+
+                        <RadzenAccordion Multiple="true">
+                            <Items>
+                                @foreach (var exame in _examesSistemas)
+                                {
+                                    <RadzenAccordionItem Text="@ObterRotuloSistema(exame.Sistema)" Icon="medical_services">
+                                        <RadzenRow Gap="0.75rem">
+                                            <RadzenColumn Size="12" SizeMD="6">
+                                                <RadzenFormField Text="Inspeção" Variant="Variant.Outlined" Style="width: 100%;">
+                                                    <RadzenTextArea @bind-Value="exame.Inspecao" Rows="2" MaxLength="1000" Style="width: 100%;" />
+                                                </RadzenFormField>
+                                            </RadzenColumn>
+                                            <RadzenColumn Size="12" SizeMD="6">
+                                                <RadzenFormField Text="Ausculta" Variant="Variant.Outlined" Style="width: 100%;">
+                                                    <RadzenTextArea @bind-Value="exame.Ausculta" Rows="2" MaxLength="1000" Style="width: 100%;" />
+                                                </RadzenFormField>
+                                            </RadzenColumn>
+                                            <RadzenColumn Size="12" SizeMD="6">
+                                                <RadzenFormField Text="Palpação" Variant="Variant.Outlined" Style="width: 100%;">
+                                                    <RadzenTextArea @bind-Value="exame.Palpacao" Rows="2" MaxLength="1000" Style="width: 100%;" />
+                                                </RadzenFormField>
+                                            </RadzenColumn>
+                                            <RadzenColumn Size="12" SizeMD="6">
+                                                <RadzenFormField Text="Percussão" Variant="Variant.Outlined" Style="width: 100%;">
+                                                    <RadzenTextArea @bind-Value="exame.Percussao" Rows="2" MaxLength="1000" Style="width: 100%;" />
+                                                </RadzenFormField>
+                                            </RadzenColumn>
+                                        </RadzenRow>
+                                    </RadzenAccordionItem>
+                                }
+                            </Items>
+                        </RadzenAccordion>
+                    </RadzenStack>
+                </RadzenStepsItem>
+
+                @* Etapa 6 — Conclusão e Prescrição *@
+                <RadzenStepsItem Text="Conclusão">
+                    <RadzenCard>
+                        <RadzenStack Gap="1rem">
+                            <RadzenText TextStyle="TextStyle.H6" class="rz-mb-0">Conclusão e Prescrição</RadzenText>
+
+                            <RadzenFormField Text="Suspeita Clínica" Variant="Variant.Outlined" Style="width: 100%;">
+                                <RadzenTextArea @bind-Value="_suspeitaClinica" Rows="3" MaxLength="2000" Style="width: 100%;" />
+                            </RadzenFormField>
+
+                            <RadzenFormField Text="Exames Complementares" Variant="Variant.Outlined" Style="width: 100%;">
+                                <RadzenTextArea @bind-Value="_examesComplementares" Rows="2" MaxLength="2000" Style="width: 100%;" />
+                            </RadzenFormField>
+
+                            <RadzenFormField Text="Prognóstico" Variant="Variant.Outlined" Style="width: 100%;">
+                                <RadzenTextArea @bind-Value="_prognostico" Rows="2" MaxLength="1000" Style="width: 100%;" />
+                            </RadzenFormField>
+
+                            <RadzenFormField Text="Prescrição e Tratamentos" Variant="Variant.Outlined" Style="width: 100%;">
+                                <RadzenTextArea @bind-Value="_prescricaoTratamentos" Rows="4" MaxLength="3000" Style="width: 100%;" />
+                            </RadzenFormField>
+
+                            <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End" class="rz-mt-2">
+                                <RadzenButton Text="Finalizar Atendimento"
+                                              Icon="check_circle"
+                                              ButtonStyle="ButtonStyle.Success"
+                                              IsBusy="@_salvando"
+                                              Click="@FinalizarAtendimentoAsync" />
+                            </RadzenStack>
+                        </RadzenStack>
+                    </RadzenCard>
+                </RadzenStepsItem>
+            </Steps>
+        </RadzenSteps>
+    }
+</RadzenStack>
+
+@code {
+    /// <summary>
+    /// Identificador único do animal paciente recebido via rota.
+    /// </summary>
+    [Parameter]
+    public Guid AnimalId { get; set; }
+
+    private AnimalDto? _animal;
+    private string? _nomeProprietario;
+    private DateTime _dataAtendimentoLocal = DateTime.Now;
+    private int _etapaAtual;
+    private bool _carregando = true;
+    private bool _salvando;
+
+    // Anamnese
+    private string _queixaPrincipal = string.Empty;
+    private string? _historicoPregresso;
+    private string? _formaContencao;
+
+    // Avaliação Geral
+    private Temperamento? _temperamento;
+    private NivelConsciencia? _nivelConsciencia;
+    private Postura? _postura;
+    private EstadoNutricional? _estadoNutricional;
+
+    // Funções Vitais
+    private int? _frequenciaCardiacaBpm;
+    private ClassificacaoFrequenciaCardiaca? _classificacaoFC;
+    private int? _frequenciaRespiratoriaMpm;
+    private ClassificacaoFrequenciaRespiratoria? _classificacaoFR;
+    private decimal? _temperaturaCelsius;
+    private ClassificacaoTemperatura? _classificacaoTemp;
+    private string? _hidratacao;
+    private string? _mucosa;
+    private string? _globoOcular;
+    private string? _comportamento;
+    private string? _tpc;
+    private string? _pulso;
+
+    // Exame Físico por Sistemas
+    private readonly List<ExameSistemaFormModel> _examesSistemas =
+    [
+        new(SistemaCorporal.Respiratorio),
+        new(SistemaCorporal.Cardiaco),
+        new(SistemaCorporal.Digestorio),
+        new(SistemaCorporal.GenitoUrinario),
+        new(SistemaCorporal.Locomotor),
+        new(SistemaCorporal.Neurologico)
+    ];
+
+    // Conclusão
+    private string? _suspeitaClinica;
+    private string? _examesComplementares;
+    private string? _prognostico;
+    private string? _prescricaoTratamentos;
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        var animalTask = AnimaisApiClient.ObterPorIdAsync(AnimalId);
+        var pacientesTask = AcessoApiClient.ListarMeusPacientesAsync();
+
+        await Task.WhenAll(animalTask, pacientesTask);
+
+        if (animalTask.Result.IsSuccess)
+        {
+            _animal = animalTask.Result.Value;
+        }
+        else
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Acesso indisponível", animalTask.Result.Error.Message);
+        }
+
+        if (pacientesTask.Result.IsSuccess)
+        {
+            _nomeProprietario = pacientesTask.Result.Value
+                .FirstOrDefault(p => p.AnimalId == AnimalId)?.NomeProprietario;
+        }
+
+        _carregando = false;
+    }
+
+    private async Task FinalizarAtendimentoAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_queixaPrincipal))
+        {
+            NotificationService.Notify(NotificationSeverity.Warning, "Queixa principal obrigatória", "Preencha a queixa principal na etapa de Anamnese antes de finalizar.");
+            _etapaAtual = 1;
+            return;
+        }
+
+        _salvando = true;
+
+        var examesPreenchidos = _examesSistemas
+            .Where(e => e.PossuiConteudo)
+            .Select(e => new ExameSistemaRequest(e.Sistema, e.Inspecao, e.Ausculta, e.Palpacao, e.Percussao))
+            .ToList();
+
+        var request = new CriarAtendimentoClinicoRequest(
+            AnimalId: AnimalId,
+            DataAtendimentoUtc: _dataAtendimentoLocal.ToUniversalTime(),
+            QueixaPrincipal: _queixaPrincipal,
+            HistoricoMedicoPregresso: _historicoPregresso,
+            FormaContencao: _formaContencao,
+            Temperamento: _temperamento,
+            NivelConsciencia: _nivelConsciencia,
+            Postura: _postura,
+            EstadoNutricional: _estadoNutricional,
+            FrequenciaCardiacaBpm: _frequenciaCardiacaBpm,
+            ClassificacaoFC: _classificacaoFC,
+            FrequenciaRespiratoriaMpm: _frequenciaRespiratoriaMpm,
+            ClassificacaoFR: _classificacaoFR,
+            TemperaturaCelsius: _temperaturaCelsius,
+            ClassificacaoTemp: _classificacaoTemp,
+            Hidratacao: _hidratacao,
+            Mucosa: _mucosa,
+            GloboOcular: _globoOcular,
+            Comportamento: _comportamento,
+            TempoPreenchimentoCapilar: _tpc,
+            Pulso: _pulso,
+            ExamesSistemas: examesPreenchidos,
+            SuspeitaClinica: _suspeitaClinica,
+            ExamesComplementares: _examesComplementares,
+            Prognostico: _prognostico,
+            PrescricaoTratamentos: _prescricaoTratamentos);
+
+        var resultado = await AtendimentoClinicoApiClient.CriarAsync(request);
+        if (resultado.IsSuccess)
+        {
+            NotificationService.Notify(NotificationSeverity.Success, "Atendimento salvo", "Ficha de atendimento clínico registrada com sucesso.");
+            NavigationManager.NavigateTo($"/animais/{AnimalId}/historico");
+        }
+        else
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Erro ao salvar atendimento", resultado.Error.Message);
+        }
+
+        _salvando = false;
+    }
+
+    private static string ObterRotuloEspecie(EspecieAnimal especie) => especie switch
+    {
+        EspecieAnimal.Bovino => "Bovino",
+        EspecieAnimal.Equino => "Equino",
+        EspecieAnimal.Caprino => "Caprino",
+        _ => "Outro"
+    };
+
+    private static string ObterRotuloSistema(SistemaCorporal sistema) => sistema switch
+    {
+        SistemaCorporal.Respiratorio => "Respiratório",
+        SistemaCorporal.Cardiaco => "Cardíaco",
+        SistemaCorporal.Digestorio => "Digestório",
+        SistemaCorporal.GenitoUrinario => "Gênito-urinário",
+        SistemaCorporal.Locomotor => "Locomotor",
+        SistemaCorporal.Neurologico => "Neurológico",
+        _ => sistema.ToString()
+    };
+
+    private sealed class ExameSistemaFormModel(SistemaCorporal sistema)
+    {
+        public SistemaCorporal Sistema { get; } = sistema;
+        public string? Inspecao { get; set; }
+        public string? Ausculta { get; set; }
+        public string? Palpacao { get; set; }
+        public string? Percussao { get; set; }
+
+        public bool PossuiConteudo =>
+            !string.IsNullOrWhiteSpace(Inspecao)
+            || !string.IsNullOrWhiteSpace(Ausculta)
+            || !string.IsNullOrWhiteSpace(Palpacao)
+            || !string.IsNullOrWhiteSpace(Percussao);
+    }
+}

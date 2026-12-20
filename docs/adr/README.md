@@ -26,3 +26,4 @@ Este diretório concentra os **Architecture Decision Records (ADRs)** do **VetAp
 | ADR-0005 | Isolamento Físico de Módulos, Unicidade Composta de CRMV e Testes com SQLite In-Memory | Aceito | 2026-12-20 | [0005-isolamento-fisico-modulos-e-identidade.md](./0005-isolamento-fisico-modulos-e-identidade.md) |
 | ADR-0006 | Contratos Inter-Módulos em VetApp.Shared, Fallback Fail-Closed de Acesso e Regras Sanitárias | Aceito | 2026-12-20 | [0006-contratos-intermodulos-e-regras-sanitarias.md](./0006-contratos-intermodulos-e-regras-sanitarias.md) |
 | ADR-0007 | Módulo Acesso, Convites Temporários e Promoção de Contratos Inter-Módulos | Aceito | 2026-12-20 | [0007-modulo-acesso-convites-e-permissoes.md](./0007-modulo-acesso-convites-e-permissoes.md) |
+| ADR-0008 | Módulo de Atendimento Clínico (Ficha Digital) e Política de Prontuário | Aceito | 2026-12-20 | [0008-modulo-atendimento-clinico-ficha-digital.md](./0008-modulo-atendimento-clinico-ficha-digital.md) |

@@ -31,5 +31,6 @@ builder.Services.AddScoped<AuthApiClient>();
 builder.Services.AddScoped<AnimaisApiClient>();
 builder.Services.AddScoped<VacinacaoApiClient>();
 builder.Services.AddScoped<AcessoApiClient>();
+builder.Services.AddScoped<AtendimentoClinicoApiClient>();
 
 await builder.Build().RunAsync();

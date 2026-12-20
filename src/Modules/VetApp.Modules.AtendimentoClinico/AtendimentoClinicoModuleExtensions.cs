@@ -1,0 +1,38 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using VetApp.Modules.AtendimentoClinico.Data;
+using VetApp.Modules.AtendimentoClinico.Services;
+using VetApp.Shared.Database;
+
+namespace VetApp.Modules.AtendimentoClinico;
+
+/// <summary>
+/// Métodos de extensão para registro do módulo <c>AtendimentoClinico</c> na Injeção de Dependência padrão do .NET.
+/// </summary>
+public static class AtendimentoClinicoModuleExtensions
+{
+    /// <summary>
+    /// Registra o <see cref="AtendimentoClinicoDbContext"/> (schema <c>clinico</c>) e <see cref="IAtendimentoClinicoService"/>.
+    /// </summary>
+    /// <param name="services">Coleção de serviços da aplicação.</param>
+    /// <param name="connectionStringFactory">Função que resolve a connection string do SQL Server 2025 via DI.</param>
+    /// <returns>A própria <see cref="IServiceCollection"/> para encadeamento.</returns>
+    public static IServiceCollection AddAtendimentoClinicoModule(
+        this IServiceCollection services,
+        Func<IServiceProvider, string> connectionStringFactory)
+    {
+        services.TryAddSingleton(TimeProvider.System);
+
+        services.AddDbContext<AtendimentoClinicoDbContext>((sp, options) =>
+        {
+            var connectionString = connectionStringFactory(sp);
+            options.UseSqlServer(connectionString, sql =>
+                sql.MigrationsHistoryTable("__EFMigrationsHistory", DatabaseSchemas.Clinico));
+        });
+
+        services.AddScoped<IAtendimentoClinicoService, AtendimentoClinicoService>();
+
+        return services;
+    }
+}
