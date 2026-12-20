@@ -9,6 +9,7 @@ using VetApp.Modules.Identidade.Contracts;
 using VetApp.Modules.Identidade.Data;
 using VetApp.Modules.Identidade.Data.Entities;
 using VetApp.Modules.Identidade.Services;
+using VetApp.Shared.Contracts.Modules;
 using VetApp.Shared.Database;
 
 namespace VetApp.Modules.Identidade;

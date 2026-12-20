@@ -1,0 +1,54 @@
+using Microsoft.EntityFrameworkCore;
+using VetApp.Modules.Acesso.Data;
+using VetApp.Shared.Contracts.Modules;
+using VetApp.Shared.Results;
+
+namespace VetApp.Modules.Acesso.Contracts;
+
+/// <summary>
+/// Implementação do contrato público <see cref="IAcessoModuleApi"/> exposto via DI para validação de permissões
+/// de médicos veterinários por outros módulos do Monólito Modular.
+/// </summary>
+public sealed class AcessoModuleApi : IAcessoModuleApi
+{
+    private readonly AcessoDbContext _dbContext;
+
+    /// <summary>
+    /// Inicializa uma nova instância de <see cref="AcessoModuleApi"/>.
+    /// </summary>
+    /// <param name="dbContext">Contexto EF Core isolado do módulo de Acesso.</param>
+    public AcessoModuleApi(AcessoDbContext dbContext)
+    {
+        _dbContext = dbContext;
+    }
+
+    /// <inheritdoc />
+    public async Task<Result<bool>> VeterinarioPossuiAcessoAsync(
+        Guid veterinarioId,
+        Guid animalId,
+        CancellationToken cancellationToken = default)
+    {
+        var possuiAcesso = await _dbContext.AcessosVeterinarios
+            .AsNoTracking()
+            .AnyAsync(
+                a => a.VeterinarioId == veterinarioId && a.AnimalId == animalId && a.Ativo,
+                cancellationToken);
+
+        return Result.Success(possuiAcesso);
+    }
+
+    /// <inheritdoc />
+    public async Task<Result<IReadOnlyList<Guid>>> ListarAnimaisAutorizadosAsync(
+        Guid veterinarioId,
+        CancellationToken cancellationToken = default)
+    {
+        IReadOnlyList<Guid> ids = await _dbContext.AcessosVeterinarios
+            .AsNoTracking()
+            .Where(a => a.VeterinarioId == veterinarioId && a.Ativo)
+            .Select(a => a.AnimalId)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+
+        return Result.Success(ids);
+    }
+}

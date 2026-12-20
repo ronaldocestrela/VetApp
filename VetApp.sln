@@ -25,6 +25,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "VetApp.Modules.Animais", "s
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "VetApp.Modules.Vacinacao", "src\Modules\VetApp.Modules.Vacinacao\VetApp.Modules.Vacinacao.csproj", "{A4FA4EDC-C416-4090-85E0-DE31EDCC51DD}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "VetApp.Modules.Acesso", "src\Modules\VetApp.Modules.Acesso\VetApp.Modules.Acesso.csproj", "{1414C7D1-F19B-4E6E-BD76-E4471808616E}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -131,6 +133,18 @@ Global
 		{A4FA4EDC-C416-4090-85E0-DE31EDCC51DD}.Release|x64.Build.0 = Release|Any CPU
 		{A4FA4EDC-C416-4090-85E0-DE31EDCC51DD}.Release|x86.ActiveCfg = Release|Any CPU
 		{A4FA4EDC-C416-4090-85E0-DE31EDCC51DD}.Release|x86.Build.0 = Release|Any CPU
+		{1414C7D1-F19B-4E6E-BD76-E4471808616E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{1414C7D1-F19B-4E6E-BD76-E4471808616E}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{1414C7D1-F19B-4E6E-BD76-E4471808616E}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{1414C7D1-F19B-4E6E-BD76-E4471808616E}.Debug|x64.Build.0 = Debug|Any CPU
+		{1414C7D1-F19B-4E6E-BD76-E4471808616E}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{1414C7D1-F19B-4E6E-BD76-E4471808616E}.Debug|x86.Build.0 = Debug|Any CPU
+		{1414C7D1-F19B-4E6E-BD76-E4471808616E}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{1414C7D1-F19B-4E6E-BD76-E4471808616E}.Release|Any CPU.Build.0 = Release|Any CPU
+		{1414C7D1-F19B-4E6E-BD76-E4471808616E}.Release|x64.ActiveCfg = Release|Any CPU
+		{1414C7D1-F19B-4E6E-BD76-E4471808616E}.Release|x64.Build.0 = Release|Any CPU
+		{1414C7D1-F19B-4E6E-BD76-E4471808616E}.Release|x86.ActiveCfg = Release|Any CPU
+		{1414C7D1-F19B-4E6E-BD76-E4471808616E}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -145,5 +159,6 @@ Global
 		{B1893F4E-00D6-4B7F-84B0-7E3DC467784A} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{84E1D4D9-F70F-46A8-9704-94632267963D} = {D4E8F1A2-3B5C-4D6E-9F01-2A3B4C5D6E7F}
 		{A4FA4EDC-C416-4090-85E0-DE31EDCC51DD} = {D4E8F1A2-3B5C-4D6E-9F01-2A3B4C5D6E7F}
+		{1414C7D1-F19B-4E6E-BD76-E4471808616E} = {D4E8F1A2-3B5C-4D6E-9F01-2A3B4C5D6E7F}
 	EndGlobalSection
 EndGlobal

@@ -18,4 +18,14 @@ public interface IAnimaisModuleApi
     Task<Result<AnimalResumoDto>> ObterResumoAnimalAsync(
         Guid animalId,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Obtém em lote os metadados resumidos dos animais ativos correspondentes aos identificadores informados.
+    /// </summary>
+    /// <param name="animalIds">Coleção de identificadores únicos de animais.</param>
+    /// <param name="cancellationToken">Token de cancelamento da operação.</param>
+    /// <returns><see cref="Result{T}"/> com a lista somente leitura de <see cref="AnimalResumoDto"/> ativos ordenados por nome.</returns>
+    Task<Result<IReadOnlyList<AnimalResumoDto>>> ListarResumosAnimaisAsync(
+        IReadOnlyCollection<Guid> animalIds,
+        CancellationToken cancellationToken = default);
 }

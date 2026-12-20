@@ -1,7 +1,8 @@
 @page "/animais/{AnimalId:guid}/vacinacao"
-@attribute [Authorize(Roles = VetAppRoles.Proprietario)]
+@attribute [Authorize(Roles = $"{VetAppRoles.Proprietario},{VetAppRoles.Veterinario}")]
 @inject AnimaisApiClient AnimaisApiClient
 @inject VacinacaoApiClient VacinacaoApiClient
+@inject AuthenticationStateProvider AuthenticationStateProvider
 @inject NavigationManager NavigationManager
 @inject NotificationService NotificationService
 @inject DialogService DialogService
@@ -13,7 +14,7 @@
         <RadzenButton Icon="arrow_back"
                       ButtonStyle="ButtonStyle.Light"
                       Size="ButtonSize.Small"
-                      Click="@(() => NavigationManager.NavigateTo("/meus-animais"))" />
+                      Click="@(() => NavigationManager.NavigateTo(_rotaVoltar))" />
         <RadzenText TextStyle="TextStyle.H4" TagName="TagName.H1" class="rz-mb-0">
             Vacinação e Vermifugação @(_animal is not null ? $"— {_animal.Nome}" : string.Empty)
         </RadzenText>
@@ -147,12 +148,15 @@
     private List<RegistroVacinaDto> _registros = [];
     private VacinaFormModel _modelo = new();
     private Guid? _registroEditandoId;
+    private string _rotaVoltar = "/meus-animais";
     private bool _carregando = true;
     private bool _salvando;
 
     /// <inheritdoc />
     protected override async Task OnParametersSetAsync()
     {
+        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        _rotaVoltar = authState.User.IsInRole(VetAppRoles.Veterinario) ? "/pacientes" : "/meus-animais";
         await CarregarDadosAsync();
     }
 
@@ -164,7 +168,7 @@
         if (animalResult.IsFailure)
         {
             NotificationService.Notify(NotificationSeverity.Error, "Animal não encontrado", animalResult.Error.Message);
-            NavigationManager.NavigateTo("/meus-animais");
+            NavigationManager.NavigateTo(_rotaVoltar);
             return;
         }
 

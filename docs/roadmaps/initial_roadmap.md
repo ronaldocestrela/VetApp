@@ -140,26 +140,26 @@ Este documento especifica em profundidade cada fase, tarefa macro e subtarefa pa
 *Objetivo: Garantir segurança e privacidade total — o veterinário só visualiza e atende animais explicitamente autorizados pelo proprietário.*
 
 ### 4.1. Módulo `Acesso` (Backend — Schema `acesso`)
-* [ ] **4.1.1. Modelagem de Entidades**
+* [x] **4.1.1. Modelagem de Entidades**
   * **Entidade `ConviteAcesso`:** `Id` (`Guid`), `AnimalId` (`Guid`), `ProprietarioId` (`Guid`), `CodigoAcesso` (string 8 chars alfanumérico único, maiúsculo), `ExpiraEmUtc` (`DateTime`), `Utilizado` (`bool`).
   * **Entidade `AcessoVeterinario`:** `Id` (`Guid`), `AnimalId` (`Guid`), `ProprietarioId` (`Guid`), `VeterinarioId` (`Guid`), `DataConcessaoUtc` (`DateTime`), `DataRevogacaoUtc` (`DateTime?`), `Ativo` (`bool`).
-* [ ] **4.1.2. Contrato Público (`IAcessoModuleApi`)**
+* [x] **4.1.2. Contrato Público (`IAcessoModuleApi`)**
   * `Task<Result<bool>> VeterinarioPossuiAcessoAsync(Guid veterinarioId, Guid animalId, CancellationToken ct);`
   * `Task<Result<IReadOnlyList<Guid>>> ListarAnimaisAutorizadosAsync(Guid veterinarioId, CancellationToken ct);`
-* [ ] **4.1.3. Endpoints (`/api/v1/acessos`)**
+* [x] **4.1.3. Endpoints (`/api/v1/acessos`)**
   * `POST /api/v1/acessos/convites` (`Proprietario`) → Gera código de acesso com validade de 24h para um animal específico.
   * `POST /api/v1/acessos/resgatar` (`Veterinario`) → Recebe `CodigoAcesso`, valida existência/expiração/uso, ativa `AcessoVeterinario` e marca convite como utilizado.
   * `DELETE /api/v1/acessos/{acessoId}` (`Proprietario`) → Revoga o acesso imediatamente (`Ativo = false`, `DataRevogacaoUtc = now`).
   * `GET /api/v1/acessos/animal/{animalId}` (`Proprietario`) → Lista veterinários com acesso ativo/revogado.
   * `GET /api/v1/acessos/meus-pacientes` (`Veterinario`) → Lista animais que o veterinário possui acesso ativo.
-* [ ] **4.1.4. Testes (TDD)**
+* [x] **4.1.4. Testes (TDD)**
   * Geração e resgate de código válido com sucesso.
   * Falha ao resgatar código expirado ou já utilizado.
   * Bloqueio imediato de leitura/escrita após revogação pelo proprietário.
 
 ### 4.2. Interface de Permissões (Blazor + Radzen)
-* [ ] **4.2.1. Área do Proprietário (`/animais/{id}/acessos`):** Botão "Gerar Código de Acesso", exibição do código em destaque + botão "Copiar", e lista de veterinários autorizados com botão "Revogar Acesso" (com `DialogService.Confirm`).
-* [ ] **4.2.2. Área do Veterinário (`/pacientes`):** Campo para inserir o código de acesso ("Vincular Animal") e grid/cards exibindo apenas os animais autorizados.
+* [x] **4.2.1. Área do Proprietário (`/animais/{id}/acessos`):** Botão "Gerar Código de Acesso", exibição do código em destaque + botão "Copiar", e lista de veterinários autorizados com botão "Revogar Acesso" (com `DialogService.Confirm`).
+* [x] **4.2.2. Área do Veterinário (`/pacientes`):** Campo para inserir o código de acesso ("Vincular Animal") e grid/cards exibindo apenas os animais autorizados.
 
 ---
 

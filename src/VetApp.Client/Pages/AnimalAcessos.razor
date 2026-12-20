@@ -1,0 +1,231 @@
+@page "/animais/{AnimalId:guid}/acessos"
+@attribute [Authorize(Roles = VetAppRoles.Proprietario)]
+@inject AnimaisApiClient AnimaisApiClient
+@inject AcessoApiClient AcessoApiClient
+@inject NavigationManager NavigationManager
+@inject NotificationService NotificationService
+@inject DialogService DialogService
+@inject IJSRuntime JSRuntime
+
+<PageTitle>Controle de Acessos — VetApp</PageTitle>
+
+<RadzenStack Gap="1rem">
+    <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.5rem" Wrap="FlexWrap.Wrap">
+        <RadzenButton Icon="arrow_back"
+                      ButtonStyle="ButtonStyle.Light"
+                      Size="ButtonSize.Small"
+                      Click="@(() => NavigationManager.NavigateTo("/meus-animais"))" />
+        <RadzenText TextStyle="TextStyle.H4" TagName="TagName.H1" class="rz-mb-0">
+            Acessos de Veterinários @(_animal is not null ? $"— {_animal.Nome}" : string.Empty)
+        </RadzenText>
+    </RadzenStack>
+
+    <RadzenCard>
+        <RadzenStack Gap="0.75rem">
+            <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap" Gap="0.75rem">
+                <RadzenStack Gap="0.25rem">
+                    <RadzenText TextStyle="TextStyle.H6" class="rz-mb-0">Compartilhar com Veterinário</RadzenText>
+                    <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">
+                        Gere um código temporário de uso único (válido por 24 horas) e envie ao médico veterinário para liberar o acesso a este animal.
+                    </RadzenText>
+                </RadzenStack>
+
+                <RadzenButton Text="Gerar Código de Acesso"
+                              Icon="vpn_key"
+                              ButtonStyle="ButtonStyle.Primary"
+                              IsBusy="@_gerandoCodigo"
+                              Click="@GerarCodigoAsync" />
+            </RadzenStack>
+
+            @if (_ultimoConvite is not null)
+            {
+                <RadzenAlert AlertStyle="AlertStyle.Success" Variant="Variant.Flat" Shade="Shade.Lighter" AllowClose="false">
+                    <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap" Gap="0.75rem">
+                        <RadzenStack Gap="0.25rem">
+                            <RadzenText TextStyle="TextStyle.Caption" class="rz-mb-0">Código de Acesso (válido até @_ultimoConvite.ExpiraEmUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm"))</RadzenText>
+                            <RadzenText TextStyle="TextStyle.H4" class="rz-mb-0" Style="font-family: monospace; letter-spacing: 0.2em;">
+                                @_ultimoConvite.CodigoAcesso
+                            </RadzenText>
+                        </RadzenStack>
+
+                        <RadzenButton Text="Copiar"
+                                      Icon="content_copy"
+                                      ButtonStyle="ButtonStyle.Secondary"
+                                      Click="@CopiarCodigoAsync" />
+                    </RadzenStack>
+                </RadzenAlert>
+            }
+        </RadzenStack>
+    </RadzenCard>
+
+    @if (_carregando)
+    {
+        <RadzenStack AlignItems="AlignItems.Center" class="rz-p-4">
+            <RadzenProgressBarCircular ShowValue="false" Mode="ProgressBarMode.Indeterminate" />
+        </RadzenStack>
+    }
+    else
+    {
+        <RadzenDataGrid Data="@_acessos"
+                        TItem="AcessoVeterinarioDto"
+                        AllowSorting="true"
+                        Responsive="true"
+                        EmptyText="Nenhum médico veterinário foi autorizado para este animal até o momento.">
+            <Columns>
+                <RadzenDataGridColumn TItem="AcessoVeterinarioDto" Property="NomeVeterinario" Title="Veterinário" />
+
+                <RadzenDataGridColumn TItem="AcessoVeterinarioDto" Title="CRMV" Width="140px">
+                    <Template Context="item">
+                        @if (!string.IsNullOrWhiteSpace(item.Crmv))
+                        {
+                            <span>@item.Crmv/@item.UfCrmv</span>
+                        }
+                        else
+                        {
+                            <span>—</span>
+                        }
+                    </Template>
+                </RadzenDataGridColumn>
+
+                <RadzenDataGridColumn TItem="AcessoVeterinarioDto" Property="EmailVeterinario" Title="E-mail" />
+
+                <RadzenDataGridColumn TItem="AcessoVeterinarioDto" Property="DataConcessaoUtc" Title="Concedido em" Width="155px">
+                    <Template Context="item">@item.DataConcessaoUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</Template>
+                </RadzenDataGridColumn>
+
+                <RadzenDataGridColumn TItem="AcessoVeterinarioDto" Property="Ativo" Title="Status" Width="120px">
+                    <Template Context="item">
+                        <RadzenBadge BadgeStyle="@(item.Ativo ? BadgeStyle.Success : BadgeStyle.Light)"
+                                     Text="@(item.Ativo ? "Ativo" : "Revogado")" />
+                    </Template>
+                </RadzenDataGridColumn>
+
+                <RadzenDataGridColumn TItem="AcessoVeterinarioDto" Property="DataRevogacaoUtc" Title="Revogado em" Width="155px">
+                    <Template Context="item">@(item.DataRevogacaoUtc.HasValue ? item.DataRevogacaoUtc.Value.ToLocalTime().ToString("dd/MM/yyyy HH:mm") : "—")</Template>
+                </RadzenDataGridColumn>
+
+                <RadzenDataGridColumn TItem="AcessoVeterinarioDto" Title="Ações" Sortable="false" Width="160px">
+                    <Template Context="item">
+                        @if (item.Ativo)
+                        {
+                            <RadzenButton Text="Revogar Acesso"
+                                          Icon="block"
+                                          Size="ButtonSize.ExtraSmall"
+                                          ButtonStyle="ButtonStyle.Danger"
+                                          Click="@(() => ConfirmarRevogacaoAsync(item))" />
+                        }
+                    </Template>
+                </RadzenDataGridColumn>
+            </Columns>
+        </RadzenDataGrid>
+    }
+</RadzenStack>
+
+@code {
+    /// <summary>
+    /// Identificador único do animal cujas permissões estão sendo gerenciadas.
+    /// </summary>
+    [Parameter]
+    public Guid AnimalId { get; set; }
+
+    private AnimalDto? _animal;
+    private ConviteAcessoDto? _ultimoConvite;
+    private List<AcessoVeterinarioDto> _acessos = [];
+    private bool _carregando = true;
+    private bool _gerandoCodigo;
+
+    /// <inheritdoc />
+    protected override async Task OnParametersSetAsync()
+    {
+        await CarregarDadosAsync();
+    }
+
+    private async Task CarregarDadosAsync()
+    {
+        _carregando = true;
+
+        var animalResult = await AnimaisApiClient.ObterPorIdAsync(AnimalId);
+        if (animalResult.IsFailure)
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Animal não encontrado", animalResult.Error.Message);
+            NavigationManager.NavigateTo("/meus-animais");
+            return;
+        }
+
+        _animal = animalResult.Value;
+
+        var acessosResult = await AcessoApiClient.ListarAcessosPorAnimalAsync(AnimalId);
+        if (acessosResult.IsSuccess)
+        {
+            _acessos = acessosResult.Value.ToList();
+        }
+        else
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Erro ao carregar acessos", acessosResult.Error.Message);
+        }
+
+        _carregando = false;
+    }
+
+    private async Task GerarCodigoAsync()
+    {
+        _gerandoCodigo = true;
+        var result = await AcessoApiClient.GerarConviteAsync(AnimalId);
+        if (result.IsSuccess)
+        {
+            _ultimoConvite = result.Value;
+            NotificationService.Notify(
+                NotificationSeverity.Success,
+                "Código gerado",
+                "Compartilhe este código com o veterinário. Ele expira em 24 horas.");
+        }
+        else
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Erro ao gerar código", result.Error.Message);
+        }
+
+        _gerandoCodigo = false;
+    }
+
+    private async Task CopiarCodigoAsync()
+    {
+        if (_ultimoConvite is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("navigator.clipboard.writeText", _ultimoConvite.CodigoAcesso);
+            NotificationService.Notify(NotificationSeverity.Info, "Código copiado", $"Código {_ultimoConvite.CodigoAcesso} copiado para a área de transferência.");
+        }
+        catch (JSException)
+        {
+            NotificationService.Notify(NotificationSeverity.Warning, "Cópia manual necessária", $"Copie o código manualmente: {_ultimoConvite.CodigoAcesso}");
+        }
+    }
+
+    private async Task ConfirmarRevogacaoAsync(AcessoVeterinarioDto acesso)
+    {
+        var confirmado = await DialogService.Confirm(
+            $"Deseja revogar imediatamente o acesso de \"{acesso.NomeVeterinario}\" a este animal?",
+            "Revogar Acesso",
+            new ConfirmOptions { OkButtonText = "Sim, revogar", CancelButtonText = "Cancelar" });
+
+        if (confirmado != true)
+        {
+            return;
+        }
+
+        var result = await AcessoApiClient.RevogarAcessoAsync(acesso.Id);
+        if (result.IsSuccess)
+        {
+            NotificationService.Notify(NotificationSeverity.Success, "Acesso revogado", $"O acesso de {acesso.NomeVeterinario} foi revogado imediatamente.");
+            await CarregarDadosAsync();
+        }
+        else
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Erro ao revogar", result.Error.Message);
+        }
+    }
+}

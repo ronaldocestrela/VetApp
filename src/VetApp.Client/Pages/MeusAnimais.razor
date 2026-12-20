@@ -106,7 +106,7 @@
                                               Icon="vpn_key"
                                               Size="ButtonSize.Small"
                                               ButtonStyle="ButtonStyle.Light"
-                                              Click="@AvisarAcessosFase4" />
+                                              Click="@(() => NavigationManager.NavigateTo($"/animais/{animal.Id}/acessos"))" />
                                 <RadzenButton Icon="edit"
                                               title="Editar animal"
                                               Size="ButtonSize.Small"
@@ -187,14 +187,6 @@
         {
             NotificationService.Notify(NotificationSeverity.Error, "Erro ao inativar", resultado.Error.Message);
         }
-    }
-
-    private void AvisarAcessosFase4()
-    {
-        NotificationService.Notify(
-            NotificationSeverity.Info,
-            "Controle de Acessos",
-            "O compartilhamento por código de acesso com veterinários será habilitado na Fase 4.");
     }
 
     private static string ObterRotuloEspecie(EspecieAnimal especie) => especie switch

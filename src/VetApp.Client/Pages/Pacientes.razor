@@ -1,6 +1,9 @@
 @page "/pacientes"
 @attribute [Authorize(Roles = VetAppRoles.Veterinario)]
 @inject AuthApiClient AuthApiClient
+@inject AcessoApiClient AcessoApiClient
+@inject NavigationManager NavigationManager
+@inject NotificationService NotificationService
 
 <PageTitle>Pacientes — VetApp</PageTitle>
 
@@ -9,21 +12,17 @@
         Pacientes Autorizados
     </RadzenText>
 
-    @if (_carregando)
-    {
-        <RadzenProgressBarCircular ShowValue="false" Mode="ProgressBarMode.Indeterminate" />
-    }
-    else if (_perfil is not null)
+    @if (_perfil is not null)
     {
         <RadzenCard>
-            <RadzenStack Gap="0.5rem">
+            <RadzenStack Gap="0.35rem">
                 <RadzenBadge BadgeStyle="BadgeStyle.Success" Text="Médico Veterinário" Style="width: fit-content;" />
                 <RadzenText TextStyle="TextStyle.H6" class="rz-mb-0">@_perfil.NomeCompleto</RadzenText>
-                <RadzenText TextStyle="TextStyle.Body2">@_perfil.Email · @_perfil.Telefone</RadzenText>
+                <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">@_perfil.Email · @_perfil.Telefone</RadzenText>
 
                 @if (_perfil.Veterinario is not null)
                 {
-                    <RadzenText TextStyle="TextStyle.Body2">
+                    <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">
                         CRMV: <strong>@_perfil.Veterinario.Crmv/@_perfil.Veterinario.UfCrmv</strong>
                     </RadzenText>
                 }
@@ -31,24 +30,162 @@
         </RadzenCard>
     }
 
-    <RadzenAlert AlertStyle="AlertStyle.Info" Variant="Variant.Flat" Shade="Shade.Lighter">
-        O vínculo por código de acesso e listagem de pacientes autorizados será habilitado na Fase 4 do VetApp.
-    </RadzenAlert>
+    <RadzenCard>
+        <RadzenStack Gap="0.75rem">
+            <RadzenText TextStyle="TextStyle.H6" class="rz-mb-0">Vincular Animal por Código de Acesso</RadzenText>
+            <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">
+                Informe o código de 8 caracteres gerado pelo proprietário para receber autorização de acesso ao animal.
+            </RadzenText>
+
+            <RadzenTemplateForm TItem="ResgatarCodigoFormModel" Data="@_form" Submit="@VincularAnimalAsync">
+                <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem" AlignItems="AlignItems.Start" Wrap="FlexWrap.Wrap">
+                    <RadzenTextBox Name="CodigoAcesso"
+                                   @bind-Value="_form.CodigoAcesso"
+                                   Placeholder="Ex.: AB34CD56"
+                                   MaxLength="8"
+                                   Style="width: 220px; text-transform: uppercase; font-family: monospace; letter-spacing: 0.12em;" />
+                    <RadzenButton ButtonType="ButtonType.Submit"
+                                  Text="Vincular Animal"
+                                  Icon="link"
+                                  ButtonStyle="ButtonStyle.Primary"
+                                  IsBusy="@_vinculando" />
+                </RadzenStack>
+            </RadzenTemplateForm>
+        </RadzenStack>
+    </RadzenCard>
+
+    @if (_carregando)
+    {
+        <RadzenStack AlignItems="AlignItems.Center" class="rz-p-4">
+            <RadzenProgressBarCircular ShowValue="false" Mode="ProgressBarMode.Indeterminate" />
+        </RadzenStack>
+    }
+    else if (_pacientes.Count == 0)
+    {
+        <RadzenAlert AlertStyle="AlertStyle.Info" Variant="Variant.Flat" Shade="Shade.Lighter" AllowClose="false">
+            Nenhum paciente vinculado no momento. Peça ao proprietário um código de acesso para vincular o primeiro animal.
+        </RadzenAlert>
+    }
+    else
+    {
+        <RadzenRow Gap="1rem">
+            @foreach (var paciente in _pacientes)
+            {
+                <RadzenColumn Size="12" SizeMD="6" SizeLG="4">
+                    <RadzenCard Style="height: 100%;">
+                        <RadzenStack Gap="0.5rem" JustifyContent="JustifyContent.SpaceBetween" Style="height: 100%;">
+                            <RadzenStack Gap="0.35rem">
+                                <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" AlignItems="AlignItems.Center">
+                                    <RadzenText TextStyle="TextStyle.H6" class="rz-mb-0">@paciente.NomeAnimal</RadzenText>
+                                    <RadzenBadge BadgeStyle="BadgeStyle.Info" Text="@ObterRotuloEspecie(paciente.Especie)" />
+                                </RadzenStack>
+
+                                @if (!string.IsNullOrWhiteSpace(paciente.Raca))
+                                {
+                                    <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">
+                                        <strong>Raça:</strong> @paciente.Raca
+                                    </RadzenText>
+                                }
+
+                                <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">
+                                    <strong>Proprietário:</strong> @paciente.NomeProprietario
+                                </RadzenText>
+
+                                <RadzenText TextStyle="TextStyle.Caption" class="rz-mb-0">
+                                    Autorizado em @paciente.DataConcessaoUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")
+                                </RadzenText>
+                            </RadzenStack>
+
+                            <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem" Wrap="FlexWrap.Wrap" class="rz-mt-2">
+                                <RadzenButton Text="Vacinas"
+                                              Icon="vaccines"
+                                              Size="ButtonSize.Small"
+                                              ButtonStyle="ButtonStyle.Success"
+                                              Click="@(() => NavigationManager.NavigateTo($"/animais/{paciente.AnimalId}/vacinacao"))" />
+                            </RadzenStack>
+                        </RadzenStack>
+                    </RadzenCard>
+                </RadzenColumn>
+            }
+        </RadzenRow>
+    }
 </RadzenStack>
 
 @code {
     private UsuarioMeDto? _perfil;
+    private List<PacienteAutorizadoDto> _pacientes = [];
+    private ResgatarCodigoFormModel _form = new();
     private bool _carregando = true;
+    private bool _vinculando;
 
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
     {
-        var result = await AuthApiClient.ObterPerfilAtualAsync();
-        if (result.IsSuccess)
+        var perfilTask = AuthApiClient.ObterPerfilAtualAsync();
+        var pacientesTask = AcessoApiClient.ListarMeusPacientesAsync();
+
+        await Task.WhenAll(perfilTask, pacientesTask);
+
+        if (perfilTask.Result.IsSuccess)
         {
-            _perfil = result.Value;
+            _perfil = perfilTask.Result.Value;
+        }
+
+        if (pacientesTask.Result.IsSuccess)
+        {
+            _pacientes = pacientesTask.Result.Value.ToList();
+        }
+        else
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Erro ao carregar pacientes", pacientesTask.Result.Error.Message);
         }
 
         _carregando = false;
+    }
+
+    private async Task VincularAnimalAsync(ResgatarCodigoFormModel modelo)
+    {
+        if (string.IsNullOrWhiteSpace(modelo.CodigoAcesso))
+        {
+            NotificationService.Notify(NotificationSeverity.Warning, "Código obrigatório", "Informe o código de acesso de 8 caracteres.");
+            return;
+        }
+
+        _vinculando = true;
+        var resgate = await AcessoApiClient.ResgatarConviteAsync(modelo.CodigoAcesso.Trim().ToUpperInvariant());
+        if (resgate.IsSuccess)
+        {
+            _form = new ResgatarCodigoFormModel();
+            NotificationService.Notify(NotificationSeverity.Success, "Animal vinculado", "Acesso autorizado com sucesso.");
+            await RecarregarPacientesAsync();
+        }
+        else
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Não foi possível vincular", resgate.Error.Message);
+        }
+
+        _vinculando = false;
+    }
+
+    private async Task RecarregarPacientesAsync()
+    {
+        var result = await AcessoApiClient.ListarMeusPacientesAsync();
+        if (result.IsSuccess)
+        {
+            _pacientes = result.Value.ToList();
+        }
+    }
+
+    private static string ObterRotuloEspecie(EspecieAnimal especie) => especie switch
+    {
+        EspecieAnimal.Bovino => "Bovino",
+        EspecieAnimal.Equino => "Equino",
+        EspecieAnimal.Caprino => "Caprino",
+        _ => "Outro"
+    };
+
+    private sealed class ResgatarCodigoFormModel
+    {
+        public string CodigoAcesso { get; set; } = string.Empty;
     }
 }

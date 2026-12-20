@@ -30,5 +30,6 @@ builder.Services.AddScoped(sp => sp.GetRequiredService<IHttpClientFactory>().Cre
 builder.Services.AddScoped<AuthApiClient>();
 builder.Services.AddScoped<AnimaisApiClient>();
 builder.Services.AddScoped<VacinacaoApiClient>();
+builder.Services.AddScoped<AcessoApiClient>();
 
 await builder.Build().RunAsync();

@@ -16,7 +16,8 @@ public sealed class AdrDocumentationNUnitTests
         "0003-estrategia-offline-localstorage-sqlite.md",
         "0004-padrao-result-t-e-tdd.md",
         "0005-isolamento-fisico-modulos-e-identidade.md",
-        "0006-contratos-intermodulos-e-regras-sanitarias.md"
+        "0006-contratos-intermodulos-e-regras-sanitarias.md",
+        "0007-modulo-acesso-convites-e-permissoes.md"
     ];
 
     private static readonly string[] SecoesObrigatorias =
@@ -61,6 +62,7 @@ public sealed class AdrDocumentationNUnitTests
     [TestCase("0004-padrao-result-t-e-tdd.md")]
     [TestCase("0005-isolamento-fisico-modulos-e-identidade.md")]
     [TestCase("0006-contratos-intermodulos-e-regras-sanitarias.md")]
+    [TestCase("0007-modulo-acesso-convites-e-permissoes.md")]
     public void DocumentoAdr_DeveExistirEConterSecoesObrigatorias(string nomeArquivo)
     {
         var diretorioAdr = ObterDiretorioAdr();

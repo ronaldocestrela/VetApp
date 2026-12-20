@@ -221,6 +221,16 @@ public sealed class VacinacaoServiceNUnitTests
 
             return Task.FromResult(Result.Success(Animal));
         }
+
+        public Task<Result<IReadOnlyList<AnimalResumoDto>>> ListarResumosAnimaisAsync(
+            IReadOnlyCollection<Guid> animalIds,
+            CancellationToken cancellationToken = default)
+        {
+            IReadOnlyList<AnimalResumoDto> lista = Animal is not null && animalIds.Contains(Animal.Id)
+                ? [Animal]
+                : [];
+            return Task.FromResult(Result.Success(lista));
+        }
     }
 
     private sealed class StubAcessoModuleApi : IAcessoModuleApi

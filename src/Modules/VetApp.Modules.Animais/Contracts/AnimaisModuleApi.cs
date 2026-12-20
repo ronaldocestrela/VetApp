@@ -43,4 +43,32 @@ public sealed class AnimaisModuleApi : IAnimaisModuleApi
             ? Result.Failure<AnimalResumoDto>(Error.NotFound("Animais.NaoEncontrado", "Animal não encontrado."))
             : Result.Success(resumo);
     }
+
+    /// <inheritdoc />
+    public async Task<Result<IReadOnlyList<AnimalResumoDto>>> ListarResumosAnimaisAsync(
+        IReadOnlyCollection<Guid> animalIds,
+        CancellationToken cancellationToken = default)
+    {
+        if (animalIds.Count == 0)
+        {
+            return Result.Success<IReadOnlyList<AnimalResumoDto>>([]);
+        }
+
+        var idsDistintos = animalIds.Distinct().ToArray();
+
+        IReadOnlyList<AnimalResumoDto> resumos = await _dbContext.Animais
+            .AsNoTracking()
+            .Where(a => idsDistintos.Contains(a.Id) && a.Ativo)
+            .OrderBy(a => a.Nome)
+            .Select(a => new AnimalResumoDto(
+                a.Id,
+                a.ProprietarioId,
+                a.Nome,
+                a.Especie,
+                a.Raca,
+                a.Ativo))
+            .ToListAsync(cancellationToken);
+
+        return Result.Success(resumos);
+    }
 }
