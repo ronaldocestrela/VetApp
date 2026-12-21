@@ -52,6 +52,9 @@ var app = builder.Build();
 // Falha imediatamente na inicialização se qualquer variável crítica do .env estiver ausente ou inválida.
 app.ValidateEnvironmentOnStartup();
 
+// Aplica automaticamente as migrations pendentes de todos os módulos do Monólito Modular no arranque.
+await app.ApplyDatabaseMigrationsAsync();
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();

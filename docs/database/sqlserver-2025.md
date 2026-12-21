@@ -52,3 +52,11 @@ Cada módulo possui seu próprio `DbContext`, *schema* dedicado e tabela própri
 | Atendimento Clínico | `clinico` | Ficha de atendimento clínico e exames por sistemas |
 
 **Regra arquitetural:** Um módulo nunca acessa diretamente o `DbContext` ou tabelas do schema de outro módulo. Toda comunicação entre módulos ocorre exclusivamente via interfaces públicas registradas na Injeção de Dependência (DI) padrão do .NET.
+
+## 5. Aplicação Automática de Migrations no Arranque
+
+Ao iniciar o `VetApp.Api`, o método `app.ApplyDatabaseMigrationsAsync()` resolve todos os migradores registrados via `IModuleDatabaseMigrator` (um por módulo) e executa `Database.MigrateAsync()` sequencialmente na ordem de registro (`Identidade`, `Animais`, `Vacinacao`, `Acesso`, `AtendimentoClinico`).
+
+- Em ambientes com **SQL Server 2025** (desenvolvimento ou produção via Docker), o banco e todos os schemas/tabelas pendentes são criados e atualizados automaticamente no arranque da API.
+- Em testes de integração que substituem os contextos por **SQLite In-Memory**, o migrador detecta que o provedor não é SQL Server e ignora a execução de migrations T-SQL automaticamente.
+- Caso ocorra falha de conexão ou erro em alguma migration, a inicialização é interrompida (*fail-fast*) com registro em log crítico.

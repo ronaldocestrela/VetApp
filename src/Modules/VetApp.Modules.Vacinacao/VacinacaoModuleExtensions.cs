@@ -32,6 +32,7 @@ public static class VacinacaoModuleExtensions
         });
 
         services.AddScoped<IVacinacaoService, VacinacaoService>();
+        services.AddScoped<IModuleDatabaseMigrator, VacinacaoDatabaseMigrator>();
 
         return services;
     }

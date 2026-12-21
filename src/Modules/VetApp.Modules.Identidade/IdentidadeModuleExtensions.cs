@@ -88,6 +88,7 @@ public static class IdentidadeModuleExtensions
         services.AddScoped<IJwtTokenService, JwtTokenService>();
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IIdentidadeModuleApi, IdentidadeModuleApi>();
+        services.AddScoped<IModuleDatabaseMigrator, IdentidadeDatabaseMigrator>();
 
         return services;
     }

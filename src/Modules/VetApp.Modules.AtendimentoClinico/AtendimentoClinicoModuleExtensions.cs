@@ -33,6 +33,7 @@ public static class AtendimentoClinicoModuleExtensions
 
         services.TryAddSingleton<IAtendimentoClinicoPdfGenerator, QuestPdfAtendimentoClinicoGenerator>();
         services.AddScoped<IAtendimentoClinicoService, AtendimentoClinicoService>();
+        services.AddScoped<IModuleDatabaseMigrator, AtendimentoClinicoDatabaseMigrator>();
 
         return services;
     }

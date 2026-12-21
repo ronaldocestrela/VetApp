@@ -1,0 +1,31 @@
+# ==============================================================================
+# VetApp — .dockerignore
+# ==============================================================================
+.git
+.gitignore
+.dockerignore
+.vs
+.vscode
+.idea
+
+# Variáveis de ambiente e segredos locais (nunca copiar para imagens)
+.env
+.env.*
+*.env.local
+secrets.json
+
+# Artefatos de build e testes locais
+**/bin/
+**/obj/
+**/publish/
+**/TestResults/
+coverage*
+*.user
+*.suo
+*.log
+
+# Documentação e suíte de testes (não necessários no build das imagens de produção)
+docs/
+tests/
+docker-compose*.yml
+AGENTS.md

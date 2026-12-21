@@ -36,6 +36,7 @@ public static class AnimaisModuleExtensions
 
         services.AddScoped<IAnimaisService, AnimaisService>();
         services.AddScoped<IAnimaisModuleApi, AnimaisModuleApi>();
+        services.AddScoped<IModuleDatabaseMigrator, AnimaisDatabaseMigrator>();
 
         return services;
     }

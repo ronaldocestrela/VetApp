@@ -1,0 +1,127 @@
+# ==============================================================================
+# VetApp — Docker Compose de Produção
+# ==============================================================================
+# Sobe toda a stack de produção sem Nginx:
+#   - sqlserver : SQL Server 2025 isolado em rede interna (sem porta exposta)
+#   - api       : VetApp.Api (.NET 10, container non-root, isolado em rede interna)
+#   - client    : VetApp.Client (Blazor WASM PWA + Caddy com proxy /api/* e HTTPS opcional)
+#
+# Uso:
+#   docker compose -f docker-compose.prod.yml --env-file .env up -d --build
+# ==============================================================================
+
+name: vetapp-prod
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2025-latest
+    container_name: vetapp-sqlserver-prod
+    restart: always
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: "${SQLSERVER_PID:-Express}"
+      MSSQL_SA_PASSWORD: "${SQLSERVER_SA_PASSWORD:?Defina SQLSERVER_SA_PASSWORD no arquivo .env}"
+      TZ: "${TZ:-America/Sao_Paulo}"
+    volumes:
+      - vetapp_sqlserver_prod_data:/var/opt/mssql
+    networks:
+      - vetapp_internal
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -Q \"SELECT 1\" || exit 1"
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    logging: *default-logging
+
+  api:
+    build:
+      context: .
+      dockerfile: src/VetApp.Api/Dockerfile
+    image: vetapp-api:${APP_VERSION:-latest}
+    container_name: vetapp-api-prod
+    restart: always
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: "Production"
+      ASPNETCORE_URLS: "http://+:8080"
+      TZ: "${TZ:-America/Sao_Paulo}"
+      DB_CONNECTION_STRING: "${DB_CONNECTION_STRING:?Defina DB_CONNECTION_STRING no arquivo .env}"
+      JWT_SECRET_KEY: "${JWT_SECRET_KEY:?Defina JWT_SECRET_KEY no arquivo .env}"
+      JWT_ISSUER: "${JWT_ISSUER:-VetApp.Api}"
+      JWT_AUDIENCE: "${JWT_AUDIENCE:-VetApp.Client}"
+      JWT_EXPIRATION_MINUTES: "${JWT_EXPIRATION_MINUTES:-60}"
+      CORS_ALLOWED_ORIGINS: "${CORS_ALLOWED_ORIGINS:?Defina CORS_ALLOWED_ORIGINS no arquivo .env}"
+    networks:
+      - vetapp_internal
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/api/v1/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    logging: *default-logging
+
+  client:
+    build:
+      context: .
+      dockerfile: src/VetApp.Client/Dockerfile
+    image: vetapp-client:${APP_VERSION:-latest}
+    container_name: vetapp-client-prod
+    restart: always
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      SITE_ADDRESS: "${SITE_ADDRESS:-:80}"
+      API_BASE_URL: "${CLIENT_API_BASE_URL:-}"
+      TZ: "${TZ:-America/Sao_Paulo}"
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - vetapp_caddy_data:/data
+      - vetapp_caddy_config:/config
+    networks:
+      - vetapp_internal
+      - vetapp_public
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8081/healthz || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    logging: *default-logging
+
+networks:
+  vetapp_internal:
+    name: vetapp_prod_internal
+    driver: bridge
+    internal: true
+  vetapp_public:
+    name: vetapp_prod_public
+    driver: bridge
+
+volumes:
+  vetapp_sqlserver_prod_data:
+    name: vetapp_sqlserver_prod_data
+  vetapp_caddy_data:
+    name: vetapp_caddy_data
+  vetapp_caddy_config:
+    name: vetapp_caddy_config

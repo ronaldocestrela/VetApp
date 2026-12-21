@@ -36,6 +36,7 @@ public static class AcessoModuleExtensions
 
         services.AddScoped<IAcessoService, AcessoService>();
         services.AddScoped<IAcessoModuleApi, AcessoModuleApi>();
+        services.AddScoped<IModuleDatabaseMigrator, AcessoDatabaseMigrator>();
 
         return services;
     }
