@@ -19,18 +19,35 @@ x-logging: &default-logging
     max-file: "5"
 
 services:
+  sqlserver-init:
+    # Garante dono 10001:10001 (usuario nao-root mssql) no volume de dados antes do SQL Server subir
+    image: alpine:3.21
+    container_name: vetapp-sqlserver-init-prod
+    restart: "no"
+    command: ["chown", "-R", "10001:10001", "/var/opt/mssql/data"]
+    volumes:
+      - vetapp_sqlserver_prod_data:/var/opt/mssql/data
+    logging: *default-logging
+
   sqlserver:
-    # Tag fixada em Ubuntu 22.04 para contornar crash intermitente do SQLPAL/lsass na base Ubuntu 24.04 (mssql-docker#977)
+    # Tag fixada em Ubuntu 22.04 e volume montado apenas em /var/opt/mssql/data para evitar crash do SQLPAL/lsass em .system (mssql-docker#974/#977)
     image: mcr.microsoft.com/mssql/server:2025-CU11-GDR1-ubuntu-22.04
     container_name: vetapp-sqlserver-prod
     restart: always
+    depends_on:
+      sqlserver-init:
+        condition: service_completed_successfully
     environment:
       ACCEPT_EULA: "Y"
       MSSQL_PID: "${SQLSERVER_PID:-Express}"
       MSSQL_SA_PASSWORD: "${SQLSERVER_SA_PASSWORD:?Defina SQLSERVER_SA_PASSWORD no arquivo .env}"
       TZ: "${TZ:-America/Sao_Paulo}"
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
     volumes:
-      - vetapp_sqlserver_prod_data:/var/opt/mssql
+      - vetapp_sqlserver_prod_data:/var/opt/mssql/data
     networks:
       - vetapp_internal
     healthcheck:
