@@ -291,9 +291,10 @@ public sealed class AcessoService : IAcessoService
             .Select(animal =>
             {
                 var acesso = acessoPorAnimal[animal.Id];
-                var nomeProprietario = proprietarios.TryGetValue(animal.ProprietarioId, out var prop)
-                    ? prop.NomeCompleto
-                    : "Proprietário";
+                var prop = proprietarios.GetValueOrDefault(animal.ProprietarioId);
+                var nomeProprietario = prop?.NomeCompleto ?? "Proprietário";
+                var proprietarioPendente = prop?.CadastroPendente ?? false;
+                var podeEditar = proprietarioPendente && animal.CadastradoPorVeterinarioId == veterinarioId;
 
                 return new PacienteAutorizadoDto(
                     AcessoId: acesso.Id,
@@ -303,7 +304,9 @@ public sealed class AcessoService : IAcessoService
                     Raca: animal.Raca,
                     ProprietarioId: animal.ProprietarioId,
                     NomeProprietario: nomeProprietario,
-                    DataConcessaoUtc: acesso.DataConcessaoUtc);
+                    DataConcessaoUtc: acesso.DataConcessaoUtc,
+                    ProprietarioCadastroPendente: proprietarioPendente,
+                    PodeEditarAnimal: podeEditar);
             })
             .OrderBy(p => p.NomeAnimal, StringComparer.OrdinalIgnoreCase)
             .ToList();

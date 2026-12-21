@@ -158,12 +158,16 @@
                 return;
             }
 
+            var detalheSucesso = result.Value.CadastroPendenteReivindicado
+                ? "Encontramos um pré-cadastro feito pelo seu veterinário e vinculamos automaticamente seus animais e histórico à sua conta!"
+                : "Sua conta foi criada e autenticada com sucesso.";
+
             NotificationService.Notify(new NotificationMessage
             {
                 Severity = NotificationSeverity.Success,
                 Summary = "Cadastro concluído!",
-                Detail = "Sua conta foi criada e autenticada com sucesso.",
-                Duration = 3500
+                Detail = detalheSucesso,
+                Duration = result.Value.CadastroPendenteReivindicado ? 6000 : 3500
             });
 
             var destino = result.Value.Usuario.Role == VetAppRoles.Veterinario

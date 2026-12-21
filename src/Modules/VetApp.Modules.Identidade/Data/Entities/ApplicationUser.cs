@@ -19,6 +19,11 @@ public sealed class ApplicationUser : IdentityUser<Guid>
     public string Telefone { get; set; } = string.Empty;
 
     /// <summary>
+    /// Telefone normalizado contendo apenas dígitos (usado para correspondência de pré-cadastros pendentes).
+    /// </summary>
+    public string TelefoneNormalizado { get; set; } = string.Empty;
+
+    /// <summary>
     /// Tipo de perfil do usuário (<see cref="TipoPerfilUsuario.Proprietario"/> ou <see cref="TipoPerfilUsuario.Veterinario"/>).
     /// </summary>
     public TipoPerfilUsuario TipoPerfil { get; set; }
@@ -32,6 +37,16 @@ public sealed class ApplicationUser : IdentityUser<Guid>
     /// Indica se a conta do usuário está ativa para autenticação.
     /// </summary>
     public bool Ativo { get; set; } = true;
+
+    /// <summary>
+    /// Indica se trata de um proprietário pré-cadastrado por um médico veterinário que ainda não ativou sua conta.
+    /// </summary>
+    public bool CadastroPendente { get; set; }
+
+    /// <summary>
+    /// Identificador do médico veterinário que criou o pré-cadastro pendente, quando aplicável.
+    /// </summary>
+    public Guid? CadastradoPorVeterinarioId { get; set; }
 
     /// <summary>
     /// Perfil complementar quando o usuário é proprietário.

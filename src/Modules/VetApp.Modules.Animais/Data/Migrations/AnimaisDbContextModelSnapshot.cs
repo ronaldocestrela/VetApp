@@ -42,6 +42,9 @@ namespace VetApp.Modules.Animais.Data.Migrations
                         .HasColumnType("bit")
                         .HasDefaultValue(true);
 
+                    b.Property<Guid?>("CadastradoPorVeterinarioId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTime>("DataAtualizacaoUtc")
                         .HasColumnType("datetime2");
 
@@ -75,6 +78,9 @@ namespace VetApp.Modules.Animais.Data.Migrations
                         .HasColumnType("decimal(10,2)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CadastradoPorVeterinarioId")
+                        .HasDatabaseName("IX_Animais_CadastradoPorVeterinarioId");
 
                     b.HasIndex("Especie")
                         .HasDatabaseName("IX_Animais_Especie");

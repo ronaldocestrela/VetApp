@@ -68,6 +68,30 @@ public static partial class IdentidadeValidacoes
         return true;
     }
 
+    /// <summary>
+    /// Normaliza um número de telefone removendo caracteres não numéricos e valida se possui entre 10 e 15 dígitos.
+    /// </summary>
+    /// <param name="telefone">Telefone informado pelo usuário.</param>
+    /// <param name="telefoneNormalizado">Sequência contendo apenas os dígitos do telefone quando válido.</param>
+    /// <returns><c>true</c> quando o telefone possuir entre 10 e 15 dígitos; caso contrário, <c>false</c>.</returns>
+    public static bool TryNormalizarTelefone(string? telefone, out string telefoneNormalizado)
+    {
+        telefoneNormalizado = string.Empty;
+        if (string.IsNullOrWhiteSpace(telefone))
+        {
+            return false;
+        }
+
+        var digitos = new string(telefone.Where(char.IsDigit).ToArray());
+        if (digitos.Length is < 10 or > 15)
+        {
+            return false;
+        }
+
+        telefoneNormalizado = digitos;
+        return true;
+    }
+
     [GeneratedRegex("^[A-Z0-9/-]+$", RegexOptions.CultureInvariant)]
     private static partial Regex CrmvRegex();
 }

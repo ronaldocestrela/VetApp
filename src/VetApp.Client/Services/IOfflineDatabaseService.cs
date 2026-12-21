@@ -1,3 +1,4 @@
+using VetApp.Shared.Contracts.Identidade;
 using VetApp.Shared.Contracts.Offline;
 
 namespace VetApp.Client.Services;
@@ -89,6 +90,67 @@ public interface IOfflineDatabaseService
     Task<int> ContarRascunhosPorStatusAsync(
         Guid veterinarioId,
         StatusSincronizacao status,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Insere ou atualiza um cadastro de animal pendente de sincronização no SQLite WASM.
+    /// </summary>
+    /// <param name="animal">Dados do animal pendente a persistir.</param>
+    /// <param name="cancellationToken">Token de cancelamento.</param>
+    Task SalvarAnimalPendenteAsync(
+        AnimalPendenteOfflineDto animal,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Obtém um cadastro de animal pendente pelo seu identificador local temporário.
+    /// </summary>
+    /// <param name="localAnimalId">Identificador local do animal pendente.</param>
+    /// <param name="cancellationToken">Token de cancelamento.</param>
+    /// <returns>O registro encontrado ou <c>null</c>.</returns>
+    Task<AnimalPendenteOfflineDto?> ObterAnimalPendentePorIdAsync(
+        Guid localAnimalId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Lista os cadastros de animais offline de um veterinário, opcionalmente filtrados por status.
+    /// </summary>
+    /// <param name="veterinarioId">Identificador do médico veterinário.</param>
+    /// <param name="filtroStatus">Status opcional para filtragem.</param>
+    /// <param name="cancellationToken">Token de cancelamento.</param>
+    /// <returns>Lista de animais pendentes.</returns>
+    Task<IReadOnlyList<AnimalPendenteOfflineDto>> ListarAnimaisPendentesAsync(
+        Guid veterinarioId,
+        StatusSincronizacao? filtroStatus = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Remove definitivamente um cadastro de animal pendente pelo seu identificador local.
+    /// </summary>
+    /// <param name="localAnimalId">Identificador local do animal pendente.</param>
+    /// <param name="cancellationToken">Token de cancelamento.</param>
+    Task RemoverAnimalPendenteAsync(
+        Guid localAnimalId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Substitui o cache local de proprietários pendentes pré-cadastrados pelo veterinário.
+    /// </summary>
+    /// <param name="veterinarioId">Identificador do médico veterinário.</param>
+    /// <param name="proprietarios">Lista de proprietários pendentes.</param>
+    /// <param name="cancellationToken">Token de cancelamento.</param>
+    Task SalvarCacheProprietariosPendentesAsync(
+        Guid veterinarioId,
+        IReadOnlyList<ProprietarioPendenteDto> proprietarios,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Lista os proprietários pendentes salvos em cache local para seleção offline.
+    /// </summary>
+    /// <param name="veterinarioId">Identificador do médico veterinário.</param>
+    /// <param name="cancellationToken">Token de cancelamento.</param>
+    /// <returns>Lista de proprietários pendentes em cache.</returns>
+    Task<IReadOnlyList<ProprietarioPendenteDto>> ListarCacheProprietariosPendentesAsync(
+        Guid veterinarioId,
         CancellationToken cancellationToken = default);
 
     /// <summary>

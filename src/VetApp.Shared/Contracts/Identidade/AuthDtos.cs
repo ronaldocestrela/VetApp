@@ -135,10 +135,12 @@ public sealed class LoginRequest
 /// <param name="AccessToken">Token JWT assinado com HMAC-SHA256.</param>
 /// <param name="ExpiraEmUtc">Instante UTC de expiração do token JWT.</param>
 /// <param name="Usuario">Dados básicos do usuário autenticado.</param>
+/// <param name="CadastroPendenteReivindicado">Indica se o registro ativou automaticamente um pré-cadastro pendente feito por um veterinário.</param>
 public sealed record AuthResponseDto(
     string AccessToken,
     DateTimeOffset ExpiraEmUtc,
-    UsuarioResumoDto Usuario);
+    UsuarioResumoDto Usuario,
+    bool CadastroPendenteReivindicado = false);
 
 /// <summary>
 /// Resumo dos dados de identificação de um usuário autenticado.
@@ -150,6 +152,7 @@ public sealed record AuthResponseDto(
 /// <param name="Role">Role principal atribuída ao usuário.</param>
 /// <param name="Crmv">Número do CRMV, quando aplicável ao perfil veterinário.</param>
 /// <param name="UfCrmv">UF do CRMV, quando aplicável ao perfil veterinário.</param>
+/// <param name="CadastroPendente">Indica se trata de um proprietário pré-cadastrado por veterinário que ainda não ativou sua conta.</param>
 public sealed record UsuarioResumoDto(
     Guid Id,
     string NomeCompleto,
@@ -157,7 +160,48 @@ public sealed record UsuarioResumoDto(
     TipoPerfilUsuario TipoPerfil,
     string Role,
     string? Crmv = null,
-    string? UfCrmv = null);
+    string? UfCrmv = null,
+    bool CadastroPendente = false);
+
+/// <summary>
+/// Dados informados pelo médico veterinário para pré-cadastrar um proprietário que ainda não possui conta no VetApp.
+/// </summary>
+/// <param name="NomeCompleto">Nome completo do proprietário (obrigatório, máximo de 150 caracteres).</param>
+/// <param name="Telefone">Telefone/WhatsApp de contato do proprietário (obrigatório, 10 a 15 dígitos após normalização).</param>
+/// <param name="Email">Endereço de e-mail do proprietário (opcional, máximo de 256 caracteres).</param>
+/// <param name="NomePropriedade">Nome da fazenda, sítio ou propriedade rural (opcional, máximo de 150 caracteres).</param>
+/// <param name="EnderecoPropriedade">Endereço da propriedade rural (opcional, máximo de 300 caracteres).</param>
+/// <param name="Cidade">Cidade onde se localiza a propriedade (opcional, máximo de 100 caracteres).</param>
+/// <param name="Estado">Sigla da Unidade Federativa (UF) da propriedade (opcional, 2 caracteres).</param>
+public sealed record ProprietarioPendenteRequest(
+    string NomeCompleto,
+    string Telefone,
+    string? Email = null,
+    string? NomePropriedade = null,
+    string? EnderecoPropriedade = null,
+    string? Cidade = null,
+    string? Estado = null);
+
+/// <summary>
+/// Representação de um proprietário pré-cadastrado por veterinário aguardando ativação de conta.
+/// </summary>
+/// <param name="Id">Identificador único do proprietário (mesmo <c>UserId</c> que será mantido após a ativação).</param>
+/// <param name="NomeCompleto">Nome completo do proprietário.</param>
+/// <param name="Telefone">Telefone de contato do proprietário.</param>
+/// <param name="Email">E-mail do proprietário, quando informado.</param>
+/// <param name="NomePropriedade">Nome da fazenda ou propriedade, quando informado.</param>
+/// <param name="Cidade">Cidade da propriedade, quando informada.</param>
+/// <param name="Estado">UF da propriedade, quando informada.</param>
+/// <param name="CadastroPendente">Indica se a conta ainda aguarda ativação pelo proprietário.</param>
+public sealed record ProprietarioPendenteDto(
+    Guid Id,
+    string NomeCompleto,
+    string Telefone,
+    string? Email,
+    string? NomePropriedade,
+    string? Cidade,
+    string? Estado,
+    bool CadastroPendente);
 
 /// <summary>
 /// Dados complementares do perfil de proprietário.

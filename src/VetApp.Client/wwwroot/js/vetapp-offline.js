@@ -97,6 +97,24 @@
                     );
                     CREATE INDEX IF NOT EXISTS ix_rascunhos_vet_status
                         ON rascunhos_atendimento (veterinario_id, status, atualizado_em_utc);
+                    CREATE TABLE IF NOT EXISTS animais_pendentes (
+                        local_animal_id TEXT PRIMARY KEY,
+                        veterinario_id TEXT NOT NULL,
+                        status INTEGER NOT NULL,
+                        payload_json TEXT NOT NULL,
+                        atualizado_em_utc TEXT NOT NULL,
+                        ultimo_erro TEXT NULL,
+                        animal_remoto_id TEXT NULL
+                    );
+                    CREATE INDEX IF NOT EXISTS ix_animais_pendentes_vet_status
+                        ON animais_pendentes (veterinario_id, status, atualizado_em_utc);
+                    CREATE TABLE IF NOT EXISTS proprietarios_pendentes_cache (
+                        veterinario_id TEXT NOT NULL,
+                        proprietario_id TEXT NOT NULL,
+                        payload_json TEXT NOT NULL,
+                        atualizado_em_utc TEXT NOT NULL,
+                        PRIMARY KEY (veterinario_id, proprietario_id)
+                    );
                 `);
 
                 dbInstance = db;
@@ -237,14 +255,101 @@
             }
         },
 
+        async salvarAnimalPendente(item) {
+            const db = await ensureDb();
+            db.run(
+                `INSERT OR REPLACE INTO animais_pendentes
+                    (local_animal_id, veterinario_id, status, payload_json, atualizado_em_utc, ultimo_erro, animal_remoto_id)
+                 VALUES (?, ?, ?, ?, ?, ?, ?);`,
+                [
+                    item.localAnimalId,
+                    item.veterinarioId,
+                    item.status,
+                    item.payloadJson,
+                    item.atualizadoEmUtc,
+                    item.ultimoErro || null,
+                    item.animalRemotoId || null
+                ]
+            );
+            await persistDb();
+        },
+
+        async obterAnimalPendentePorId(localAnimalId) {
+            const db = await ensureDb();
+            const rows = queryAllPayloads(
+                db,
+                'SELECT payload_json FROM animais_pendentes WHERE local_animal_id = ? LIMIT 1;',
+                [localAnimalId]
+            );
+            return rows.length > 0 ? rows[0] : null;
+        },
+
+        async listarAnimaisPendentes(veterinarioId, statusFiltro) {
+            const db = await ensureDb();
+            if (statusFiltro !== null && statusFiltro !== undefined) {
+                return queryAllPayloads(
+                    db,
+                    'SELECT payload_json FROM animais_pendentes WHERE veterinario_id = ? AND status = ? ORDER BY atualizado_em_utc ASC;',
+                    [veterinarioId, statusFiltro]
+                );
+            }
+
+            return queryAllPayloads(
+                db,
+                'SELECT payload_json FROM animais_pendentes WHERE veterinario_id = ? ORDER BY atualizado_em_utc DESC;',
+                [veterinarioId]
+            );
+        },
+
+        async removerAnimalPendente(localAnimalId) {
+            const db = await ensureDb();
+            db.run('DELETE FROM animais_pendentes WHERE local_animal_id = ?;', [localAnimalId]);
+            await persistDb();
+        },
+
+        async salvarCacheProprietariosPendentes(veterinarioId, itens) {
+            const db = await ensureDb();
+            db.run('BEGIN TRANSACTION;');
+            try {
+                db.run('DELETE FROM proprietarios_pendentes_cache WHERE veterinario_id = ?;', [veterinarioId]);
+                const stmt = db.prepare(
+                    'INSERT OR REPLACE INTO proprietarios_pendentes_cache (veterinario_id, proprietario_id, payload_json, atualizado_em_utc) VALUES (?, ?, ?, ?);'
+                );
+                try {
+                    for (const item of itens) {
+                        stmt.run([veterinarioId, item.proprietarioId, item.payloadJson, item.atualizadoEmUtc]);
+                    }
+                } finally {
+                    stmt.free();
+                }
+                db.run('COMMIT;');
+            } catch (err) {
+                db.run('ROLLBACK;');
+                throw err;
+            }
+            await persistDb();
+        },
+
+        async listarCacheProprietariosPendentes(veterinarioId) {
+            const db = await ensureDb();
+            return queryAllPayloads(
+                db,
+                'SELECT payload_json FROM proprietarios_pendentes_cache WHERE veterinario_id = ? ORDER BY atualizado_em_utc DESC;',
+                [veterinarioId]
+            );
+        },
+
         async limparDadosVeterinario(veterinarioId, incluirRascunhosNaoSincronizados) {
             const db = await ensureDb();
             db.run('DELETE FROM pacientes_cache WHERE veterinario_id = ?;', [veterinarioId]);
+            db.run('DELETE FROM proprietarios_pendentes_cache WHERE veterinario_id = ?;', [veterinarioId]);
             if (incluirRascunhosNaoSincronizados) {
                 db.run('DELETE FROM rascunhos_atendimento WHERE veterinario_id = ?;', [veterinarioId]);
+                db.run('DELETE FROM animais_pendentes WHERE veterinario_id = ?;', [veterinarioId]);
             } else {
                 // Remove apenas os já sincronizados, preservando rascunhos/pendentes se o usuário optou por mantê-los.
                 db.run('DELETE FROM rascunhos_atendimento WHERE veterinario_id = ? AND status = 3;', [veterinarioId]);
+                db.run('DELETE FROM animais_pendentes WHERE veterinario_id = ? AND status = 3;', [veterinarioId]);
             }
             await persistDb();
         },

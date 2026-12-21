@@ -36,7 +36,8 @@ public sealed class AnimaisModuleApi : IAnimaisModuleApi
                 a.Nome,
                 a.Especie,
                 a.Raca,
-                a.Ativo))
+                a.Ativo,
+                a.CadastradoPorVeterinarioId))
             .FirstOrDefaultAsync(cancellationToken);
 
         return resumo is null
@@ -66,7 +67,8 @@ public sealed class AnimaisModuleApi : IAnimaisModuleApi
                 a.Nome,
                 a.Especie,
                 a.Raca,
-                a.Ativo))
+                a.Ativo,
+                a.CadastradoPorVeterinarioId))
             .ToListAsync(cancellationToken);
 
         return Result.Success(resumos);

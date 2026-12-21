@@ -1,0 +1,583 @@
+@page "/pacientes/novo-animal"
+@page "/pacientes/{Id:guid}/editar-animal"
+@using System.Security.Claims
+@attribute [Authorize(Roles = VetAppRoles.Veterinario)]
+@inject AnimaisApiClient AnimaisApiClient
+@inject IOfflineDatabaseService OfflineDb
+@inject IConnectivityService ConnectivityService
+@inject IOfflineSyncService OfflineSyncService
+@inject AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager NavigationManager
+@inject NotificationService NotificationService
+
+<PageTitle>@ObterTituloPagina() — VetApp</PageTitle>
+
+<RadzenStack Gap="1rem" Style="max-width: 780px; margin: 0 auto;">
+    <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.5rem">
+        <RadzenButton Icon="arrow_back"
+                      ButtonStyle="ButtonStyle.Light"
+                      Size="ButtonSize.Small"
+                      Click="@(() => NavigationManager.NavigateTo("/pacientes"))" />
+        <RadzenText TextStyle="TextStyle.H4" TagName="TagName.H1" class="rz-mb-0">
+            @ObterTituloPagina()
+        </RadzenText>
+    </RadzenStack>
+
+    @if (!ConnectivityService.IsOnline && !_ehEdicaoRemota)
+    {
+        <RadzenAlert AlertStyle="AlertStyle.Warning" Variant="Variant.Flat" Shade="Shade.Lighter" AllowClose="false">
+            Modo offline ativo — o animal e o pré-cadastro do proprietário serão salvos no dispositivo (SQLite) para atendimento imediato e sincronizados automaticamente quando a internet voltar.
+        </RadzenAlert>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(_mensagemConflitoOffline))
+    {
+        <RadzenAlert AlertStyle="AlertStyle.Danger" Variant="Variant.Flat" Shade="Shade.Lighter" AllowClose="false">
+            <strong>Conflito na sincronização:</strong> @_mensagemConflitoOffline
+            Corrija os dados do proprietário (ex.: telefone ou e-mail) e salve novamente para reenviar sem perder eventuais fichas clínicas vinculadas.
+        </RadzenAlert>
+    }
+
+    @if (_carregando)
+    {
+        <RadzenStack AlignItems="AlignItems.Center" class="rz-p-4">
+            <RadzenProgressBarCircular ShowValue="false" Mode="ProgressBarMode.Indeterminate" />
+        </RadzenStack>
+    }
+    else
+    {
+        <RadzenCard>
+            <RadzenTemplateForm TItem="VetAnimalFormModel" Data="@_modelo" Submit="@SalvarAsync">
+                <RadzenStack Gap="1.25rem">
+                    @if (!_ehEdicaoRemota)
+                    {
+                        <RadzenStack Gap="0.75rem">
+                            <RadzenText TextStyle="TextStyle.H6" class="rz-mb-0">
+                                1. Proprietário do Animal (Pré-cadastro)
+                            </RadzenText>
+                            <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">
+                                O animal ficará vinculado a este proprietário. Quando ele decidir criar conta no VetApp com o mesmo e-mail ou telefone, assumirá automaticamente os animais e todo o histórico clínico.
+                            </RadzenText>
+
+                            @if (_proprietariosPendentes.Count > 0)
+                            {
+                                <RadzenRadioButtonList @bind-Value="_modelo.UsarProprietarioExistente"
+                                                       TValue="bool"
+                                                       Orientation="Orientation.Horizontal">
+                                    <Items>
+                                        <RadzenRadioButtonListItem Text="Novo proprietário" Value="false" />
+                                        <RadzenRadioButtonListItem Text="Reutilizar pré-cadastro existente" Value="true" />
+                                    </Items>
+                                </RadzenRadioButtonList>
+                            }
+
+                            @if (_modelo.UsarProprietarioExistente && _proprietariosPendentes.Count > 0)
+                            {
+                                <RadzenFormField Text="Proprietário Pré-cadastrado *" Variant="Variant.Outlined" Style="width: 100%;">
+                                    <RadzenDropDown Name="ProprietarioSelecionado"
+                                                    @bind-Value="_modelo.ProprietarioPendenteId"
+                                                    Data="@_proprietariosPendentes"
+                                                    TextProperty="NomeCompleto"
+                                                    ValueProperty="Id"
+                                                    Placeholder="Selecione um proprietário pendente..."
+                                                    Style="width: 100%;">
+                                        <Template Context="prop">
+                                            <span>@prop.NomeCompleto — @prop.Telefone</span>
+                                            @if (!string.IsNullOrWhiteSpace(prop.NomePropriedade))
+                                            {
+                                                <span> (@prop.NomePropriedade)</span>
+                                            }
+                                        </Template>
+                                    </RadzenDropDown>
+                                </RadzenFormField>
+                            }
+                            else
+                            {
+                                <RadzenRow Gap="1rem">
+                                    <RadzenColumn Size="12" SizeMD="6">
+                                        <RadzenFormField Text="Nome Completo do Proprietário *" Variant="Variant.Outlined" Style="width: 100%;">
+                                            <RadzenTextBox Name="PropNome" @bind-Value="_modelo.ProprietarioNome" MaxLength="150" Style="width: 100%;" />
+                                            <RadzenRequiredValidator Component="PropNome" Text="Informe o nome do proprietário." />
+                                        </RadzenFormField>
+                                    </RadzenColumn>
+
+                                    <RadzenColumn Size="12" SizeMD="6">
+                                        <RadzenFormField Text="Telefone / WhatsApp *" Variant="Variant.Outlined" Style="width: 100%;">
+                                            <RadzenTextBox Name="PropTelefone" @bind-Value="_modelo.ProprietarioTelefone" Placeholder="(62) 99999-8888" MaxLength="20" Style="width: 100%;" />
+                                            <RadzenRequiredValidator Component="PropTelefone" Text="Informe o telefone com DDD." />
+                                        </RadzenFormField>
+                                    </RadzenColumn>
+                                </RadzenRow>
+
+                                <RadzenRow Gap="1rem">
+                                    <RadzenColumn Size="12" SizeMD="6">
+                                        <RadzenFormField Text="E-mail (opcional)" Variant="Variant.Outlined" Style="width: 100%;">
+                                            <RadzenTextBox Name="PropEmail" @bind-Value="_modelo.ProprietarioEmail" Placeholder="proprietario@email.com" MaxLength="256" Style="width: 100%;" />
+                                        </RadzenFormField>
+                                    </RadzenColumn>
+
+                                    <RadzenColumn Size="12" SizeMD="6">
+                                        <RadzenFormField Text="Nome da Fazenda / Propriedade" Variant="Variant.Outlined" Style="width: 100%;">
+                                            <RadzenTextBox Name="PropFazenda" @bind-Value="_modelo.NomePropriedade" MaxLength="150" Style="width: 100%;" />
+                                        </RadzenFormField>
+                                    </RadzenColumn>
+                                </RadzenRow>
+
+                                <RadzenRow Gap="1rem">
+                                    <RadzenColumn Size="12" SizeMD="5">
+                                        <RadzenFormField Text="Cidade" Variant="Variant.Outlined" Style="width: 100%;">
+                                            <RadzenTextBox Name="PropCidade" @bind-Value="_modelo.Cidade" MaxLength="100" Style="width: 100%;" />
+                                        </RadzenFormField>
+                                    </RadzenColumn>
+
+                                    <RadzenColumn Size="12" SizeMD="2">
+                                        <RadzenFormField Text="UF" Variant="Variant.Outlined" Style="width: 100%;">
+                                            <RadzenTextBox Name="PropEstado" @bind-Value="_modelo.Estado" Placeholder="GO" MaxLength="2" Style="width: 100%; text-transform: uppercase;" />
+                                        </RadzenFormField>
+                                    </RadzenColumn>
+
+                                    <RadzenColumn Size="12" SizeMD="5">
+                                        <RadzenFormField Text="Endereço / Localização" Variant="Variant.Outlined" Style="width: 100%;">
+                                            <RadzenTextBox Name="PropEndereco" @bind-Value="_modelo.EnderecoPropriedade" MaxLength="300" Style="width: 100%;" />
+                                        </RadzenFormField>
+                                    </RadzenColumn>
+                                </RadzenRow>
+                            }
+                        </RadzenStack>
+                    }
+
+                    <RadzenStack Gap="0.75rem">
+                        <RadzenText TextStyle="TextStyle.H6" class="rz-mb-0">
+                            @(_ehEdicaoRemota ? "Dados do Animal" : "2. Dados do Animal")
+                        </RadzenText>
+
+                        <RadzenFormField Text="Nome do Animal *" Variant="Variant.Outlined" Style="width: 100%;">
+                            <RadzenTextBox Name="Nome" @bind-Value="_modelo.Nome" MaxLength="100" Style="width: 100%;" />
+                            <RadzenRequiredValidator Component="Nome" Text="O nome do animal é obrigatório." />
+                        </RadzenFormField>
+
+                        <RadzenRow Gap="1rem">
+                            <RadzenColumn Size="12" SizeMD="6">
+                                <RadzenFormField Text="Espécie *" Variant="Variant.Outlined" Style="width: 100%;">
+                                    <RadzenDropDown Name="Especie"
+                                                    @bind-Value="_modelo.Especie"
+                                                    Data="@_opcoesEspecie"
+                                                    TextProperty="Rotulo"
+                                                    ValueProperty="Valor"
+                                                    Style="width: 100%;" />
+                                </RadzenFormField>
+                            </RadzenColumn>
+
+                            <RadzenColumn Size="12" SizeMD="6">
+                                <RadzenFormField Text="Raça" Variant="Variant.Outlined" Style="width: 100%;">
+                                    <RadzenTextBox Name="Raca" @bind-Value="_modelo.Raca" MaxLength="80" Style="width: 100%;" />
+                                </RadzenFormField>
+                            </RadzenColumn>
+                        </RadzenRow>
+
+                        <RadzenRow Gap="1rem">
+                            <RadzenColumn Size="12" SizeMD="4">
+                                <RadzenFormField Text="Idade (meses)" Variant="Variant.Outlined" Style="width: 100%;">
+                                    <RadzenNumeric TValue="int?" Name="IdadeMeses" @bind-Value="_modelo.IdadeMeses" Min="0" Style="width: 100%;" />
+                                </RadzenFormField>
+                            </RadzenColumn>
+
+                            <RadzenColumn Size="12" SizeMD="4">
+                                <RadzenFormField Text="Tamanho / Altura (cm)" Variant="Variant.Outlined" Style="width: 100%;">
+                                    <RadzenNumeric TValue="decimal?" Name="TamanhoCm" @bind-Value="_modelo.TamanhoCm" Min="0.01m" Step="0.5" Style="width: 100%;" />
+                                </RadzenFormField>
+                            </RadzenColumn>
+
+                            <RadzenColumn Size="12" SizeMD="4">
+                                <RadzenFormField Text="Peso (kg)" Variant="Variant.Outlined" Style="width: 100%;">
+                                    <RadzenNumeric TValue="decimal?" Name="PesoKg" @bind-Value="_modelo.PesoKg" Min="0.01m" Step="0.5" Style="width: 100%;" />
+                                </RadzenFormField>
+                            </RadzenColumn>
+                        </RadzenRow>
+
+                        <RadzenFormField Text="Alimentação" Variant="Variant.Outlined" Style="width: 100%;">
+                            <RadzenTextArea Name="Alimentacao" @bind-Value="_modelo.Alimentacao" Rows="2" MaxLength="300" Style="width: 100%;" />
+                        </RadzenFormField>
+
+                        <RadzenFormField Text="Ambiente onde vive" Variant="Variant.Outlined" Style="width: 100%;">
+                            <RadzenTextArea Name="AmbienteVive" @bind-Value="_modelo.AmbienteVive" Rows="2" MaxLength="300" Style="width: 100%;" />
+                        </RadzenFormField>
+                    </RadzenStack>
+
+                    <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End" Gap="0.5rem">
+                        <RadzenButton Text="Cancelar"
+                                      ButtonStyle="ButtonStyle.Light"
+                                      Click="@(() => NavigationManager.NavigateTo("/pacientes"))" />
+                        <RadzenButton ButtonType="ButtonType.Submit"
+                                      Text="@ObterTextoBotaoSalvar()"
+                                      Icon="save"
+                                      ButtonStyle="ButtonStyle.Primary"
+                                      IsBusy="@_salvando" />
+                    </RadzenStack>
+                </RadzenStack>
+            </RadzenTemplateForm>
+        </RadzenCard>
+    }
+</RadzenStack>
+
+@code {
+    /// <summary>
+    /// Identificador do animal remoto quando aberto em modo de edição (<c>/pacientes/{Id}/editar-animal</c>).
+    /// </summary>
+    [Parameter]
+    public Guid? Id { get; set; }
+
+    /// <summary>
+    /// Identificador local quando aberto para revisar/corrigir um cadastro offline pendente ou em conflito.
+    /// </summary>
+    [SupplyParameterFromQuery(Name = "localAnimalId")]
+    public Guid? LocalAnimalId { get; set; }
+
+    private readonly List<OpcaoEspecie> _opcoesEspecie =
+    [
+        new("Bovino", EspecieAnimal.Bovino),
+        new("Equino", EspecieAnimal.Equino),
+        new("Caprino", EspecieAnimal.Caprino),
+        new("Outro", EspecieAnimal.Outro)
+    ];
+
+    private VetAnimalFormModel _modelo = new();
+    private List<ProprietarioPendenteDto> _proprietariosPendentes = [];
+    private Guid? _veterinarioId;
+    private bool _ehEdicaoRemota => Id.HasValue;
+    private bool _ehEdicaoOffline => !Id.HasValue && LocalAnimalId.HasValue;
+    private string? _mensagemConflitoOffline;
+    private bool _carregando = true;
+    private bool _salvando;
+
+    /// <inheritdoc />
+    protected override async Task OnParametersSetAsync()
+    {
+        _carregando = true;
+        _mensagemConflitoOffline = null;
+
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var sub = authState.User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? authState.User.FindFirst("sub")?.Value;
+        if (Guid.TryParse(sub, out var vetId))
+        {
+            _veterinarioId = vetId;
+        }
+
+        if (_ehEdicaoRemota && Id.HasValue)
+        {
+            var resultado = await AnimaisApiClient.ObterPorIdAsync(Id.Value);
+            if (resultado.IsSuccess)
+            {
+                var dto = resultado.Value;
+                _modelo = new VetAnimalFormModel
+                {
+                    Nome = dto.Nome,
+                    Especie = dto.Especie,
+                    Raca = dto.Raca,
+                    IdadeMeses = dto.IdadeMeses,
+                    TamanhoCm = dto.TamanhoCm,
+                    PesoKg = dto.PesoKg,
+                    Alimentacao = dto.Alimentacao,
+                    AmbienteVive = dto.AmbienteVive
+                };
+            }
+            else
+            {
+                NotificationService.Notify(NotificationSeverity.Error, "Animal não encontrado", resultado.Error.Message);
+                NavigationManager.NavigateTo("/pacientes");
+            }
+
+            _carregando = false;
+            return;
+        }
+
+        await CarregarProprietariosPendentesAsync();
+
+        if (_ehEdicaoOffline && LocalAnimalId.HasValue)
+        {
+            var pendente = await OfflineDb.ObterAnimalPendentePorIdAsync(LocalAnimalId.Value);
+            if (pendente is null)
+            {
+                NotificationService.Notify(NotificationSeverity.Warning, "Cadastro offline não encontrado", "O registro local não foi localizado.");
+                NavigationManager.NavigateTo("/pacientes");
+                return;
+            }
+
+            _mensagemConflitoOffline = pendente.UltimoErroSincronizacao;
+            var req = pendente.DadosAnimal;
+            _modelo = new VetAnimalFormModel
+            {
+                Nome = req.Nome,
+                Especie = req.Especie,
+                Raca = req.Raca,
+                IdadeMeses = req.IdadeMeses,
+                TamanhoCm = req.TamanhoCm,
+                PesoKg = req.PesoKg,
+                Alimentacao = req.Alimentacao,
+                AmbienteVive = req.AmbienteVive,
+                UsarProprietarioExistente = req.ProprietarioId.HasValue && req.Proprietario is null,
+                ProprietarioPendenteId = req.ProprietarioId,
+                ProprietarioNome = req.Proprietario?.NomeCompleto ?? string.Empty,
+                ProprietarioTelefone = req.Proprietario?.Telefone ?? string.Empty,
+                ProprietarioEmail = req.Proprietario?.Email,
+                NomePropriedade = req.Proprietario?.NomePropriedade,
+                EnderecoPropriedade = req.Proprietario?.EnderecoPropriedade,
+                Cidade = req.Proprietario?.Cidade,
+                Estado = req.Proprietario?.Estado
+            };
+        }
+        else
+        {
+            _modelo = new VetAnimalFormModel();
+        }
+
+        _carregando = false;
+    }
+
+    private async Task CarregarProprietariosPendentesAsync()
+    {
+        if (ConnectivityService.IsOnline)
+        {
+            var res = await AnimaisApiClient.ListarProprietariosPendentesAsync();
+            if (res.IsSuccess)
+            {
+                _proprietariosPendentes = res.Value.ToList();
+                if (_veterinarioId.HasValue)
+                {
+                    try
+                    {
+                        await OfflineDb.SalvarCacheProprietariosPendentesAsync(_veterinarioId.Value, _proprietariosPendentes);
+                    }
+                    catch
+                    {
+                        // Ignora se IndexedDB estiver bloqueado.
+                    }
+                }
+                return;
+            }
+        }
+
+        if (_veterinarioId.HasValue)
+        {
+            try
+            {
+                var cache = await OfflineDb.ListarCacheProprietariosPendentesAsync(_veterinarioId.Value);
+                _proprietariosPendentes = cache.ToList();
+            }
+            catch
+            {
+                _proprietariosPendentes = [];
+            }
+        }
+    }
+
+    private async Task SalvarAsync(VetAnimalFormModel modelo)
+    {
+        _salvando = true;
+        try
+        {
+            if (_ehEdicaoRemota && Id.HasValue)
+            {
+                var reqUpdate = new AtualizarAnimalRequest(
+                    modelo.Nome,
+                    modelo.Especie,
+                    modelo.Raca,
+                    modelo.IdadeMeses,
+                    modelo.TamanhoCm,
+                    modelo.PesoKg,
+                    modelo.Alimentacao,
+                    modelo.AmbienteVive);
+
+                var resUpdate = await AnimaisApiClient.AtualizarAsync(Id.Value, reqUpdate);
+                if (resUpdate.IsSuccess)
+                {
+                    NotificationService.Notify(NotificationSeverity.Success, "Animal atualizado", $"{resUpdate.Value.Nome} foi atualizado.");
+                    NavigationManager.NavigateTo("/pacientes");
+                }
+                else
+                {
+                    NotificationService.Notify(NotificationSeverity.Error, "Erro ao atualizar", resUpdate.Error.Message);
+                }
+                return;
+            }
+
+            if (modelo.UsarProprietarioExistente && (!modelo.ProprietarioPendenteId.HasValue || modelo.ProprietarioPendenteId.Value == Guid.Empty))
+            {
+                NotificationService.Notify(NotificationSeverity.Warning, "Proprietário obrigatório", "Selecione um proprietário pré-cadastrado.");
+                return;
+            }
+
+            var proprietarioReq = modelo.UsarProprietarioExistente
+                ? null
+                : new ProprietarioPendenteRequest(
+                    NomeCompleto: modelo.ProprietarioNome.Trim(),
+                    Telefone: modelo.ProprietarioTelefone.Trim(),
+                    Email: string.IsNullOrWhiteSpace(modelo.ProprietarioEmail) ? null : modelo.ProprietarioEmail.Trim(),
+                    NomePropriedade: string.IsNullOrWhiteSpace(modelo.NomePropriedade) ? null : modelo.NomePropriedade.Trim(),
+                    EnderecoPropriedade: string.IsNullOrWhiteSpace(modelo.EnderecoPropriedade) ? null : modelo.EnderecoPropriedade.Trim(),
+                    Cidade: string.IsNullOrWhiteSpace(modelo.Cidade) ? null : modelo.Cidade.Trim(),
+                    Estado: string.IsNullOrWhiteSpace(modelo.Estado) ? null : modelo.Estado.Trim().ToUpperInvariant());
+
+            var nomeProprietarioExibicao = modelo.UsarProprietarioExistente
+                ? _proprietariosPendentes.FirstOrDefault(p => p.Id == modelo.ProprietarioPendenteId)?.NomeCompleto ?? "Proprietário"
+                : modelo.ProprietarioNome.Trim();
+
+            var request = new CriarAnimalPeloVeterinarioRequest(
+                Nome: modelo.Nome.Trim(),
+                Especie: modelo.Especie,
+                Raca: modelo.Raca,
+                IdadeMeses: modelo.IdadeMeses,
+                TamanhoCm: modelo.TamanhoCm,
+                PesoKg: modelo.PesoKg,
+                Alimentacao: modelo.Alimentacao,
+                AmbienteVive: modelo.AmbienteVive,
+                ProprietarioId: modelo.UsarProprietarioExistente ? modelo.ProprietarioPendenteId : null,
+                Proprietario: proprietarioReq);
+
+            // Se está editando um item da fila offline (pendente ou conflito), atualiza localmente e tenta sincronizar se online.
+            if (_ehEdicaoOffline && LocalAnimalId.HasValue && _veterinarioId.HasValue)
+            {
+                var atualizadoOffline = new AnimalPendenteOfflineDto(
+                    LocalAnimalId: LocalAnimalId.Value,
+                    VeterinarioId: _veterinarioId.Value,
+                    DadosAnimal: request,
+                    NomeProprietarioExibicao: nomeProprietarioExibicao,
+                    Status: StatusSincronizacao.PendenteEnvio,
+                    AtualizadoEmUtc: DateTime.UtcNow,
+                    UltimoErroSincronizacao: null);
+
+                await OfflineDb.SalvarAnimalPendenteAsync(atualizadoOffline);
+                await OfflineSyncService.NotificarAlteracaoAsync();
+
+                if (ConnectivityService.IsOnline)
+                {
+                    var syncResult = await OfflineSyncService.SincronizarPendentesAsync(_veterinarioId.Value);
+                    if (syncResult.IsSuccess && syncResult.Value.Conflitos == 0 && syncResult.Value.Falhas == 0)
+                    {
+                        NotificationService.Notify(NotificationSeverity.Success, "Cadastro sincronizado", $"{modelo.Nome} foi enviado com sucesso!");
+                        NavigationManager.NavigateTo("/pacientes");
+                        return;
+                    }
+
+                    if (syncResult.IsSuccess && syncResult.Value.MensagensErro.Count > 0)
+                    {
+                        _mensagemConflitoOffline = string.Join(" | ", syncResult.Value.MensagensErro);
+                        NotificationService.Notify(NotificationSeverity.Warning, "Ainda há pendências", _mensagemConflitoOffline);
+                        return;
+                    }
+                }
+
+                NotificationService.Notify(NotificationSeverity.Info, "Salvo na fila offline", "Os dados foram atualizados para sincronização.");
+                NavigationManager.NavigateTo("/pacientes");
+                return;
+            }
+
+            // Novo cadastro: tenta online primeiro; se offline ou erro de rede, grava na fila SQLite WASM.
+            if (ConnectivityService.IsOnline)
+            {
+                var result = await AnimaisApiClient.CriarPeloVeterinarioAsync(request);
+                if (result.IsSuccess)
+                {
+                    NotificationService.Notify(
+                        NotificationSeverity.Success,
+                        "Animal cadastrado",
+                        $"{result.Value.Nome} foi cadastrado e vinculado ao seu painel de pacientes.");
+                    NavigationManager.NavigateTo("/pacientes");
+                    return;
+                }
+
+                if (!string.Equals(result.Error.Code, AtendimentoClinicoApiClient.CodigoErroRedeOffline, StringComparison.Ordinal))
+                {
+                    NotificationService.Notify(NotificationSeverity.Error, "Não foi possível cadastrar", result.Error.Message);
+                    return;
+                }
+            }
+
+            if (!_veterinarioId.HasValue)
+            {
+                NotificationService.Notify(NotificationSeverity.Error, "Sessão inválida", "Não foi possível identificar o veterinário autenticado.");
+                return;
+            }
+
+            var localId = Guid.NewGuid();
+            var agora = DateTime.UtcNow;
+            var pendenteOffline = new AnimalPendenteOfflineDto(
+                LocalAnimalId: localId,
+                VeterinarioId: _veterinarioId.Value,
+                DadosAnimal: request,
+                NomeProprietarioExibicao: nomeProprietarioExibicao,
+                Status: StatusSincronizacao.PendenteEnvio,
+                AtualizadoEmUtc: agora);
+
+            await OfflineDb.SalvarAnimalPendenteAsync(pendenteOffline);
+
+            // Adiciona também ao cache de pacientes para permitir iniciar ficha clínica offline imediatamente.
+            var cacheAtual = (await OfflineDb.ListarCachePacientesAsync(_veterinarioId.Value)).ToList();
+            cacheAtual.Insert(0, new PacienteCacheOfflineDto(
+                AnimalId: localId,
+                NomeAnimal: request.Nome,
+                Especie: request.Especie,
+                Raca: request.Raca,
+                NomeProprietario: nomeProprietarioExibicao,
+                DataConcessaoUtc: agora,
+                PesoKg: request.PesoKg,
+                TamanhoCm: request.TamanhoCm,
+                IdadeMeses: request.IdadeMeses,
+                SincronizadoEmUtc: agora,
+                ProprietarioCadastroPendente: true,
+                PodeEditarAnimal: true,
+                PendenteSincronizacao: true));
+
+            await OfflineDb.SalvarCachePacientesAsync(_veterinarioId.Value, cacheAtual);
+            await OfflineSyncService.NotificarAlteracaoAsync();
+
+            NotificationService.Notify(
+                NotificationSeverity.Info,
+                "Animal salvo offline",
+                $"{request.Nome} foi salvo no dispositivo. Você já pode iniciar o atendimento clínico em campo.");
+            NavigationManager.NavigateTo("/pacientes");
+        }
+        finally
+        {
+            _salvando = false;
+        }
+    }
+
+    private string ObterTituloPagina()
+    {
+        if (_ehEdicaoRemota) return "Editar Animal (Proprietário Pendente)";
+        if (_ehEdicaoOffline) return "Revisar Cadastro Offline";
+        return "Cadastrar Animal para Proprietário";
+    }
+
+    private string ObterTextoBotaoSalvar()
+    {
+        if (_ehEdicaoRemota) return "Salvar Alterações";
+        if (_ehEdicaoOffline) return ConnectivityService.IsOnline ? "Salvar e Sincronizar" : "Atualizar Fila Offline";
+        return ConnectivityService.IsOnline ? "Cadastrar Animal" : "Salvar Offline";
+    }
+
+    private sealed record OpcaoEspecie(string Rotulo, EspecieAnimal Valor);
+
+    private sealed class VetAnimalFormModel
+    {
+        public bool UsarProprietarioExistente { get; set; }
+        public Guid? ProprietarioPendenteId { get; set; }
+        public string ProprietarioNome { get; set; } = string.Empty;
+        public string ProprietarioTelefone { get; set; } = string.Empty;
+        public string? ProprietarioEmail { get; set; }
+        public string? NomePropriedade { get; set; }
+        public string? EnderecoPropriedade { get; set; }
+        public string? Cidade { get; set; }
+        public string? Estado { get; set; }
+
+        public string Nome { get; set; } = string.Empty;
+        public EspecieAnimal Especie { get; set; } = EspecieAnimal.Bovino;
+        public string? Raca { get; set; }
+        public int? IdadeMeses { get; set; }
+        public decimal? TamanhoCm { get; set; }
+        public decimal? PesoKg { get; set; }
+        public string? Alimentacao { get; set; }
+        public string? AmbienteVive { get; set; }
+    }
+}

@@ -56,4 +56,29 @@ public sealed class IdentidadeValidacoesXUnitTests
 
         Assert.False(valido);
     }
+
+    [Theory]
+    [InlineData("(11) 99999-8888", "11999998888")]
+    [InlineData("34 3211-4455", "3432114455")]
+    [InlineData("+55 (62) 98765-4321", "5562987654321")]
+    public void TryNormalizarTelefone_DeveExtrairApenasDigitosValidos(string entrada, string esperado)
+    {
+        var valido = IdentidadeValidacoes.TryNormalizarTelefone(entrada, out var normalizado);
+
+        Assert.True(valido);
+        Assert.Equal(esperado, normalizado);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("123456789")]
+    [InlineData("1234567890123456")]
+    [InlineData("(11) abc")]
+    public void TryNormalizarTelefone_DeveRejeitarTelefonesInvalidos(string? entrada)
+    {
+        var valido = IdentidadeValidacoes.TryNormalizarTelefone(entrada, out _);
+
+        Assert.False(valido);
+    }
 }

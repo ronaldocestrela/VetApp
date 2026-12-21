@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using VetApp.Shared.Contracts.Animais;
+using VetApp.Shared.Contracts.Identidade;
 using VetApp.Shared.Results;
 
 namespace VetApp.Client.Services;
@@ -7,7 +8,7 @@ namespace VetApp.Client.Services;
 /// <summary>
 /// Cliente HTTP tipado para consumir os endpoints do módulo <c>Animais</c> (<c>/api/v1/animais</c>).
 /// </summary>
-public sealed class AnimaisApiClient
+public sealed class AnimaisApiClient : IAnimaisApiClient
 {
     private readonly HttpClient _httpClient;
 
@@ -124,7 +125,7 @@ public sealed class AnimaisApiClient
     }
 
     /// <summary>
-    /// Inativa logicamente (soft delete) um animal do proprietário.
+    /// Inativa logicamente (soft delete) um animal do proprietário ou do veterinário autor enquanto pendente.
     /// </summary>
     /// <param name="id">Identificador do animal.</param>
     /// <param name="cancellationToken">Token de cancelamento.</param>
@@ -138,5 +139,55 @@ public sealed class AnimaisApiClient
         }
 
         return Result.Success();
+    }
+
+    /// <inheritdoc />
+    public async Task<Result<AnimalDto>> CriarPeloVeterinarioAsync(
+        CriarAnimalPeloVeterinarioRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var response = await _httpClient.PostAsJsonAsync("api/v1/animais/veterinario", request, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                return Result.Failure<AnimalDto>(await ApiErrorReader.LerErroHttpAsync(response, cancellationToken));
+            }
+
+            var dto = await response.Content.ReadFromJsonAsync<AnimalDto>(cancellationToken: cancellationToken);
+            return dto is null
+                ? Result.Failure<AnimalDto>(Error.Failure("Animais.RespostaVazia", "Resposta inválida ao cadastrar animal."))
+                : Result.Success(dto);
+        }
+        catch (HttpRequestException)
+        {
+            return Result.Failure<AnimalDto>(Error.Failure(
+                AtendimentoClinicoApiClient.CodigoErroRedeOffline,
+                "Sem conexão com a internet no momento."));
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<Result<IReadOnlyList<ProprietarioPendenteDto>>> ListarProprietariosPendentesAsync(
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var response = await _httpClient.GetAsync("api/v1/animais/proprietarios-pendentes", cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                return Result.Failure<IReadOnlyList<ProprietarioPendenteDto>>(
+                    await ApiErrorReader.LerErroHttpAsync(response, cancellationToken));
+            }
+
+            var lista = await response.Content.ReadFromJsonAsync<List<ProprietarioPendenteDto>>(cancellationToken: cancellationToken) ?? [];
+            return Result.Success<IReadOnlyList<ProprietarioPendenteDto>>(lista);
+        }
+        catch (HttpRequestException)
+        {
+            return Result.Failure<IReadOnlyList<ProprietarioPendenteDto>>(Error.Failure(
+                AtendimentoClinicoApiClient.CodigoErroRedeOffline,
+                "Sem conexão com a internet no momento."));
+        }
     }
 }

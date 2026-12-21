@@ -19,10 +19,39 @@ public enum StatusSincronizacao
     PendenteEnvio = 2,
 
     /// <summary>
-    /// Ficha enviada e confirmada pela API com sucesso.
+    /// Ficha ou cadastro enviado e confirmado pela API com sucesso.
     /// </summary>
-    Sincronizado = 3
+    Sincronizado = 3,
+
+    /// <summary>
+    /// Item pausado por conflito de negócio no servidor (ex.: proprietário já possui conta ativa), aguardando revisão do veterinário sem perda de dados.
+    /// </summary>
+    Conflito = 4
 }
+
+/// <summary>
+/// Representa um cadastro de animal (e seu proprietário pendente) realizado offline pelo médico veterinário,
+/// aguardando sincronização com a API e remapeamento de eventuais fichas clínicas vinculadas.
+/// </summary>
+/// <param name="LocalAnimalId">Identificador temporário local gerado no dispositivo (também usado como chave nos rascunhos locais até o sync).</param>
+/// <param name="VeterinarioId">Identificador do médico veterinário autor do cadastro.</param>
+/// <param name="DadosAnimal">Payload completo de cadastro do animal e do proprietário pendente.</param>
+/// <param name="NomeProprietarioExibicao">Nome do proprietário para exibição imediata em tela e no cache offline.</param>
+/// <param name="Status">Status atual na fila de sincronização (<see cref="StatusSincronizacao.PendenteEnvio"/>, <see cref="StatusSincronizacao.Conflito"/> ou <see cref="StatusSincronizacao.Sincronizado"/>).</param>
+/// <param name="AtualizadoEmUtc">Data/hora UTC da última atualização local.</param>
+/// <param name="UltimoErroSincronizacao">Mensagem de erro ou conflito retornada na última tentativa de sincronização.</param>
+/// <param name="AnimalRemotoId">Identificador definitivo do animal retornado pela API após sincronização bem-sucedida.</param>
+/// <param name="ProprietarioRemotoId">Identificador definitivo do proprietário retornado pela API após sincronização bem-sucedida.</param>
+public sealed record AnimalPendenteOfflineDto(
+    Guid LocalAnimalId,
+    Guid VeterinarioId,
+    CriarAnimalPeloVeterinarioRequest DadosAnimal,
+    string NomeProprietarioExibicao,
+    StatusSincronizacao Status,
+    DateTime AtualizadoEmUtc,
+    string? UltimoErroSincronizacao = null,
+    Guid? AnimalRemotoId = null,
+    Guid? ProprietarioRemotoId = null);
 
 /// <summary>
 /// Representa um rascunho ou ficha pendente de sincronização armazenado no banco SQLite WASM do cliente.
@@ -64,6 +93,9 @@ public sealed record RascunhoAtendimentoOfflineDto(
 /// <param name="TamanhoCm">Última altura/porte conhecida em centímetros, quando disponível.</param>
 /// <param name="IdadeMeses">Idade aproximada em meses, quando disponível.</param>
 /// <param name="SincronizadoEmUtc">Data/hora UTC em que o registro foi salvo no cache local.</param>
+/// <param name="ProprietarioCadastroPendente">Indica se o proprietário do animal ainda não ativou a conta.</param>
+/// <param name="PodeEditarAnimal">Indica se o veterinário pode editar/inativar o animal enquanto o proprietário estiver pendente.</param>
+/// <param name="PendenteSincronizacao">Indica se o animal foi cadastrado offline e ainda aguarda envio ao servidor.</param>
 public sealed record PacienteCacheOfflineDto(
     Guid AnimalId,
     string NomeAnimal,
@@ -74,22 +106,27 @@ public sealed record PacienteCacheOfflineDto(
     decimal? PesoKg = null,
     decimal? TamanhoCm = null,
     int? IdadeMeses = null,
-    DateTime? SincronizadoEmUtc = null);
+    DateTime? SincronizadoEmUtc = null,
+    bool ProprietarioCadastroPendente = false,
+    bool PodeEditarAnimal = false,
+    bool PendenteSincronizacao = false);
 
 /// <summary>
-/// Resultado consolidado da execução de um ciclo de sincronização da fila de rascunhos pendentes.
+/// Resultado consolidado da execução de um ciclo de sincronização da fila de cadastros e rascunhos pendentes.
 /// </summary>
-/// <param name="TotalProcessados">Quantidade total de rascunhos pendentes avaliados no ciclo.</param>
-/// <param name="Sincronizados">Quantidade de rascunhos enviados com sucesso à API.</param>
-/// <param name="Falhas">Quantidade de rascunhos que falharam e permanecem pendentes.</param>
+/// <param name="TotalProcessados">Quantidade total de itens pendentes avaliados no ciclo.</param>
+/// <param name="Sincronizados">Quantidade de itens enviados com sucesso à API.</param>
+/// <param name="Falhas">Quantidade de itens que falharam e permanecem pendentes ou em conflito.</param>
 /// <param name="RequerReautenticacao">Indica se a sincronização foi interrompida por expiração do token JWT (HTTP 401).</param>
 /// <param name="MensagensErro">Lista de mensagens descritivas de erros ocorridos durante o ciclo.</param>
+/// <param name="Conflitos">Quantidade de itens pausados por conflito de negócio no servidor.</param>
 public sealed record ResultadoSincronizacaoDto(
     int TotalProcessados,
     int Sincronizados,
     int Falhas,
     bool RequerReautenticacao,
-    IReadOnlyList<string> MensagensErro);
+    IReadOnlyList<string> MensagensErro,
+    int Conflitos = 0);
 
 /// <summary>
 /// Preferências leves e metadados de sessão armazenados no <c>LocalStorage</c> do navegador.

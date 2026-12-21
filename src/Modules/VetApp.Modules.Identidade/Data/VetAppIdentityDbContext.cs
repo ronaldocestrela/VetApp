@@ -51,6 +51,11 @@ public sealed class VetAppIdentityDbContext : IdentityDbContext<ApplicationUser,
                 .IsRequired()
                 .HasMaxLength(20);
 
+            entity.Property(u => u.TelefoneNormalizado)
+                .IsRequired()
+                .HasMaxLength(20)
+                .HasDefaultValue(string.Empty);
+
             entity.Property(u => u.TipoPerfil)
                 .IsRequired();
 
@@ -60,6 +65,16 @@ public sealed class VetAppIdentityDbContext : IdentityDbContext<ApplicationUser,
             entity.Property(u => u.Ativo)
                 .IsRequired()
                 .HasDefaultValue(true);
+
+            entity.Property(u => u.CadastroPendente)
+                .IsRequired()
+                .HasDefaultValue(false);
+
+            entity.HasIndex(u => u.TelefoneNormalizado)
+                .HasDatabaseName("IX_AspNetUsers_TelefoneNormalizado");
+
+            entity.HasIndex(u => u.CadastradoPorVeterinarioId)
+                .HasDatabaseName("IX_AspNetUsers_CadastradoPorVeterinarioId");
         });
 
         builder.Entity<ProprietarioPerfil>(entity =>

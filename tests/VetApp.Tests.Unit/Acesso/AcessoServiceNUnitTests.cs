@@ -321,6 +321,22 @@ public sealed class AcessoServiceNUnitTests
 
             return Task.FromResult(Result.Success(dict));
         }
+
+        public Task<Result<ProprietarioPendenteDto>> ObterOuCriarProprietarioPendenteAsync(
+            Guid veterinarioId,
+            ProprietarioPendenteRequest request,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Failure<ProprietarioPendenteDto>(Error.Failure("Stub", "Não configurado.")));
+
+        public Task<Result<ProprietarioPendenteDto>> ValidarProprietarioPendenteAsync(
+            Guid proprietarioId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Failure<ProprietarioPendenteDto>(Error.Failure("Stub", "Não configurado.")));
+
+        public Task<Result<IReadOnlyList<ProprietarioPendenteDto>>> ListarProprietariosPendentesPorVeterinarioAsync(
+            Guid veterinarioId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success<IReadOnlyList<ProprietarioPendenteDto>>([]));
     }
 
     private sealed class MutableTimeProvider(DateTimeOffset initialUtcNow) : TimeProvider

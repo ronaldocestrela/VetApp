@@ -1,6 +1,7 @@
 using VetApp.Client.Services;
 using VetApp.Shared.Contracts.Animais;
 using VetApp.Shared.Contracts.AtendimentoClinico;
+using VetApp.Shared.Contracts.Identidade;
 using VetApp.Shared.Contracts.Offline;
 using VetApp.Shared.Results;
 using Xunit;
@@ -107,6 +108,158 @@ public sealed class OfflineSyncServiceXUnitTests
     }
 
     /// <summary>
+    /// Garante que um animal cadastrado offline é sincronizado antes das fichas clínicas,
+    /// remapeando o <c>LocalAnimalId</c> para o <c>AnimalId</c> remoto no rascunho de atendimento.
+    /// </summary>
+    [Fact]
+    public async Task SincronizarPendentesAsync_AnimalOfflineComRascunhoClinico_DeveSincronizarERemapearAnimalId()
+    {
+        var vetId = Guid.NewGuid();
+        var localAnimalId = Guid.NewGuid();
+        var remoteAnimalId = Guid.NewGuid();
+        var remotePropId = Guid.NewGuid();
+        var remoteAtendimentoId = Guid.NewGuid();
+
+        var db = new InMemoryOfflineDatabaseService();
+        var animalOffline = new AnimalPendenteOfflineDto(
+            LocalAnimalId: localAnimalId,
+            VeterinarioId: vetId,
+            DadosAnimal: new CriarAnimalPeloVeterinarioRequest(
+                Nome: "Trovão",
+                Especie: EspecieAnimal.Equino,
+                Raca: "Crioulo",
+                IdadeMeses: 48,
+                TamanhoCm: 148m,
+                PesoKg: 430m,
+                Alimentacao: null,
+                AmbienteVive: null,
+                Proprietario: new ProprietarioPendenteRequest("Carlos Produtor", "(62) 99999-1234")),
+            NomeProprietarioExibicao: "Carlos Produtor",
+            Status: StatusSincronizacao.PendenteEnvio,
+            AtualizadoEmUtc: DateTime.UtcNow);
+
+        await db.SalvarAnimalPendenteAsync(animalOffline);
+
+        var rascunho = CriarRascunho(vetId, localAnimalId, StatusSincronizacao.PendenteEnvio);
+        await db.SalvarRascunhoAsync(rascunho);
+
+        Guid? animalIdRecebidoNaFicha = null;
+        var atendimentoApi = new FakeAtendimentoClinicoApiClient(req =>
+        {
+            animalIdRecebidoNaFicha = req.AnimalId;
+            return Result.Success(CriarDetalhe(remoteAtendimentoId, req.AnimalId, vetId));
+        });
+        var animaisApi = new FakeAnimaisApiClient(_ => Result.Success(new AnimalDto(
+            Id: remoteAnimalId,
+            ProprietarioId: remotePropId,
+            Nome: "Trovão",
+            Especie: EspecieAnimal.Equino,
+            Raca: "Crioulo",
+            IdadeMeses: 48,
+            TamanhoCm: 148m,
+            PesoKg: 430m,
+            Alimentacao: null,
+            AmbienteVive: null,
+            Ativo: true,
+            DataCadastroUtc: DateTime.UtcNow,
+            DataAtualizacaoUtc: DateTime.UtcNow,
+            CadastradoPorVeterinarioId: vetId,
+            ProprietarioCadastroPendente: true)));
+
+        var sync = new OfflineSyncService(
+            db,
+            atendimentoApi,
+            new FakeConnectivityService(isOnline: true),
+            new PreferenciasLocalStorageService(new InMemoryLocalStorageService()),
+            animaisApi);
+
+        var result = await sync.SincronizarPendentesAsync(vetId);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(2, result.Value.Sincronizados);
+        Assert.Equal(0, result.Value.Falhas);
+        Assert.Equal(remoteAnimalId, animalIdRecebidoNaFicha);
+
+        var animalSalvo = await db.ObterAnimalPendentePorIdAsync(localAnimalId);
+        Assert.NotNull(animalSalvo);
+        Assert.Equal(StatusSincronizacao.Sincronizado, animalSalvo!.Status);
+        Assert.Equal(remoteAnimalId, animalSalvo.AnimalRemotoId);
+
+        var rascunhoSalvo = await db.ObterRascunhoPorIdAsync(rascunho.LocalId);
+        Assert.NotNull(rascunhoSalvo);
+        Assert.Equal(StatusSincronizacao.Sincronizado, rascunhoSalvo!.Status);
+        Assert.Equal(remoteAnimalId, rascunhoSalvo.AnimalId);
+    }
+
+    /// <summary>
+    /// Garante que quando o servidor retorna 409 Conflict (proprietário já possui conta ativa),
+    /// o animal offline é pausado em <see cref="StatusSincronizacao.Conflito"/> e a ficha clínica vinculada é preservada sem perda de dados.
+    /// </summary>
+    [Fact]
+    public async Task SincronizarPendentesAsync_ConflitoNoAnimalOffline_DevePausarEmConflitoEPreservarFichaClinica()
+    {
+        var vetId = Guid.NewGuid();
+        var localAnimalId = Guid.NewGuid();
+
+        var db = new InMemoryOfflineDatabaseService();
+        var animalOffline = new AnimalPendenteOfflineDto(
+            LocalAnimalId: localAnimalId,
+            VeterinarioId: vetId,
+            DadosAnimal: new CriarAnimalPeloVeterinarioRequest(
+                Nome: "Mimosa",
+                Especie: EspecieAnimal.Bovino,
+                Raca: "Nelore",
+                IdadeMeses: 30,
+                TamanhoCm: null,
+                PesoKg: 420m,
+                Alimentacao: null,
+                AmbienteVive: null,
+                Proprietario: new ProprietarioPendenteRequest("Dono Já Ativo", "(11) 98888-7777")),
+            NomeProprietarioExibicao: "Dono Já Ativo",
+            Status: StatusSincronizacao.PendenteEnvio,
+            AtualizadoEmUtc: DateTime.UtcNow);
+
+        await db.SalvarAnimalPendenteAsync(animalOffline);
+
+        var rascunho = CriarRascunho(vetId, localAnimalId, StatusSincronizacao.PendenteEnvio);
+        await db.SalvarRascunhoAsync(rascunho);
+
+        var atendimentoApiChamado = false;
+        var atendimentoApi = new FakeAtendimentoClinicoApiClient(_ =>
+        {
+            atendimentoApiChamado = true;
+            throw new InvalidOperationException("Não deveria enviar ficha de animal em conflito.");
+        });
+        var animaisApi = new FakeAnimaisApiClient(_ => Result.Failure<AnimalDto>(
+            Error.Conflict("Identidade.ProprietarioJaCadastrado", "Este proprietário já possui conta ativa no VetApp.")));
+
+        var sync = new OfflineSyncService(
+            db,
+            atendimentoApi,
+            new FakeConnectivityService(isOnline: true),
+            new PreferenciasLocalStorageService(new InMemoryLocalStorageService()),
+            animaisApi);
+
+        var result = await sync.SincronizarPendentesAsync(vetId);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(0, result.Value.Sincronizados);
+        Assert.Equal(1, result.Value.Conflitos);
+        Assert.Equal(1, result.Value.Falhas);
+        Assert.False(atendimentoApiChamado);
+
+        var animalSalvo = await db.ObterAnimalPendentePorIdAsync(localAnimalId);
+        Assert.NotNull(animalSalvo);
+        Assert.Equal(StatusSincronizacao.Conflito, animalSalvo!.Status);
+        Assert.Contains("conta ativa", animalSalvo.UltimoErroSincronizacao);
+
+        // Rascunho clínico permanece íntegro aguardando resolução do conflito.
+        var rascunhoSalvo = await db.ObterRascunhoPorIdAsync(rascunho.LocalId);
+        Assert.NotNull(rascunhoSalvo);
+        Assert.Equal(StatusSincronizacao.PendenteEnvio, rascunhoSalvo!.Status);
+    }
+
+    /// <summary>
     /// Garante que rascunhos ainda em edição (<see cref="StatusSincronizacao.Rascunho"/>) não são enviados na fila automática.
     /// </summary>
     [Fact]
@@ -208,6 +361,8 @@ public sealed class OfflineSyncServiceXUnitTests
     {
         private readonly Dictionary<Guid, RascunhoAtendimentoOfflineDto> _rascunhos = [];
         private readonly Dictionary<Guid, List<PacienteCacheOfflineDto>> _pacientes = [];
+        private readonly Dictionary<Guid, AnimalPendenteOfflineDto> _animaisPendentes = [];
+        private readonly Dictionary<Guid, List<ProprietarioPendenteDto>> _proprietariosPendentes = [];
 
         public Task SalvarCachePacientesAsync(Guid veterinarioId, IReadOnlyList<PacienteCacheOfflineDto> pacientes, CancellationToken cancellationToken = default)
         {
@@ -250,17 +405,69 @@ public sealed class OfflineSyncServiceXUnitTests
         public Task<int> ContarRascunhosPorStatusAsync(Guid veterinarioId, StatusSincronizacao status, CancellationToken cancellationToken = default)
             => Task.FromResult(_rascunhos.Values.Count(r => r.VeterinarioId == veterinarioId && r.Status == status));
 
+        public Task SalvarAnimalPendenteAsync(AnimalPendenteOfflineDto animal, CancellationToken cancellationToken = default)
+        {
+            _animaisPendentes[animal.LocalAnimalId] = animal;
+            return Task.CompletedTask;
+        }
+
+        public Task<AnimalPendenteOfflineDto?> ObterAnimalPendentePorIdAsync(Guid localAnimalId, CancellationToken cancellationToken = default)
+            => Task.FromResult(_animaisPendentes.TryGetValue(localAnimalId, out var a) ? a : null);
+
+        public Task<IReadOnlyList<AnimalPendenteOfflineDto>> ListarAnimaisPendentesAsync(Guid veterinarioId, StatusSincronizacao? filtroStatus = null, CancellationToken cancellationToken = default)
+        {
+            var query = _animaisPendentes.Values.Where(a => a.VeterinarioId == veterinarioId);
+            if (filtroStatus.HasValue)
+            {
+                query = query.Where(a => a.Status == filtroStatus.Value);
+            }
+
+            return Task.FromResult<IReadOnlyList<AnimalPendenteOfflineDto>>(query.ToList());
+        }
+
+        public Task RemoverAnimalPendenteAsync(Guid localAnimalId, CancellationToken cancellationToken = default)
+        {
+            _animaisPendentes.Remove(localAnimalId);
+            return Task.CompletedTask;
+        }
+
+        public Task SalvarCacheProprietariosPendentesAsync(Guid veterinarioId, IReadOnlyList<ProprietarioPendenteDto> proprietarios, CancellationToken cancellationToken = default)
+        {
+            _proprietariosPendentes[veterinarioId] = proprietarios.ToList();
+            return Task.CompletedTask;
+        }
+
+        public Task<IReadOnlyList<ProprietarioPendenteDto>> ListarCacheProprietariosPendentesAsync(Guid veterinarioId, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<ProprietarioPendenteDto>>(_proprietariosPendentes.TryGetValue(veterinarioId, out var l) ? l : []);
+
         public Task LimparDadosVeterinarioAsync(Guid veterinarioId, bool incluirRascunhosNaoSincronizados, CancellationToken cancellationToken = default)
         {
             _pacientes.Remove(veterinarioId);
+            _proprietariosPendentes.Remove(veterinarioId);
             foreach (var key in _rascunhos.Where(kv => kv.Value.VeterinarioId == veterinarioId
                 && (incluirRascunhosNaoSincronizados || kv.Value.Status == StatusSincronizacao.Sincronizado)).Select(kv => kv.Key).ToList())
             {
                 _rascunhos.Remove(key);
             }
 
+            foreach (var key in _animaisPendentes.Where(kv => kv.Value.VeterinarioId == veterinarioId
+                && (incluirRascunhosNaoSincronizados || kv.Value.Status == StatusSincronizacao.Sincronizado)).Select(kv => kv.Key).ToList())
+            {
+                _animaisPendentes.Remove(key);
+            }
+
             return Task.CompletedTask;
         }
+    }
+
+    private sealed class FakeAnimaisApiClient(Func<CriarAnimalPeloVeterinarioRequest, Result<AnimalDto>> onCriar)
+        : IAnimaisApiClient
+    {
+        public Task<Result<AnimalDto>> CriarPeloVeterinarioAsync(CriarAnimalPeloVeterinarioRequest request, CancellationToken cancellationToken = default)
+            => Task.FromResult(onCriar(request));
+
+        public Task<Result<IReadOnlyList<ProprietarioPendenteDto>>> ListarProprietariosPendentesAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult(Result.Success<IReadOnlyList<ProprietarioPendenteDto>>([]));
     }
 
     private sealed class FakeAtendimentoClinicoApiClient(Func<CriarAtendimentoClinicoRequest, Result<AtendimentoClinicoDetalheDto>> onCriar)

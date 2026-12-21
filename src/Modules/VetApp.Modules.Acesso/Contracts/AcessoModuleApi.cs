@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using VetApp.Modules.Acesso.Data;
+using VetApp.Modules.Acesso.Data.Entities;
 using VetApp.Shared.Contracts.Modules;
 using VetApp.Shared.Results;
 
@@ -12,14 +13,17 @@ namespace VetApp.Modules.Acesso.Contracts;
 public sealed class AcessoModuleApi : IAcessoModuleApi
 {
     private readonly AcessoDbContext _dbContext;
+    private readonly TimeProvider _timeProvider;
 
     /// <summary>
     /// Inicializa uma nova instância de <see cref="AcessoModuleApi"/>.
     /// </summary>
     /// <param name="dbContext">Contexto EF Core isolado do módulo de Acesso.</param>
-    public AcessoModuleApi(AcessoDbContext dbContext)
+    /// <param name="timeProvider">Provedor determinístico de data/hora UTC.</param>
+    public AcessoModuleApi(AcessoDbContext dbContext, TimeProvider? timeProvider = null)
     {
         _dbContext = dbContext;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     /// <inheritdoc />
@@ -50,5 +54,38 @@ public sealed class AcessoModuleApi : IAcessoModuleApi
             .ToListAsync(cancellationToken);
 
         return Result.Success(ids);
+    }
+
+    /// <inheritdoc />
+    public async Task<Result> ConcederAcessoAutomaticoAsync(
+        Guid animalId,
+        Guid proprietarioId,
+        Guid veterinarioId,
+        CancellationToken cancellationToken = default)
+    {
+        var jaExiste = await _dbContext.AcessosVeterinarios
+            .AnyAsync(
+                a => a.AnimalId == animalId && a.VeterinarioId == veterinarioId && a.Ativo,
+                cancellationToken);
+
+        if (jaExiste)
+        {
+            return Result.Success();
+        }
+
+        var acesso = new AcessoVeterinario
+        {
+            Id = Guid.NewGuid(),
+            AnimalId = animalId,
+            ProprietarioId = proprietarioId,
+            VeterinarioId = veterinarioId,
+            DataConcessaoUtc = _timeProvider.GetUtcNow().UtcDateTime,
+            Ativo = true
+        };
+
+        _dbContext.AcessosVeterinarios.Add(acesso);
+        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        return Result.Success();
     }
 }

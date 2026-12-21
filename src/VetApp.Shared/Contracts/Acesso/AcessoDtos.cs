@@ -69,6 +69,8 @@ public sealed record AcessoVeterinarioDto(
 /// <param name="ProprietarioId">Identificador único do proprietário dono do animal.</param>
 /// <param name="NomeProprietario">Nome completo do proprietário dono do animal.</param>
 /// <param name="DataConcessaoUtc">Data e hora UTC em que o acesso foi concedido ao veterinário.</param>
+/// <param name="ProprietarioCadastroPendente">Indica se o proprietário do animal ainda não ativou sua conta no VetApp.</param>
+/// <param name="PodeEditarAnimal">Indica se o veterinário autenticado pode editar/inativar o animal (somente enquanto o proprietário estiver pendente e o animal tiver sido cadastrado por este veterinário).</param>
 public sealed record PacienteAutorizadoDto(
     Guid AcessoId,
     Guid AnimalId,
@@ -77,4 +79,6 @@ public sealed record PacienteAutorizadoDto(
     string? Raca,
     Guid ProprietarioId,
     string NomeProprietario,
-    DateTime DataConcessaoUtc);
+    DateTime DataConcessaoUtc,
+    bool ProprietarioCadastroPendente = false,
+    bool PodeEditarAnimal = false);

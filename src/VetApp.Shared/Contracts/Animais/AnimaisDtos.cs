@@ -1,3 +1,5 @@
+using VetApp.Shared.Contracts.Identidade;
+
 namespace VetApp.Shared.Contracts.Animais;
 
 /// <summary>
@@ -20,6 +22,31 @@ public sealed record CriarAnimalRequest(
     decimal? PesoKg,
     string? Alimentacao,
     string? AmbienteVive);
+
+/// <summary>
+/// Requisição para cadastro de um novo animal pelo médico veterinário vinculado a um proprietário pré-cadastrado (pendente).
+/// </summary>
+/// <param name="Nome">Nome ou identificação do animal (obrigatório, máximo de 100 caracteres).</param>
+/// <param name="Especie">Espécie do animal de grande porte.</param>
+/// <param name="Raca">Raça do animal (opcional, máximo de 80 caracteres).</param>
+/// <param name="IdadeMeses">Idade aproximada em meses (opcional, maior ou igual a zero).</param>
+/// <param name="TamanhoCm">Altura ou porte aproximado em centímetros (opcional, maior que zero).</param>
+/// <param name="PesoKg">Peso aproximado em quilogramas (opcional, maior que zero).</param>
+/// <param name="Alimentacao">Descrição da dieta/alimentação do animal (opcional, máximo de 300 caracteres).</param>
+/// <param name="AmbienteVive">Descrição do ambiente em que o animal vive (opcional, máximo de 300 caracteres).</param>
+/// <param name="ProprietarioId">Identificador de um proprietário pendente já pré-cadastrado anteriormente (opcional se <paramref name="Proprietario"/> for informado).</param>
+/// <param name="Proprietario">Dados do proprietário para pré-cadastro ou reutilização de vínculo pendente (opcional se <paramref name="ProprietarioId"/> for informado).</param>
+public sealed record CriarAnimalPeloVeterinarioRequest(
+    string Nome,
+    EspecieAnimal Especie,
+    string? Raca,
+    int? IdadeMeses,
+    decimal? TamanhoCm,
+    decimal? PesoKg,
+    string? Alimentacao,
+    string? AmbienteVive,
+    Guid? ProprietarioId = null,
+    ProprietarioPendenteRequest? Proprietario = null);
 
 /// <summary>
 /// Requisição para atualização dos dados cadastrais de um animal existente.
@@ -58,6 +85,8 @@ public sealed record AtualizarAnimalRequest(
 /// <param name="Ativo">Indica se o cadastro do animal está ativo.</param>
 /// <param name="DataCadastroUtc">Data e hora UTC do cadastro.</param>
 /// <param name="DataAtualizacaoUtc">Data e hora UTC da última atualização.</param>
+/// <param name="CadastradoPorVeterinarioId">Identificador do médico veterinário que cadastrou o animal em nome de um proprietário pendente, quando aplicável.</param>
+/// <param name="ProprietarioCadastroPendente">Indica se o proprietário vinculado ainda não ativou sua conta no VetApp.</param>
 public sealed record AnimalDto(
     Guid Id,
     Guid ProprietarioId,
@@ -71,7 +100,9 @@ public sealed record AnimalDto(
     string? AmbienteVive,
     bool Ativo,
     DateTime DataCadastroUtc,
-    DateTime DataAtualizacaoUtc);
+    DateTime DataAtualizacaoUtc,
+    Guid? CadastradoPorVeterinarioId = null,
+    bool ProprietarioCadastroPendente = false);
 
 /// <summary>
 /// Metadados resumidos de um animal expostos via contrato inter-módulos (<c>IAnimaisModuleApi</c>).
@@ -82,10 +113,12 @@ public sealed record AnimalDto(
 /// <param name="Especie">Espécie do animal.</param>
 /// <param name="Raca">Raça do animal.</param>
 /// <param name="Ativo">Indica se o animal está ativo.</param>
+/// <param name="CadastradoPorVeterinarioId">Identificador do médico veterinário que cadastrou o animal, quando aplicável.</param>
 public sealed record AnimalResumoDto(
     Guid Id,
     Guid ProprietarioId,
     string Nome,
     EspecieAnimal Especie,
     string? Raca,
-    bool Ativo);
+    bool Ativo,
+    Guid? CadastradoPorVeterinarioId = null);

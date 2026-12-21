@@ -1,10 +1,11 @@
 using VetApp.Shared.Contracts.Animais;
+using VetApp.Shared.Contracts.Identidade;
 using VetApp.Shared.Results;
 
 namespace VetApp.Modules.Animais.Services;
 
 /// <summary>
-/// Serviço de aplicação responsável pelo gerenciamento de animais de grande porte do proprietário.
+/// Serviço de aplicação responsável pelo gerenciamento de animais de grande porte.
 /// </summary>
 public interface IAnimaisService
 {
@@ -21,29 +22,45 @@ public interface IAnimaisService
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Atualiza os dados cadastrais de um animal ativo pertencente ao proprietário informado.
+    /// Cadastra um novo animal em nome de um proprietário pré-cadastrado (pendente), concedendo acesso automático ao veterinário autor.
+    /// </summary>
+    /// <param name="veterinarioId">Identificador do médico veterinário autenticado.</param>
+    /// <param name="request">Dados do animal e do proprietário pendente.</param>
+    /// <param name="cancellationToken">Token de cancelamento.</param>
+    /// <returns><see cref="Result{T}"/> com o <see cref="AnimalDto"/> criado.</returns>
+    Task<Result<AnimalDto>> CriarAnimalPeloVeterinarioAsync(
+        Guid veterinarioId,
+        CriarAnimalPeloVeterinarioRequest request,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Atualiza os dados cadastrais de um animal ativo pelo proprietário dono ou, enquanto o proprietário estiver pendente, pelo veterinário autor do cadastro.
     /// </summary>
     /// <param name="animalId">Identificador do animal.</param>
-    /// <param name="proprietarioId">Identificador do proprietário autenticado.</param>
+    /// <param name="usuarioId">Identificador do usuário autenticado.</param>
     /// <param name="request">Novos dados cadastrais do animal.</param>
+    /// <param name="role">Role do usuário autenticado (<c>Proprietario</c> ou <c>Veterinario</c>).</param>
     /// <param name="cancellationToken">Token de cancelamento.</param>
     /// <returns><see cref="Result{T}"/> com o <see cref="AnimalDto"/> atualizado.</returns>
     Task<Result<AnimalDto>> AtualizarAnimalAsync(
         Guid animalId,
-        Guid proprietarioId,
+        Guid usuarioId,
         AtualizarAnimalRequest request,
+        string role = VetAppRoles.Proprietario,
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Executa a inativação lógica (soft delete) de um animal pertencente ao proprietário informado.
+    /// Executa a inativação lógica (soft delete) de um animal pelo proprietário dono ou, enquanto o proprietário estiver pendente, pelo veterinário autor do cadastro.
     /// </summary>
     /// <param name="animalId">Identificador do animal.</param>
-    /// <param name="proprietarioId">Identificador do proprietário autenticado.</param>
+    /// <param name="usuarioId">Identificador do usuário autenticado.</param>
+    /// <param name="role">Role do usuário autenticado (<c>Proprietario</c> ou <c>Veterinario</c>).</param>
     /// <param name="cancellationToken">Token de cancelamento.</param>
     /// <returns><see cref="Result"/> indicando sucesso ou falha tipada.</returns>
     Task<Result> InativarAnimalAsync(
         Guid animalId,
-        Guid proprietarioId,
+        Guid usuarioId,
+        string role = VetAppRoles.Proprietario,
         CancellationToken cancellationToken = default);
 
     /// <summary>

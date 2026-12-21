@@ -61,15 +61,104 @@ public sealed class AuthService : IAuthService
             estadoNormalizado = uf;
         }
 
+        if (!IdentidadeValidacoes.TryNormalizarTelefone(request.Telefone, out var telefoneNormalizado))
+        {
+            return Result.Failure<AuthResponseDto>(
+                Error.Validation("Identidade.TelefoneInvalido", "Informe um número de telefone válido com DDD (10 a 15 dígitos)."));
+        }
+
         var emailNormalizado = request.Email.Trim();
-        var existente = await _userManager.FindByEmailAsync(emailNormalizado);
-        if (existente is not null)
+        var existentePorEmail = await _userManager.FindByEmailAsync(emailNormalizado);
+        if (existentePorEmail is not null && !existentePorEmail.CadastroPendente)
         {
             return Result.Failure<AuthResponseDto>(
                 Error.Conflict("Identidade.EmailDuplicado", "Já existe uma conta cadastrada com este endereço de e-mail."));
         }
 
         await GarantirRolesPadraoAsync();
+
+        // Verifica se existe um pré-cadastro pendente criado por veterinário (match por e-mail ou telefone normalizado).
+        ApplicationUser? usuarioPendente = null;
+        if (existentePorEmail is { CadastroPendente: true, TipoPerfil: TipoPerfilUsuario.Proprietario })
+        {
+            usuarioPendente = existentePorEmail;
+        }
+        else
+        {
+            usuarioPendente = await _dbContext.Users
+                .FirstOrDefaultAsync(
+                    u => u.CadastroPendente
+                         && u.TipoPerfil == TipoPerfilUsuario.Proprietario
+                         && u.TelefoneNormalizado == telefoneNormalizado,
+                    cancellationToken);
+        }
+
+        if (usuarioPendente is not null)
+        {
+            // Ativa a conta pendente mantendo o mesmo Guid para que todos os animais e atendimentos sejam herdados automaticamente.
+            usuarioPendente.NomeCompleto = request.NomeCompleto.Trim();
+            usuarioPendente.Telefone = request.Telefone.Trim();
+            usuarioPendente.TelefoneNormalizado = telefoneNormalizado;
+            usuarioPendente.Email = emailNormalizado;
+            usuarioPendente.NormalizedEmail = _userManager.NormalizeEmail(emailNormalizado);
+            usuarioPendente.UserName = emailNormalizado;
+            usuarioPendente.NormalizedUserName = _userManager.NormalizeName(emailNormalizado);
+            usuarioPendente.CadastroPendente = false;
+            usuarioPendente.Ativo = true;
+
+            var updateResult = await _userManager.UpdateAsync(usuarioPendente);
+            if (!updateResult.Succeeded)
+            {
+                return Result.Failure<AuthResponseDto>(MapearErroIdentity(updateResult));
+            }
+
+            var passwordResult = await _userManager.AddPasswordAsync(usuarioPendente, request.Senha);
+            if (!passwordResult.Succeeded)
+            {
+                return Result.Failure<AuthResponseDto>(MapearErroIdentity(passwordResult));
+            }
+
+            if (!await _userManager.IsInRoleAsync(usuarioPendente, VetAppRoles.Proprietario))
+            {
+                var addRoleResult = await _userManager.AddToRoleAsync(usuarioPendente, VetAppRoles.Proprietario);
+                if (!addRoleResult.Succeeded)
+                {
+                    return Result.Failure<AuthResponseDto>(MapearErroIdentity(addRoleResult));
+                }
+            }
+
+            var perfilPendente = await _dbContext.ProprietariosPerfis
+                .FirstOrDefaultAsync(p => p.UserId == usuarioPendente.Id, cancellationToken);
+
+            if (perfilPendente is null)
+            {
+                _dbContext.ProprietariosPerfis.Add(new ProprietarioPerfil
+                {
+                    UserId = usuarioPendente.Id,
+                    NomePropriedade = NullSeVazio(request.NomePropriedade),
+                    EnderecoPropriedade = NullSeVazio(request.EnderecoPropriedade),
+                    Cidade = NullSeVazio(request.Cidade),
+                    Estado = estadoNormalizado
+                });
+            }
+            else
+            {
+                // Preserva dados preenchidos pelo veterinário caso o proprietário deixe os campos opcionais em branco.
+                perfilPendente.NomePropriedade = NullSeVazio(request.NomePropriedade) ?? perfilPendente.NomePropriedade;
+                perfilPendente.EnderecoPropriedade = NullSeVazio(request.EnderecoPropriedade) ?? perfilPendente.EnderecoPropriedade;
+                perfilPendente.Cidade = NullSeVazio(request.Cidade) ?? perfilPendente.Cidade;
+                perfilPendente.Estado = estadoNormalizado ?? perfilPendente.Estado;
+            }
+
+            await _dbContext.SaveChangesAsync(cancellationToken);
+
+            return Result.Success(CriarAuthResponse(
+                usuarioPendente,
+                VetAppRoles.Proprietario,
+                crmv: null,
+                ufCrmv: null,
+                cadastroPendenteReivindicado: true));
+        }
 
         var user = new ApplicationUser
         {
@@ -78,9 +167,11 @@ public sealed class AuthService : IAuthService
             Email = emailNormalizado,
             NomeCompleto = request.NomeCompleto.Trim(),
             Telefone = request.Telefone.Trim(),
+            TelefoneNormalizado = telefoneNormalizado,
             TipoPerfil = TipoPerfilUsuario.Proprietario,
             DataCriacaoUtc = DateTimeOffset.UtcNow,
-            Ativo = true
+            Ativo = true,
+            CadastroPendente = false
         };
 
         var createResult = await _userManager.CreateAsync(user, request.Senha);
@@ -154,6 +245,8 @@ public sealed class AuthService : IAuthService
 
         await GarantirRolesPadraoAsync();
 
+        _ = IdentidadeValidacoes.TryNormalizarTelefone(request.Telefone, out var telefoneNormalizado);
+
         var user = new ApplicationUser
         {
             Id = Guid.NewGuid(),
@@ -161,9 +254,11 @@ public sealed class AuthService : IAuthService
             Email = emailNormalizado,
             NomeCompleto = request.NomeCompleto.Trim(),
             Telefone = request.Telefone.Trim(),
+            TelefoneNormalizado = telefoneNormalizado,
             TipoPerfil = TipoPerfilUsuario.Veterinario,
             DataCriacaoUtc = DateTimeOffset.UtcNow,
-            Ativo = true
+            Ativo = true,
+            CadastroPendente = false
         };
 
         var createResult = await _userManager.CreateAsync(user, request.Senha);
@@ -284,7 +379,8 @@ public sealed class AuthService : IAuthService
         ApplicationUser user,
         string role,
         string? crmv,
-        string? ufCrmv)
+        string? ufCrmv,
+        bool cadastroPendenteReivindicado = false)
     {
         var tokenResult = _jwtTokenService.GerarToken(new JwtTokenUserData(
             UserId: user.Id,
@@ -300,9 +396,14 @@ public sealed class AuthService : IAuthService
             TipoPerfil: user.TipoPerfil,
             Role: role,
             Crmv: crmv,
-            UfCrmv: ufCrmv);
+            UfCrmv: ufCrmv,
+            CadastroPendente: user.CadastroPendente);
 
-        return new AuthResponseDto(tokenResult.AccessToken, tokenResult.ExpiraEmUtc, resumo);
+        return new AuthResponseDto(
+            tokenResult.AccessToken,
+            tokenResult.ExpiraEmUtc,
+            resumo,
+            cadastroPendenteReivindicado);
     }
 
     private async Task GarantirRolesPadraoAsync()

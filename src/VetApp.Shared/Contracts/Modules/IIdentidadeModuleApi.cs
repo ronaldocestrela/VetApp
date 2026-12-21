@@ -27,4 +27,37 @@ public interface IIdentidadeModuleApi
     Task<Result<IReadOnlyDictionary<Guid, UsuarioResumoDto>>> ObterResumosUsuariosAsync(
         IReadOnlyCollection<Guid> userIds,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Reutiliza um proprietário pré-cadastrado (pendente) existente por e-mail ou telefone normalizado,
+    /// ou cria um novo registro pendente. Retorna conflito caso já exista conta ativa com os mesmos dados.
+    /// </summary>
+    /// <param name="veterinarioId">Identificador do médico veterinário responsável pelo pré-cadastro.</param>
+    /// <param name="request">Dados mínimos do proprietário pendente.</param>
+    /// <param name="cancellationToken">Token de cancelamento da operação.</param>
+    /// <returns><see cref="Result{T}"/> com <see cref="ProprietarioPendenteDto"/> ou erro de validação/conflito.</returns>
+    Task<Result<ProprietarioPendenteDto>> ObterOuCriarProprietarioPendenteAsync(
+        Guid veterinarioId,
+        ProprietarioPendenteRequest request,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Valida que o identificador informado pertence a um proprietário com cadastro pendente de ativação.
+    /// </summary>
+    /// <param name="proprietarioId">Identificador do proprietário pendente.</param>
+    /// <param name="cancellationToken">Token de cancelamento da operação.</param>
+    /// <returns><see cref="Result{T}"/> com <see cref="ProprietarioPendenteDto"/> ou erro <c>NotFound</c>/<c>Conflict</c>.</returns>
+    Task<Result<ProprietarioPendenteDto>> ValidarProprietarioPendenteAsync(
+        Guid proprietarioId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Lista os proprietários pendentes de ativação pré-cadastrados pelo médico veterinário informado.
+    /// </summary>
+    /// <param name="veterinarioId">Identificador do médico veterinário.</param>
+    /// <param name="cancellationToken">Token de cancelamento da operação.</param>
+    /// <returns><see cref="Result{T}"/> com a lista ordenada de proprietários pendentes.</returns>
+    Task<Result<IReadOnlyList<ProprietarioPendenteDto>>> ListarProprietariosPendentesPorVeterinarioAsync(
+        Guid veterinarioId,
+        CancellationToken cancellationToken = default);
 }

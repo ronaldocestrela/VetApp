@@ -21,6 +21,7 @@ public sealed class AnimaisServiceNUnitTests
     private SqliteConnection _connection = null!;
     private AnimaisDbContext _dbContext = null!;
     private StubAcessoModuleApi _acessoApi = null!;
+    private StubIdentidadeModuleApi _identidadeApi = null!;
     private AnimaisService _service = null!;
     private AnimaisModuleApi _moduleApi = null!;
 
@@ -41,7 +42,8 @@ public sealed class AnimaisServiceNUnitTests
         _dbContext.Database.EnsureCreated();
 
         _acessoApi = new StubAcessoModuleApi();
-        _service = new AnimaisService(_dbContext, _acessoApi, TimeProvider.System);
+        _identidadeApi = new StubIdentidadeModuleApi();
+        _service = new AnimaisService(_dbContext, _acessoApi, _identidadeApi, TimeProvider.System);
         _moduleApi = new AnimaisModuleApi(_dbContext);
     }
 
@@ -163,9 +165,96 @@ public sealed class AnimaisServiceNUnitTests
         Assert.That(resumo.Error.Type, Is.EqualTo(ErrorType.NotFound));
     }
 
+    /// <summary>
+    /// Garante que o veterinário consegue cadastrar animal para proprietário pendente, recebendo acesso automático,
+    /// podendo editar/inativar enquanto pendente e perdendo permissão de edição após o proprietário ativar a conta.
+    /// </summary>
+    [Test]
+    public async Task CriarEditarEInativar_PeloVeterinario_DeveRespeitarCicloDeVidaDoProprietarioPendente()
+    {
+        var vetId = Guid.NewGuid();
+        var outroVetId = Guid.NewGuid();
+        var propPendenteId = Guid.NewGuid();
+
+        _identidadeApi.ProprietarioPendenteRetornado = new ProprietarioPendenteDto(
+            Id: propPendenteId,
+            NomeCompleto: "José da Fazenda",
+            Telefone: "(62) 99999-1111",
+            Email: null,
+            NomePropriedade: "Fazenda Esperança",
+            Cidade: "Goiânia",
+            Estado: "GO",
+            CadastroPendente: true);
+
+        _identidadeApi.Usuarios[propPendenteId] = new UsuarioResumoDto(
+            Id: propPendenteId,
+            NomeCompleto: "José da Fazenda",
+            Email: string.Empty,
+            TipoPerfil: TipoPerfilUsuario.Proprietario,
+            Role: VetAppRoles.Proprietario,
+            CadastroPendente: true);
+
+        var criado = await _service.CriarAnimalPeloVeterinarioAsync(
+            vetId,
+            new CriarAnimalPeloVeterinarioRequest(
+                Nome: "Estrela",
+                Especie: EspecieAnimal.Equino,
+                Raca: "Mangalarga",
+                IdadeMeses: 48,
+                TamanhoCm: 152m,
+                PesoKg: 450m,
+                Alimentacao: "Pasto",
+                AmbienteVive: "Baia",
+                Proprietario: new ProprietarioPendenteRequest("José da Fazenda", "(62) 99999-1111")));
+
+        Assert.That(criado.IsSuccess, Is.True);
+        Assert.That(criado.Value.ProprietarioId, Is.EqualTo(propPendenteId));
+        Assert.That(criado.Value.CadastradoPorVeterinarioId, Is.EqualTo(vetId));
+        Assert.That(criado.Value.ProprietarioCadastroPendente, Is.True);
+        Assert.That(_acessoApi.AcessosAutomaticos, Contains.Item((criado.Value.Id, propPendenteId, vetId)));
+
+        // Enquanto pendente, o veterinário autor consegue editar.
+        var edicaoAutor = await _service.AtualizarAnimalAsync(
+            criado.Value.Id,
+            vetId,
+            new AtualizarAnimalRequest("Estrela II", EspecieAnimal.Equino, "Mangalarga", 49, 152m, 460m, "Pasto", "Baia"),
+            VetAppRoles.Veterinario);
+        Assert.That(edicaoAutor.IsSuccess, Is.True);
+        Assert.That(edicaoAutor.Value.Nome, Is.EqualTo("Estrela II"));
+
+        // Outro veterinário não consegue editar.
+        var edicaoOutroVet = await _service.AtualizarAnimalAsync(
+            criado.Value.Id,
+            outroVetId,
+            new AtualizarAnimalRequest("Hack", EspecieAnimal.Equino, "Mangalarga", 49, 152m, 460m, "Pasto", "Baia"),
+            VetAppRoles.Veterinario);
+        Assert.That(edicaoOutroVet.IsFailure, Is.True);
+        Assert.That(edicaoOutroVet.Error.Type, Is.EqualTo(ErrorType.Forbidden));
+
+        // Após o proprietário ativar a conta, o veterinário não pode mais editar nem inativar.
+        _identidadeApi.Usuarios[propPendenteId] = _identidadeApi.Usuarios[propPendenteId] with { CadastroPendente = false };
+
+        var edicaoAposAtivacao = await _service.AtualizarAnimalAsync(
+            criado.Value.Id,
+            vetId,
+            new AtualizarAnimalRequest("Bloqueado", EspecieAnimal.Equino, "Mangalarga", 50, 152m, 465m, "Pasto", "Baia"),
+            VetAppRoles.Veterinario);
+        Assert.That(edicaoAposAtivacao.IsFailure, Is.True);
+        Assert.That(edicaoAposAtivacao.Error.Type, Is.EqualTo(ErrorType.Forbidden));
+
+        var inativacaoAposAtivacao = await _service.InativarAnimalAsync(criado.Value.Id, vetId, VetAppRoles.Veterinario);
+        Assert.That(inativacaoAposAtivacao.IsFailure, Is.True);
+        Assert.That(inativacaoAposAtivacao.Error.Type, Is.EqualTo(ErrorType.Forbidden));
+
+        // O proprietário agora ativo consegue editar e inativar normalmente.
+        var inativacaoProprietario = await _service.InativarAnimalAsync(criado.Value.Id, propPendenteId, VetAppRoles.Proprietario);
+        Assert.That(inativacaoProprietario.IsSuccess, Is.True);
+    }
+
     private sealed class StubAcessoModuleApi : IAcessoModuleApi
     {
         public bool Autorizado { get; set; }
+        public List<(Guid AnimalId, Guid ProprietarioId, Guid VeterinarioId)> AcessosAutomaticos { get; } = [];
 
         public Task<Result<bool>> VeterinarioPossuiAcessoAsync(
             Guid veterinarioId,
@@ -177,5 +266,59 @@ public sealed class AnimaisServiceNUnitTests
             Guid veterinarioId,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(Result.Success<IReadOnlyList<Guid>>([]));
+
+        public Task<Result> ConcederAcessoAutomaticoAsync(
+            Guid animalId,
+            Guid proprietarioId,
+            Guid veterinarioId,
+            CancellationToken cancellationToken = default)
+        {
+            AcessosAutomaticos.Add((animalId, proprietarioId, veterinarioId));
+            return Task.FromResult(Result.Success());
+        }
+    }
+
+    private sealed class StubIdentidadeModuleApi : IIdentidadeModuleApi
+    {
+        public Dictionary<Guid, UsuarioResumoDto> Usuarios { get; } = [];
+        public ProprietarioPendenteDto? ProprietarioPendenteRetornado { get; set; }
+
+        public Task<Result<UsuarioResumoDto>> ObterResumoUsuarioAsync(
+            Guid userId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Usuarios.TryGetValue(userId, out var u)
+                ? Result.Success(u)
+                : Result.Failure<UsuarioResumoDto>(Error.NotFound("Identidade.NaoEncontrado", "Não encontrado.")));
+
+        public Task<Result<IReadOnlyDictionary<Guid, UsuarioResumoDto>>> ObterResumosUsuariosAsync(
+            IReadOnlyCollection<Guid> userIds,
+            CancellationToken cancellationToken = default)
+        {
+            IReadOnlyDictionary<Guid, UsuarioResumoDto> dict = Usuarios
+                .Where(kv => userIds.Contains(kv.Key))
+                .ToDictionary(kv => kv.Key, kv => kv.Value);
+            return Task.FromResult(Result.Success(dict));
+        }
+
+        public Task<Result<ProprietarioPendenteDto>> ObterOuCriarProprietarioPendenteAsync(
+            Guid veterinarioId,
+            ProprietarioPendenteRequest request,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(ProprietarioPendenteRetornado is not null
+                ? Result.Success(ProprietarioPendenteRetornado)
+                : Result.Failure<ProprietarioPendenteDto>(Error.Conflict("Identidade.ProprietarioJaCadastrado", "Já cadastrado.")));
+
+        public Task<Result<ProprietarioPendenteDto>> ValidarProprietarioPendenteAsync(
+            Guid proprietarioId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(ProprietarioPendenteRetornado is not null && ProprietarioPendenteRetornado.Id == proprietarioId
+                ? Result.Success(ProprietarioPendenteRetornado)
+                : Result.Failure<ProprietarioPendenteDto>(Error.NotFound("Identidade.NaoEncontrado", "Não encontrado.")));
+
+        public Task<Result<IReadOnlyList<ProprietarioPendenteDto>>> ListarProprietariosPendentesPorVeterinarioAsync(
+            Guid veterinarioId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success<IReadOnlyList<ProprietarioPendenteDto>>(
+                ProprietarioPendenteRetornado is null ? [] : [ProprietarioPendenteRetornado]));
     }
 }

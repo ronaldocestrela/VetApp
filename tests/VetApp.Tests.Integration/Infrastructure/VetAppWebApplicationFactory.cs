@@ -31,6 +31,9 @@ public sealed class VetAppWebApplicationFactory : WebApplicationFactory<Program>
     /// </summary>
     public VetAppWebApplicationFactory()
     {
+        // Usa HTTPS diretamente no TestServer para evitar redirecionamento HTTP->HTTPS (que remove o header Authorization no HttpClient) quando .env define porta HTTPS.
+        ClientOptions.BaseAddress = new Uri("https://localhost");
+
         _identityConnection = CriarConexaoEmMemoria();
         _animaisConnection = CriarConexaoEmMemoria();
         _vacinacaoConnection = CriarConexaoEmMemoria();

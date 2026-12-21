@@ -261,6 +261,12 @@ public sealed class AtendimentoClinicoServiceNUnitTests
             IReadOnlyList<Guid> ids = _acessos.Where(a => a.VetId == veterinarioId).Select(a => a.AnimalId).ToList();
             return Task.FromResult(Result.Success(ids));
         }
+
+        public Task<Result> ConcederAcessoAutomaticoAsync(Guid animalId, Guid proprietarioId, Guid veterinarioId, CancellationToken cancellationToken = default)
+        {
+            _acessos.Add((veterinarioId, animalId));
+            return Task.FromResult(Result.Success());
+        }
     }
 
     private sealed class FakeIdentidadeModuleApi : IIdentidadeModuleApi
@@ -282,6 +288,15 @@ public sealed class AtendimentoClinicoServiceNUnitTests
                 .ToDictionary(id => id, id => _usuarios[id]);
             return Task.FromResult(Result.Success(dict));
         }
+
+        public Task<Result<ProprietarioPendenteDto>> ObterOuCriarProprietarioPendenteAsync(Guid veterinarioId, ProprietarioPendenteRequest request, CancellationToken cancellationToken = default)
+            => Task.FromResult(Result.Failure<ProprietarioPendenteDto>(Error.Failure("Stub", "Não configurado.")));
+
+        public Task<Result<ProprietarioPendenteDto>> ValidarProprietarioPendenteAsync(Guid proprietarioId, CancellationToken cancellationToken = default)
+            => Task.FromResult(Result.Failure<ProprietarioPendenteDto>(Error.Failure("Stub", "Não configurado.")));
+
+        public Task<Result<IReadOnlyList<ProprietarioPendenteDto>>> ListarProprietariosPendentesPorVeterinarioAsync(Guid veterinarioId, CancellationToken cancellationToken = default)
+            => Task.FromResult(Result.Success<IReadOnlyList<ProprietarioPendenteDto>>([]));
     }
 
     private sealed class FakeTimeProvider(DateTimeOffset agora) : TimeProvider

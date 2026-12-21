@@ -247,6 +247,13 @@ public sealed class VacinacaoServiceNUnitTests
             Guid veterinarioId,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(Result.Success<IReadOnlyList<Guid>>([]));
+
+        public Task<Result> ConcederAcessoAutomaticoAsync(
+            Guid animalId,
+            Guid proprietarioId,
+            Guid veterinarioId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success());
     }
 
     private sealed class FixedTimeProvider(DateTimeOffset fixedUtcNow) : TimeProvider

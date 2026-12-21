@@ -4,6 +4,7 @@
 @implements IDisposable
 @inject AuthApiClient AuthApiClient
 @inject AcessoApiClient AcessoApiClient
+@inject AnimaisApiClient AnimaisApiClient
 @inject IOfflineDatabaseService OfflineDb
 @inject IConnectivityService ConnectivityService
 @inject IOfflineSyncService OfflineSyncService
@@ -20,16 +21,24 @@
             Pacientes Autorizados
         </RadzenText>
 
-        @if (_rascunhos.Any(r => r.Status == StatusSincronizacao.PendenteEnvio))
-        {
-            <RadzenButton Text="Sincronizar Rascunhos"
-                          Icon="sync"
-                          ButtonStyle="ButtonStyle.Warning"
+        <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem" Wrap="FlexWrap.Wrap">
+            <RadzenButton Text="Cadastrar Animal"
+                          Icon="add"
+                          ButtonStyle="ButtonStyle.Primary"
                           Size="ButtonSize.Small"
-                          Disabled="@(!ConnectivityService.IsOnline || OfflineSyncService.Sincronizando)"
-                          IsBusy="@OfflineSyncService.Sincronizando"
-                          Click="@SincronizarFilaAsync" />
-        }
+                          Click="@(() => NavigationManager.NavigateTo("/pacientes/novo-animal"))" />
+
+            @if (_rascunhos.Any(r => r.Status == StatusSincronizacao.PendenteEnvio) || _animaisOffline.Any(a => a.Status == StatusSincronizacao.PendenteEnvio))
+            {
+                <RadzenButton Text="Sincronizar Fila Offline"
+                              Icon="sync"
+                              ButtonStyle="ButtonStyle.Warning"
+                              Size="ButtonSize.Small"
+                              Disabled="@(!ConnectivityService.IsOnline || OfflineSyncService.Sincronizando)"
+                              IsBusy="@OfflineSyncService.Sincronizando"
+                              Click="@SincronizarFilaAsync" />
+            }
+        </RadzenStack>
     </RadzenStack>
 
     @if (_usandoCacheOffline)
@@ -52,6 +61,69 @@
                     <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">
                         CRMV: <strong>@_perfil.Veterinario.Crmv/@_perfil.Veterinario.UfCrmv</strong>
                     </RadzenText>
+                }
+            </RadzenStack>
+        </RadzenCard>
+    }
+
+    @if (_animaisOffline.Count > 0)
+    {
+        <RadzenCard Style="border-left: 4px solid var(--rz-info);">
+            <RadzenStack Gap="0.75rem">
+                <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap" Gap="0.5rem">
+                    <RadzenText TextStyle="TextStyle.H6" class="rz-mb-0">
+                        Cadastros de Animais Offline (@_animaisOffline.Count)
+                    </RadzenText>
+                    @if (_animaisOffline.Any(a => a.Status == StatusSincronizacao.PendenteEnvio))
+                    {
+                        <RadzenButton Text="Sincronizar Agora"
+                                      Icon="cloud_upload"
+                                      Size="ButtonSize.Small"
+                                      ButtonStyle="ButtonStyle.Primary"
+                                      Disabled="@(!ConnectivityService.IsOnline || OfflineSyncService.Sincronizando)"
+                                      IsBusy="@OfflineSyncService.Sincronizando"
+                                      Click="@SincronizarFilaAsync" />
+                    }
+                </RadzenStack>
+
+                @foreach (var item in _animaisOffline)
+                {
+                    <RadzenCard Variant="Variant.Outlined">
+                        <RadzenStack Gap="0.35rem">
+                            <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap" Gap="0.5rem">
+                                <RadzenText TextStyle="TextStyle.Subtitle1" class="rz-mb-0">
+                                    <strong>@item.DadosAnimal.Nome</strong> (@ObterRotuloEspecie(item.DadosAnimal.Especie)) · Proprietário: @item.NomeProprietarioExibicao
+                                </RadzenText>
+                                <RadzenBadge BadgeStyle="@ObterCorStatus(item.Status)" Text="@ObterRotuloStatus(item.Status)" />
+                            </RadzenStack>
+
+                            @if (!string.IsNullOrWhiteSpace(item.UltimoErroSincronizacao))
+                            {
+                                <RadzenText TextStyle="TextStyle.Caption" Style="color: var(--rz-danger);" class="rz-mb-0">
+                                    @item.UltimoErroSincronizacao
+                                </RadzenText>
+                            }
+
+                            <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem" Wrap="FlexWrap.Wrap" class="rz-mt-1">
+                                <RadzenButton Text="Novo Atendimento"
+                                              Icon="medical_services"
+                                              Size="ButtonSize.ExtraSmall"
+                                              ButtonStyle="ButtonStyle.Primary"
+                                              Click="@(() => NavigationManager.NavigateTo($"/pacientes/{item.LocalAnimalId}/novo-atendimento"))" />
+                                <RadzenButton Text="@(item.Status == StatusSincronizacao.Conflito ? "Corrigir Conflito" : "Editar")"
+                                              Icon="edit"
+                                              Size="ButtonSize.ExtraSmall"
+                                              ButtonStyle="@(item.Status == StatusSincronizacao.Conflito ? ButtonStyle.Warning : ButtonStyle.Secondary)"
+                                              Click="@(() => NavigationManager.NavigateTo($"/pacientes/novo-animal?localAnimalId={item.LocalAnimalId}"))" />
+                                <RadzenButton Text="Excluir"
+                                              Icon="delete"
+                                              Size="ButtonSize.ExtraSmall"
+                                              ButtonStyle="ButtonStyle.Danger"
+                                              Variant="Variant.Outlined"
+                                              Click="@(() => ExcluirAnimalOfflineAsync(item))" />
+                            </RadzenStack>
+                        </RadzenStack>
+                    </RadzenCard>
                 }
             </RadzenStack>
         </RadzenCard>
@@ -184,6 +256,10 @@
 
                                 <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">
                                     <strong>Proprietário:</strong> @paciente.NomeProprietario
+                                    @if (paciente.ProprietarioCadastroPendente)
+                                    {
+                                        <RadzenBadge BadgeStyle="BadgeStyle.Warning" Text="Cadastro pendente" class="rz-ml-1" />
+                                    }
                                 </RadzenText>
 
                                 <RadzenText TextStyle="TextStyle.Caption" class="rz-mb-0">
@@ -209,6 +285,20 @@
                                               ButtonStyle="ButtonStyle.Success"
                                               Disabled="@(!ConnectivityService.IsOnline)"
                                               Click="@(() => NavigationManager.NavigateTo($"/animais/{paciente.AnimalId}/vacinacao"))" />
+                                @if (paciente.PodeEditarAnimal && ConnectivityService.IsOnline)
+                                {
+                                    <RadzenButton Text="Editar"
+                                                  Icon="edit"
+                                                  Size="ButtonSize.Small"
+                                                  ButtonStyle="ButtonStyle.Light"
+                                                  Click="@(() => NavigationManager.NavigateTo($"/pacientes/{paciente.AnimalId}/editar-animal"))" />
+                                    <RadzenButton Text="Inativar"
+                                                  Icon="delete"
+                                                  Size="ButtonSize.Small"
+                                                  ButtonStyle="ButtonStyle.Danger"
+                                                  Variant="Variant.Outlined"
+                                                  Click="@(() => InativarAnimalAsync(paciente))" />
+                                }
                             </RadzenStack>
                         </RadzenStack>
                     </RadzenCard>
@@ -223,6 +313,7 @@
     private Guid? _veterinarioId;
     private List<PacienteAutorizadoDto> _pacientes = [];
     private List<RascunhoAtendimentoOfflineDto> _rascunhos = [];
+    private List<AnimalPendenteOfflineDto> _animaisOffline = [];
     private ResgatarCodigoFormModel _form = new();
     private bool _carregando = true;
     private bool _vinculando;
@@ -304,8 +395,32 @@
                     Raca: p.Raca,
                     NomeProprietario: p.NomeProprietario,
                     DataConcessaoUtc: p.DataConcessaoUtc,
-                    SincronizadoEmUtc: agora))
+                    SincronizadoEmUtc: agora,
+                    ProprietarioCadastroPendente: p.ProprietarioCadastroPendente,
+                    PodeEditarAnimal: p.PodeEditarAnimal))
                 .ToList();
+
+            // Preserva no cache os animais offline ainda não sincronizados para permitir atendimento em campo.
+            foreach (var offline in _animaisOffline)
+            {
+                if (cache.All(c => c.AnimalId != offline.LocalAnimalId))
+                {
+                    cache.Insert(0, new PacienteCacheOfflineDto(
+                        AnimalId: offline.LocalAnimalId,
+                        NomeAnimal: offline.DadosAnimal.Nome,
+                        Especie: offline.DadosAnimal.Especie,
+                        Raca: offline.DadosAnimal.Raca,
+                        NomeProprietario: offline.NomeProprietarioExibicao,
+                        DataConcessaoUtc: offline.AtualizadoEmUtc,
+                        PesoKg: offline.DadosAnimal.PesoKg,
+                        TamanhoCm: offline.DadosAnimal.TamanhoCm,
+                        IdadeMeses: offline.DadosAnimal.IdadeMeses,
+                        SincronizadoEmUtc: offline.AtualizadoEmUtc,
+                        ProprietarioCadastroPendente: true,
+                        PodeEditarAnimal: true,
+                        PendenteSincronizacao: true));
+                }
+            }
 
             await OfflineDb.SalvarCachePacientesAsync(_veterinarioId.Value, cache);
         }
@@ -323,6 +438,7 @@
             {
                 var cache = await OfflineDb.ListarCachePacientesAsync(_veterinarioId.Value);
                 _pacientes = cache
+                    .Where(c => !c.PendenteSincronizacao)
                     .Select(c => new PacienteAutorizadoDto(
                         AcessoId: Guid.Empty,
                         AnimalId: c.AnimalId,
@@ -331,7 +447,9 @@
                         Raca: c.Raca,
                         ProprietarioId: Guid.Empty,
                         NomeProprietario: c.NomeProprietario,
-                        DataConcessaoUtc: c.DataConcessaoUtc))
+                        DataConcessaoUtc: c.DataConcessaoUtc,
+                        ProprietarioCadastroPendente: c.ProprietarioCadastroPendente,
+                        PodeEditarAnimal: c.PodeEditarAnimal))
                     .ToList();
                 _usandoCacheOffline = true;
                 return;
@@ -353,6 +471,7 @@
         if (!_veterinarioId.HasValue)
         {
             _rascunhos = [];
+            _animaisOffline = [];
             return;
         }
 
@@ -362,10 +481,16 @@
             _rascunhos = todos
                 .Where(r => r.Status != StatusSincronizacao.Sincronizado)
                 .ToList();
+
+            var todosAnimais = await OfflineDb.ListarAnimaisPendentesAsync(_veterinarioId.Value);
+            _animaisOffline = todosAnimais
+                .Where(a => a.Status != StatusSincronizacao.Sincronizado)
+                .ToList();
         }
         catch
         {
             _rascunhos = [];
+            _animaisOffline = [];
         }
     }
 
@@ -386,7 +511,11 @@
         var resumo = resultado.Value;
         if (resumo.Sincronizados > 0)
         {
-            NotificationService.Notify(NotificationSeverity.Success, "Sincronização concluída", $"{resumo.Sincronizados} ficha(s) enviada(s) com sucesso.");
+            NotificationService.Notify(NotificationSeverity.Success, "Sincronização concluída", $"{resumo.Sincronizados} item(ns) enviado(s) com sucesso.");
+            if (ConnectivityService.IsOnline)
+            {
+                await RecarregarPacientesAsync();
+            }
         }
 
         if (resumo.Falhas > 0)
@@ -395,6 +524,48 @@
         }
 
         await CarregarRascunhosLocaisAsync();
+    }
+
+    private async Task ExcluirAnimalOfflineAsync(AnimalPendenteOfflineDto item)
+    {
+        var confirmar = await DialogService.Confirm(
+            $"Deseja excluir o cadastro offline de '{item.DadosAnimal.Nome}'? Eventuais rascunhos locais vinculados a ele não serão enviados automaticamente.",
+            "Excluir cadastro offline",
+            new ConfirmOptions { OkButtonText = "Excluir", CancelButtonText = "Cancelar" });
+
+        if (confirmar != true)
+        {
+            return;
+        }
+
+        await OfflineDb.RemoverAnimalPendenteAsync(item.LocalAnimalId);
+        await OfflineSyncService.NotificarAlteracaoAsync();
+        await CarregarRascunhosLocaisAsync();
+        NotificationService.Notify(NotificationSeverity.Info, "Cadastro removido", "O cadastro offline foi excluído.");
+    }
+
+    private async Task InativarAnimalAsync(PacienteAutorizadoDto paciente)
+    {
+        var confirmar = await DialogService.Confirm(
+            $"Deseja inativar '{paciente.NomeAnimal}'? O animal deixará de aparecer nas listas ativas, preservando o histórico clínico.",
+            "Inativar animal",
+            new ConfirmOptions { OkButtonText = "Inativar", CancelButtonText = "Cancelar" });
+
+        if (confirmar != true)
+        {
+            return;
+        }
+
+        var resultado = await AnimaisApiClient.InativarAsync(paciente.AnimalId);
+        if (resultado.IsSuccess)
+        {
+            NotificationService.Notify(NotificationSeverity.Success, "Animal inativado", $"{paciente.NomeAnimal} foi inativado.");
+            await RecarregarPacientesAsync();
+        }
+        else
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Não foi possível inativar", resultado.Error.Message);
+        }
     }
 
     private async Task ExcluirRascunhoAsync(RascunhoAtendimentoOfflineDto rascunho)
@@ -462,6 +633,7 @@
         StatusSincronizacao.Rascunho => "Rascunho",
         StatusSincronizacao.PendenteEnvio => "Pendente de Envio",
         StatusSincronizacao.Sincronizado => "Sincronizado",
+        StatusSincronizacao.Conflito => "Conflito — Revisar",
         _ => status.ToString()
     };
 
@@ -469,6 +641,7 @@
     {
         StatusSincronizacao.PendenteEnvio => BadgeStyle.Warning,
         StatusSincronizacao.Sincronizado => BadgeStyle.Success,
+        StatusSincronizacao.Conflito => BadgeStyle.Danger,
         _ => BadgeStyle.Info
     };
 

@@ -1,5 +1,9 @@
+using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using VetApp.Modules.Identidade.Data;
+using VetApp.Modules.Identidade.Data.Entities;
+using VetApp.Modules.Identidade.Validation;
 using VetApp.Shared.Contracts.Identidade;
 using VetApp.Shared.Contracts.Modules;
 using VetApp.Shared.Results;
@@ -11,15 +15,26 @@ namespace VetApp.Modules.Identidade.Contracts;
 /// </summary>
 public sealed class IdentidadeModuleApi : IIdentidadeModuleApi
 {
+    private static readonly EmailAddressAttribute EmailValidator = new();
+
     private readonly VetAppIdentityDbContext _dbContext;
+    private readonly UserManager<ApplicationUser> _userManager;
+    private readonly RoleManager<IdentityRole<Guid>> _roleManager;
 
     /// <summary>
     /// Inicializa uma nova instância de <see cref="IdentidadeModuleApi"/>.
     /// </summary>
     /// <param name="dbContext">Contexto isolado do módulo de Identidade.</param>
-    public IdentidadeModuleApi(VetAppIdentityDbContext dbContext)
+    /// <param name="userManager">Gerenciador de usuários do ASP.NET Core Identity.</param>
+    /// <param name="roleManager">Gerenciador de roles do ASP.NET Core Identity.</param>
+    public IdentidadeModuleApi(
+        VetAppIdentityDbContext dbContext,
+        UserManager<ApplicationUser> userManager,
+        RoleManager<IdentityRole<Guid>> roleManager)
     {
         _dbContext = dbContext;
+        _userManager = userManager;
+        _roleManager = roleManager;
     }
 
     /// <inheritdoc />
@@ -47,7 +62,8 @@ public sealed class IdentidadeModuleApi : IIdentidadeModuleApi
             TipoPerfil: user.TipoPerfil,
             Role: role,
             Crmv: user.VeterinarioPerfil?.Crmv,
-            UfCrmv: user.VeterinarioPerfil?.UfCrmv));
+            UfCrmv: user.VeterinarioPerfil?.UfCrmv,
+            CadastroPendente: user.CadastroPendente));
     }
 
     /// <inheritdoc />
@@ -78,8 +94,261 @@ public sealed class IdentidadeModuleApi : IIdentidadeModuleApi
                 TipoPerfil: u.TipoPerfil,
                 Role: VetAppRoles.FromTipoPerfil(u.TipoPerfil),
                 Crmv: u.VeterinarioPerfil?.Crmv,
-                UfCrmv: u.VeterinarioPerfil?.UfCrmv));
+                UfCrmv: u.VeterinarioPerfil?.UfCrmv,
+                CadastroPendente: u.CadastroPendente));
 
         return Result.Success<IReadOnlyDictionary<Guid, UsuarioResumoDto>>(dicionario);
+    }
+
+    /// <inheritdoc />
+    public async Task<Result<ProprietarioPendenteDto>> ObterOuCriarProprietarioPendenteAsync(
+        Guid veterinarioId,
+        ProprietarioPendenteRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(request.NomeCompleto))
+        {
+            return Result.Failure<ProprietarioPendenteDto>(
+                Error.Validation("Identidade.NomeObrigatorio", "O nome completo do proprietário é obrigatório."));
+        }
+
+        var nomeTrim = request.NomeCompleto.Trim();
+        if (nomeTrim.Length > 150)
+        {
+            return Result.Failure<ProprietarioPendenteDto>(
+                Error.Validation("Identidade.NomeMuitoLongo", "O nome completo do proprietário deve ter no máximo 150 caracteres."));
+        }
+
+        if (!IdentidadeValidacoes.TryNormalizarTelefone(request.Telefone, out var telefoneNormalizado))
+        {
+            return Result.Failure<ProprietarioPendenteDto>(
+                Error.Validation("Identidade.TelefoneInvalido", "Informe um telefone válido com DDD (10 a 15 dígitos)."));
+        }
+
+        var telefoneTrim = request.Telefone.Trim();
+        if (telefoneTrim.Length > 20)
+        {
+            return Result.Failure<ProprietarioPendenteDto>(
+                Error.Validation("Identidade.TelefoneMuitoLongo", "O telefone deve ter no máximo 20 caracteres."));
+        }
+
+        string? emailTrim = null;
+        string? emailNormalizadoUpper = null;
+        if (!string.IsNullOrWhiteSpace(request.Email))
+        {
+            emailTrim = request.Email.Trim();
+            if (emailTrim.Length > 256 || !EmailValidator.IsValid(emailTrim))
+            {
+                return Result.Failure<ProprietarioPendenteDto>(
+                    Error.Validation("Identidade.EmailInvalido", "Informe um endereço de e-mail válido para o proprietário."));
+            }
+
+            emailNormalizadoUpper = _userManager.NormalizeEmail(emailTrim);
+        }
+
+        string? estadoNormalizado = null;
+        if (!string.IsNullOrWhiteSpace(request.Estado))
+        {
+            if (!IdentidadeValidacoes.TryNormalizarUf(request.Estado, out var uf))
+            {
+                return Result.Failure<ProprietarioPendenteDto>(
+                    Error.Validation("Identidade.EstadoInvalido", "A sigla do estado (UF) informada não é válida."));
+            }
+
+            estadoNormalizado = uf;
+        }
+
+        // 1. Verifica conflito com contas já ativas (por e-mail ou telefone normalizado).
+        if (!string.IsNullOrWhiteSpace(emailNormalizadoUpper))
+        {
+            var ativoPorEmail = await _dbContext.Users
+                .AsNoTracking()
+                .AnyAsync(u => !u.CadastroPendente && u.NormalizedEmail == emailNormalizadoUpper, cancellationToken);
+
+            if (ativoPorEmail)
+            {
+                return Result.Failure<ProprietarioPendenteDto>(
+                    Error.Conflict(
+                        "Identidade.ProprietarioJaCadastrado",
+                        "Este proprietário já possui conta ativa no VetApp. Solicite a ele que cadastre o animal e compartilhe o código de acesso."));
+            }
+        }
+
+        var ativoPorTelefone = await _dbContext.Users
+            .AsNoTracking()
+            .AnyAsync(
+                u => !u.CadastroPendente
+                     && u.TipoPerfil == TipoPerfilUsuario.Proprietario
+                     && u.TelefoneNormalizado == telefoneNormalizado,
+                cancellationToken);
+
+        if (ativoPorTelefone)
+        {
+            return Result.Failure<ProprietarioPendenteDto>(
+                Error.Conflict(
+                    "Identidade.ProprietarioJaCadastrado",
+                    "Este proprietário já possui conta ativa no VetApp com este telefone. Solicite a ele que cadastre o animal e compartilhe o código de acesso."));
+        }
+
+        // 2. Reutiliza pré-cadastro pendente existente (por e-mail ou telefone normalizado), evitando duplicação.
+        ApplicationUser? pendenteExistente = null;
+        if (!string.IsNullOrWhiteSpace(emailNormalizadoUpper))
+        {
+            pendenteExistente = await _dbContext.Users
+                .Include(u => u.ProprietarioPerfil)
+                .FirstOrDefaultAsync(
+                    u => u.CadastroPendente
+                         && u.TipoPerfil == TipoPerfilUsuario.Proprietario
+                         && u.NormalizedEmail == emailNormalizadoUpper,
+                    cancellationToken);
+        }
+
+        pendenteExistente ??= await _dbContext.Users
+            .Include(u => u.ProprietarioPerfil)
+            .FirstOrDefaultAsync(
+                u => u.CadastroPendente
+                     && u.TipoPerfil == TipoPerfilUsuario.Proprietario
+                     && u.TelefoneNormalizado == telefoneNormalizado,
+                cancellationToken);
+
+        if (pendenteExistente is not null)
+        {
+            // Se o pré-cadastro anterior não tinha e-mail e agora foi informado, complementa sem conflitar.
+            if (string.IsNullOrWhiteSpace(pendenteExistente.Email) && !string.IsNullOrWhiteSpace(emailTrim))
+            {
+                pendenteExistente.Email = emailTrim;
+                pendenteExistente.NormalizedEmail = emailNormalizadoUpper;
+                await _userManager.UpdateAsync(pendenteExistente);
+            }
+
+            return Result.Success(MapearProprietarioPendente(pendenteExistente));
+        }
+
+        // 3. Cria novo proprietário pré-cadastrado (sem senha, inativo para login até ativação).
+        if (!await _roleManager.RoleExistsAsync(VetAppRoles.Proprietario))
+        {
+            await _roleManager.CreateAsync(new IdentityRole<Guid>(VetAppRoles.Proprietario));
+        }
+
+        var novoId = Guid.NewGuid();
+        var userNameInterno = emailTrim ?? $"pendente.{telefoneNormalizado}.{novoId:N}@pendente.vetapp.local";
+
+        var novoUsuario = new ApplicationUser
+        {
+            Id = novoId,
+            UserName = userNameInterno,
+            Email = emailTrim,
+            NomeCompleto = nomeTrim,
+            Telefone = telefoneTrim,
+            TelefoneNormalizado = telefoneNormalizado,
+            TipoPerfil = TipoPerfilUsuario.Proprietario,
+            DataCriacaoUtc = DateTimeOffset.UtcNow,
+            Ativo = false,
+            CadastroPendente = true,
+            CadastradoPorVeterinarioId = veterinarioId
+        };
+
+        var createResult = await _userManager.CreateAsync(novoUsuario);
+        if (!createResult.Succeeded)
+        {
+            var mensagem = string.Join(" ", createResult.Errors.Select(e => e.Description));
+            return Result.Failure<ProprietarioPendenteDto>(
+                Error.Validation("Identidade.ErroPreCadastro", string.IsNullOrWhiteSpace(mensagem) ? "Não foi possível pré-cadastrar o proprietário." : mensagem));
+        }
+
+        var roleResult = await _userManager.AddToRoleAsync(novoUsuario, VetAppRoles.Proprietario);
+        if (!roleResult.Succeeded)
+        {
+            await _userManager.DeleteAsync(novoUsuario);
+            return Result.Failure<ProprietarioPendenteDto>(
+                Error.Failure("Identidade.ErroRolePreCadastro", "Não foi possível atribuir o perfil de proprietário ao pré-cadastro."));
+        }
+
+        var perfil = new ProprietarioPerfil
+        {
+            UserId = novoUsuario.Id,
+            NomePropriedade = NormalizarOpcional(request.NomePropriedade, 150),
+            EnderecoPropriedade = NormalizarOpcional(request.EnderecoPropriedade, 300),
+            Cidade = NormalizarOpcional(request.Cidade, 100),
+            Estado = estadoNormalizado
+        };
+
+        _dbContext.ProprietariosPerfis.Add(perfil);
+        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        novoUsuario.ProprietarioPerfil = perfil;
+        return Result.Success(MapearProprietarioPendente(novoUsuario));
+    }
+
+    /// <inheritdoc />
+    public async Task<Result<ProprietarioPendenteDto>> ValidarProprietarioPendenteAsync(
+        Guid proprietarioId,
+        CancellationToken cancellationToken = default)
+    {
+        var user = await _dbContext.Users
+            .AsNoTracking()
+            .Include(u => u.ProprietarioPerfil)
+            .FirstOrDefaultAsync(
+                u => u.Id == proprietarioId && u.TipoPerfil == TipoPerfilUsuario.Proprietario,
+                cancellationToken);
+
+        if (user is null)
+        {
+            return Result.Failure<ProprietarioPendenteDto>(
+                Error.NotFound("Identidade.ProprietarioNaoEncontrado", "Proprietário não encontrado."));
+        }
+
+        if (!user.CadastroPendente)
+        {
+            return Result.Failure<ProprietarioPendenteDto>(
+                Error.Conflict(
+                    "Identidade.ProprietarioJaCadastrado",
+                    "Este proprietário já ativou sua conta no VetApp. Solicite a ele que cadastre o animal e compartilhe o código de acesso."));
+        }
+
+        return Result.Success(MapearProprietarioPendente(user));
+    }
+
+    /// <inheritdoc />
+    public async Task<Result<IReadOnlyList<ProprietarioPendenteDto>>> ListarProprietariosPendentesPorVeterinarioAsync(
+        Guid veterinarioId,
+        CancellationToken cancellationToken = default)
+    {
+        var usuarios = await _dbContext.Users
+            .AsNoTracking()
+            .Include(u => u.ProprietarioPerfil)
+            .Where(u => u.CadastroPendente
+                        && u.TipoPerfil == TipoPerfilUsuario.Proprietario
+                        && u.CadastradoPorVeterinarioId == veterinarioId)
+            .OrderBy(u => u.NomeCompleto)
+            .ToListAsync(cancellationToken);
+
+        IReadOnlyList<ProprietarioPendenteDto> lista = usuarios
+            .Select(MapearProprietarioPendente)
+            .ToList();
+
+        return Result.Success(lista);
+    }
+
+    private static ProprietarioPendenteDto MapearProprietarioPendente(ApplicationUser user) =>
+        new(
+            Id: user.Id,
+            NomeCompleto: user.NomeCompleto,
+            Telefone: user.Telefone,
+            Email: user.Email,
+            NomePropriedade: user.ProprietarioPerfil?.NomePropriedade,
+            Cidade: user.ProprietarioPerfil?.Cidade,
+            Estado: user.ProprietarioPerfil?.Estado,
+            CadastroPendente: user.CadastroPendente);
+
+    private static string? NormalizarOpcional(string? valor, int maxLength)
+    {
+        if (string.IsNullOrWhiteSpace(valor))
+        {
+            return null;
+        }
+
+        var trimmed = valor.Trim();
+        return trimmed.Length <= maxLength ? trimmed : trimmed[..maxLength];
     }
 }

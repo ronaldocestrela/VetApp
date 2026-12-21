@@ -4,6 +4,7 @@ using VetApp.Api.Extensions;
 using VetApp.Modules.Animais.Services;
 using VetApp.Shared.Contracts.Animais;
 using VetApp.Shared.Contracts.Identidade;
+using VetApp.Shared.Contracts.Modules;
 
 namespace VetApp.Api.Endpoints;
 
@@ -33,11 +34,32 @@ public static class AnimaisEndpoints
             .Produces(StatusCodes.Status401Unauthorized)
             .Produces(StatusCodes.Status403Forbidden);
 
+        group.MapPost("/veterinario", CriarAnimalPeloVeterinarioAsync)
+            .RequireAuthorization(policy => policy.RequireRole(VetAppRoles.Veterinario))
+            .WithName("CriarAnimalPeloVeterinario")
+            .WithSummary("Cadastra um novo animal pelo veterinário vinculado a um proprietário pendente.")
+            .WithDescription("Pré-cadastra ou reutiliza um proprietário pendente de ativação, cria o animal e concede acesso clínico automático ao veterinário autor.")
+            .Produces<AnimalDto>(StatusCodes.Status201Created)
+            .Produces<ProblemDetails>(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status403Forbidden)
+            .Produces<ProblemDetails>(StatusCodes.Status404NotFound)
+            .Produces<ProblemDetails>(StatusCodes.Status409Conflict);
+
+        group.MapGet("/proprietarios-pendentes", ListarProprietariosPendentesAsync)
+            .RequireAuthorization(policy => policy.RequireRole(VetAppRoles.Veterinario))
+            .WithName("ListarProprietariosPendentes")
+            .WithSummary("Lista os proprietários pré-cadastrados (pendentes) pelo veterinário autenticado.")
+            .WithDescription("Permite reutilizar proprietários pendentes ao cadastrar múltiplos animais da mesma propriedade.")
+            .Produces<IReadOnlyList<ProprietarioPendenteDto>>(StatusCodes.Status200OK)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status403Forbidden);
+
         group.MapPut("/{id:guid}", AtualizarAnimalAsync)
-            .RequireAuthorization(policy => policy.RequireRole(VetAppRoles.Proprietario))
+            .RequireAuthorization(policy => policy.RequireRole(VetAppRoles.Proprietario, VetAppRoles.Veterinario))
             .WithName("AtualizarAnimal")
-            .WithSummary("Atualiza os dados cadastrais de um animal do proprietário.")
-            .WithDescription("Permite ao proprietário dono atualizar os dados cadastrais de um animal ativo.")
+            .WithSummary("Atualiza os dados cadastrais de um animal.")
+            .WithDescription("Permite ao proprietário dono atualizar os dados do animal, ou ao veterinário autor enquanto o proprietário estiver com cadastro pendente.")
             .Produces<AnimalDto>(StatusCodes.Status200OK)
             .Produces<ProblemDetails>(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status401Unauthorized)
@@ -45,10 +67,10 @@ public static class AnimaisEndpoints
             .Produces<ProblemDetails>(StatusCodes.Status404NotFound);
 
         group.MapDelete("/{id:guid}", InativarAnimalAsync)
-            .RequireAuthorization(policy => policy.RequireRole(VetAppRoles.Proprietario))
+            .RequireAuthorization(policy => policy.RequireRole(VetAppRoles.Proprietario, VetAppRoles.Veterinario))
             .WithName("InativarAnimal")
-            .WithSummary("Inativa logicamente (soft delete) um animal do proprietário.")
-            .WithDescription("Marca o animal como inativo, ocultando-o das consultas padrão sem remover o histórico do banco.")
+            .WithSummary("Inativa logicamente (soft delete) um animal.")
+            .WithDescription("Marca o animal como inativo. Permitido ao proprietário dono ou ao veterinário autor enquanto o proprietário estiver com cadastro pendente.")
             .Produces(StatusCodes.Status204NoContent)
             .Produces(StatusCodes.Status401Unauthorized)
             .Produces<ProblemDetails>(StatusCodes.Status403Forbidden)
@@ -94,6 +116,41 @@ public static class AnimaisEndpoints
             : result.ToHttpResult();
     }
 
+    private static async Task<IResult> CriarAnimalPeloVeterinarioAsync(
+        [FromBody] CriarAnimalPeloVeterinarioRequest request,
+        ClaimsPrincipal user,
+        IAnimaisService animaisService,
+        CancellationToken cancellationToken)
+    {
+        var usuario = user.ExtrairUsuarioAutenticado();
+        if (usuario.IsFailure)
+        {
+            return usuario.ToHttpResult();
+        }
+
+        var result = await animaisService.CriarAnimalPeloVeterinarioAsync(usuario.Value.UserId, request, cancellationToken);
+        return result.IsSuccess
+            ? result.ToCreatedHttpResult($"/api/v1/animais/{result.Value.Id}")
+            : result.ToHttpResult();
+    }
+
+    private static async Task<IResult> ListarProprietariosPendentesAsync(
+        ClaimsPrincipal user,
+        IIdentidadeModuleApi identidadeModuleApi,
+        CancellationToken cancellationToken)
+    {
+        var usuario = user.ExtrairUsuarioAutenticado();
+        if (usuario.IsFailure)
+        {
+            return usuario.ToHttpResult();
+        }
+
+        var result = await identidadeModuleApi.ListarProprietariosPendentesPorVeterinarioAsync(
+            usuario.Value.UserId,
+            cancellationToken);
+        return result.ToHttpResult();
+    }
+
     private static async Task<IResult> AtualizarAnimalAsync(
         Guid id,
         [FromBody] AtualizarAnimalRequest request,
@@ -107,7 +164,12 @@ public static class AnimaisEndpoints
             return usuario.ToHttpResult();
         }
 
-        var result = await animaisService.AtualizarAnimalAsync(id, usuario.Value.UserId, request, cancellationToken);
+        var result = await animaisService.AtualizarAnimalAsync(
+            id,
+            usuario.Value.UserId,
+            request,
+            usuario.Value.Role,
+            cancellationToken);
         return result.ToHttpResult();
     }
 
@@ -123,7 +185,11 @@ public static class AnimaisEndpoints
             return usuario.ToHttpResult();
         }
 
-        var result = await animaisService.InativarAnimalAsync(id, usuario.Value.UserId, cancellationToken);
+        var result = await animaisService.InativarAnimalAsync(
+            id,
+            usuario.Value.UserId,
+            usuario.Value.Role,
+            cancellationToken);
         return result.ToHttpResult();
     }
 

@@ -18,6 +18,11 @@ public sealed class Animal
     public Guid ProprietarioId { get; set; }
 
     /// <summary>
+    /// Identificador do médico veterinário que cadastrou o animal em nome de um proprietário pendente, quando aplicável.
+    /// </summary>
+    public Guid? CadastradoPorVeterinarioId { get; set; }
+
+    /// <summary>
     /// Nome ou identificação do animal (obrigatório, máximo de 100 caracteres).
     /// </summary>
     public string Nome { get; set; } = string.Empty;

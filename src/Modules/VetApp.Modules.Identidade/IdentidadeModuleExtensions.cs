@@ -44,7 +44,8 @@ public static class IdentidadeModuleExtensions
         services
             .AddIdentityCore<ApplicationUser>(options =>
             {
-                options.User.RequireUniqueEmail = true;
+                // Permite pré-cadastro de proprietários pendentes sem e-mail; unicidade de e-mail é validada explicitamente em AuthService e IdentidadeModuleApi.
+                options.User.RequireUniqueEmail = false;
                 options.Password.RequiredLength = 8;
                 options.Password.RequireDigit = true;
                 options.Password.RequireLowercase = true;

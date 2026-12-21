@@ -82,6 +82,9 @@ public sealed class AnimaisDbContext : DbContext
 
             entity.HasIndex(a => new { a.ProprietarioId, a.Ativo })
                 .HasDatabaseName("IX_Animais_ProprietarioId_Ativo");
+
+            entity.HasIndex(a => a.CadastradoPorVeterinarioId)
+                .HasDatabaseName("IX_Animais_CadastradoPorVeterinarioId");
         });
     }
 }

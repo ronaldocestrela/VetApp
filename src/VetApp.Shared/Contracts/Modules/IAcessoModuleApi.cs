@@ -29,4 +29,19 @@ public interface IAcessoModuleApi
     Task<Result<IReadOnlyList<Guid>>> ListarAnimaisAutorizadosAsync(
         Guid veterinarioId,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Concede automaticamente acesso ativo ao médico veterinário para um animal recém-cadastrado por ele
+    /// em nome de um proprietário pendente (operação idempotente).
+    /// </summary>
+    /// <param name="animalId">Identificador único do animal cadastrado.</param>
+    /// <param name="proprietarioId">Identificador único do proprietário pendente vinculado ao animal.</param>
+    /// <param name="veterinarioId">Identificador único do médico veterinário.</param>
+    /// <param name="cancellationToken">Token de cancelamento da operação.</param>
+    /// <returns><see cref="Result"/> indicando sucesso da concessão.</returns>
+    Task<Result> ConcederAcessoAutomaticoAsync(
+        Guid animalId,
+        Guid proprietarioId,
+        Guid veterinarioId,
+        CancellationToken cancellationToken = default);
 }

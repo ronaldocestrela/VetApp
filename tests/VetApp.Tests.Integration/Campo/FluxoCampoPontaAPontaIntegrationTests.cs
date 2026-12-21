@@ -381,6 +381,24 @@ public sealed class FluxoCampoPontaAPontaIntegrationTests
         public Task<int> ContarRascunhosPorStatusAsync(Guid veterinarioId, StatusSincronizacao status, CancellationToken cancellationToken = default)
             => Task.FromResult(_rascunhos.Values.Count(r => r.VeterinarioId == veterinarioId && r.Status == status));
 
+        public Task SalvarAnimalPendenteAsync(AnimalPendenteOfflineDto animal, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+
+        public Task<AnimalPendenteOfflineDto?> ObterAnimalPendentePorIdAsync(Guid localAnimalId, CancellationToken cancellationToken = default)
+            => Task.FromResult<AnimalPendenteOfflineDto?>(null);
+
+        public Task<IReadOnlyList<AnimalPendenteOfflineDto>> ListarAnimaisPendentesAsync(Guid veterinarioId, StatusSincronizacao? filtroStatus = null, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<AnimalPendenteOfflineDto>>([]);
+
+        public Task RemoverAnimalPendenteAsync(Guid localAnimalId, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+
+        public Task SalvarCacheProprietariosPendentesAsync(Guid veterinarioId, IReadOnlyList<ProprietarioPendenteDto> proprietarios, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+
+        public Task<IReadOnlyList<ProprietarioPendenteDto>> ListarCacheProprietariosPendentesAsync(Guid veterinarioId, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<ProprietarioPendenteDto>>([]);
+
         public Task LimparDadosVeterinarioAsync(Guid veterinarioId, bool incluirRascunhosNaoSincronizados, CancellationToken cancellationToken = default)
         {
             _pacientes.Remove(veterinarioId);

@@ -33,6 +33,7 @@ builder.Services.AddHttpClient("VetApp.Api", client =>
 builder.Services.AddScoped(sp => sp.GetRequiredService<IHttpClientFactory>().CreateClient("VetApp.Api"));
 builder.Services.AddScoped<AuthApiClient>();
 builder.Services.AddScoped<AnimaisApiClient>();
+builder.Services.AddScoped<IAnimaisApiClient>(sp => sp.GetRequiredService<AnimaisApiClient>());
 builder.Services.AddScoped<VacinacaoApiClient>();
 builder.Services.AddScoped<AcessoApiClient>();
 builder.Services.AddScoped<AtendimentoClinicoApiClient>();

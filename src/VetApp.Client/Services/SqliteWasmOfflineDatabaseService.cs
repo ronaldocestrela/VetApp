@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.JSInterop;
+using VetApp.Shared.Contracts.Identidade;
 using VetApp.Shared.Contracts.Offline;
 
 namespace VetApp.Client.Services;
@@ -166,6 +167,122 @@ public sealed class SqliteWasmOfflineDatabaseService : IOfflineDatabaseService
             cancellationToken,
             veterinarioId.ToString(),
             (int)status);
+    }
+
+    /// <inheritdoc />
+    public async Task SalvarAnimalPendenteAsync(
+        AnimalPendenteOfflineDto animal,
+        CancellationToken cancellationToken = default)
+    {
+        var payloadJson = JsonSerializer.Serialize(animal, JsonOptions);
+        var registro = new
+        {
+            localAnimalId = animal.LocalAnimalId.ToString(),
+            veterinarioId = animal.VeterinarioId.ToString(),
+            status = (int)animal.Status,
+            payloadJson,
+            atualizadoEmUtc = animal.AtualizadoEmUtc.ToString("O"),
+            ultimoErro = animal.UltimoErroSincronizacao,
+            animalRemotoId = animal.AnimalRemotoId?.ToString()
+        };
+
+        await _jsRuntime.InvokeVoidAsync("vetAppOffline.salvarAnimalPendente", cancellationToken, registro);
+    }
+
+    /// <inheritdoc />
+    public async Task<AnimalPendenteOfflineDto?> ObterAnimalPendentePorIdAsync(
+        Guid localAnimalId,
+        CancellationToken cancellationToken = default)
+    {
+        var json = await _jsRuntime.InvokeAsync<string?>(
+            "vetAppOffline.obterAnimalPendentePorId",
+            cancellationToken,
+            localAnimalId.ToString());
+
+        return string.IsNullOrWhiteSpace(json)
+            ? null
+            : JsonSerializer.Deserialize<AnimalPendenteOfflineDto>(json, JsonOptions);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<AnimalPendenteOfflineDto>> ListarAnimaisPendentesAsync(
+        Guid veterinarioId,
+        StatusSincronizacao? filtroStatus = null,
+        CancellationToken cancellationToken = default)
+    {
+        object? statusArg = filtroStatus.HasValue ? (int)filtroStatus.Value : null;
+        var payloads = await _jsRuntime.InvokeAsync<string[]>(
+            "vetAppOffline.listarAnimaisPendentes",
+            cancellationToken,
+            veterinarioId.ToString(),
+            statusArg);
+
+        var lista = new List<AnimalPendenteOfflineDto>(payloads.Length);
+        foreach (var json in payloads)
+        {
+            var dto = JsonSerializer.Deserialize<AnimalPendenteOfflineDto>(json, JsonOptions);
+            if (dto is not null)
+            {
+                lista.Add(dto);
+            }
+        }
+
+        return lista;
+    }
+
+    /// <inheritdoc />
+    public async Task RemoverAnimalPendenteAsync(
+        Guid localAnimalId,
+        CancellationToken cancellationToken = default)
+    {
+        await _jsRuntime.InvokeVoidAsync(
+            "vetAppOffline.removerAnimalPendente",
+            cancellationToken,
+            localAnimalId.ToString());
+    }
+
+    /// <inheritdoc />
+    public async Task SalvarCacheProprietariosPendentesAsync(
+        Guid veterinarioId,
+        IReadOnlyList<ProprietarioPendenteDto> proprietarios,
+        CancellationToken cancellationToken = default)
+    {
+        var agoraIso = DateTime.UtcNow.ToString("O");
+        var itensJs = proprietarios.Select(p => new
+        {
+            proprietarioId = p.Id.ToString(),
+            payloadJson = JsonSerializer.Serialize(p, JsonOptions),
+            atualizadoEmUtc = agoraIso
+        }).ToArray();
+
+        await _jsRuntime.InvokeVoidAsync(
+            "vetAppOffline.salvarCacheProprietariosPendentes",
+            cancellationToken,
+            veterinarioId.ToString(),
+            itensJs);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<ProprietarioPendenteDto>> ListarCacheProprietariosPendentesAsync(
+        Guid veterinarioId,
+        CancellationToken cancellationToken = default)
+    {
+        var payloads = await _jsRuntime.InvokeAsync<string[]>(
+            "vetAppOffline.listarCacheProprietariosPendentes",
+            cancellationToken,
+            veterinarioId.ToString());
+
+        var lista = new List<ProprietarioPendenteDto>(payloads.Length);
+        foreach (var json in payloads)
+        {
+            var dto = JsonSerializer.Deserialize<ProprietarioPendenteDto>(json, JsonOptions);
+            if (dto is not null)
+            {
+                lista.Add(dto);
+            }
+        }
+
+        return lista;
     }
 
     /// <inheritdoc />

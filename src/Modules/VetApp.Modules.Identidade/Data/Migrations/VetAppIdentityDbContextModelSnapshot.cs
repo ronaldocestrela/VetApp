@@ -168,6 +168,14 @@ namespace VetApp.Modules.Identidade.Data.Migrations
                         .HasColumnType("bit")
                         .HasDefaultValue(true);
 
+                    b.Property<Guid?>("CadastradoPorVeterinarioId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("CadastroPendente")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("ConcurrencyStamp")
                         .IsConcurrencyToken()
                         .HasColumnType("nvarchar(max)");
@@ -218,6 +226,13 @@ namespace VetApp.Modules.Identidade.Data.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
 
+                    b.Property<string>("TelefoneNormalizado")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("");
+
                     b.Property<int>("TipoPerfil")
                         .HasColumnType("int");
 
@@ -230,6 +245,9 @@ namespace VetApp.Modules.Identidade.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CadastradoPorVeterinarioId")
+                        .HasDatabaseName("IX_AspNetUsers_CadastradoPorVeterinarioId");
+
                     b.HasIndex("NormalizedEmail")
                         .HasDatabaseName("EmailIndex");
 
@@ -237,6 +255,9 @@ namespace VetApp.Modules.Identidade.Data.Migrations
                         .IsUnique()
                         .HasDatabaseName("UserNameIndex")
                         .HasFilter("[NormalizedUserName] IS NOT NULL");
+
+                    b.HasIndex("TelefoneNormalizado")
+                        .HasDatabaseName("IX_AspNetUsers_TelefoneNormalizado");
 
                     b.ToTable("AspNetUsers", "identity");
                 });
