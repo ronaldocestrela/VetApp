@@ -1,0 +1,164 @@
+name: CI/CD — Build, Test & Deploy (VetApp)
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: vetapp-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_VERSION: "10.0.x"
+  REGISTRY: ghcr.io
+
+jobs:
+  # ============================================================================
+  # 1. CI — Build e execução completa da suíte de testes (Unit + Integration)
+  # ============================================================================
+  test:
+    name: Build & Testes (.NET 10)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout do repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar .NET SDK ${{ env.DOTNET_VERSION }}
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Restaurar dependências
+        run: dotnet restore VetApp.sln
+
+      - name: Compilar solução (Release)
+        run: dotnet build VetApp.sln -c Release --no-restore
+
+      - name: Executar toda a suíte de testes (Unit + Integration)
+        run: dotnet test VetApp.sln -c Release --no-build --verbosity normal
+
+  # ============================================================================
+  # 2. Build das imagens Docker e publicação no GHCR (apenas push em main/manual)
+  # ============================================================================
+  build-and-push:
+    name: Build & Push Docker Images
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    outputs:
+      image_tag: ${{ steps.vars.outputs.image_tag }}
+      ghcr_owner: ${{ steps.vars.outputs.ghcr_owner }}
+
+    steps:
+      - name: Checkout do repositório
+        uses: actions/checkout@v4
+
+      - name: Definir tag da imagem e owner em minúsculas
+        id: vars
+        run: |
+          echo "image_tag=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          echo "ghcr_owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+
+      - name: Configurar Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login no GitHub Container Registry (GHCR)
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build & Push — VetApp.Api
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: src/VetApp.Api/Dockerfile
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ steps.vars.outputs.ghcr_owner }}/vetapp-api:${{ steps.vars.outputs.image_tag }}
+            ${{ env.REGISTRY }}/${{ steps.vars.outputs.ghcr_owner }}/vetapp-api:latest
+          cache-from: type=gha,scope=vetapp-api
+          cache-to: type=gha,mode=max,scope=vetapp-api
+
+      - name: Build & Push — VetApp.Client (Blazor WASM + Caddy)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: src/VetApp.Client/Dockerfile
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ steps.vars.outputs.ghcr_owner }}/vetapp-client:${{ steps.vars.outputs.image_tag }}
+            ${{ env.REGISTRY }}/${{ steps.vars.outputs.ghcr_owner }}/vetapp-client:latest
+          cache-from: type=gha,scope=vetapp-client
+          cache-to: type=gha,mode=max,scope=vetapp-client
+
+  # ============================================================================
+  # 3. CD — Deploy na VPS via SSH + Docker Compose
+  # ============================================================================
+  deploy:
+    name: Deploy em Produção (VPS)
+    needs: build-and-push
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment: production
+
+    steps:
+      - name: Checkout do repositório
+        uses: actions/checkout@v4
+
+      - name: Enviar arquivos Docker Compose para a VPS
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          port: ${{ secrets.VPS_PORT }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          source: "docker-compose.prod.yml,docker-compose.ghcr.yml"
+          target: ${{ secrets.VPS_APP_DIR }}
+
+      - name: Executar atualização na VPS via SSH
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_OWNER: ${{ needs.build-and-push.outputs.ghcr_owner }}
+          APP_VERSION: ${{ needs.build-and-push.outputs.image_tag }}
+          APP_DIR: ${{ secrets.VPS_APP_DIR }}
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          port: ${{ secrets.VPS_PORT }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          envs: GHCR_TOKEN,GHCR_USER,GHCR_OWNER,APP_VERSION,APP_DIR
+          script: |
+            set -euo pipefail
+            cd "$APP_DIR"
+
+            echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+
+            # Baixa as novas imagens da versão exata (SHA) e recria apenas o que mudou
+            GHCR_OWNER="$GHCR_OWNER" APP_VERSION="$APP_VERSION" \
+              docker compose -f docker-compose.prod.yml -f docker-compose.ghcr.yml --env-file .env pull api client
+
+            GHCR_OWNER="$GHCR_OWNER" APP_VERSION="$APP_VERSION" \
+              docker compose -f docker-compose.prod.yml -f docker-compose.ghcr.yml --env-file .env up -d --remove-orphans
+
+            # Verifica o estado dos containers e healthchecks
+            echo "Aguardando healthchecks..."
+            sleep 10
+            docker compose -f docker-compose.prod.yml -f docker-compose.ghcr.yml ps
+
+            # Limpa imagens antigas não utilizadas (mantém volumes intactos)
+            docker image prune -f
+            docker logout ghcr.io

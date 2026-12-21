@@ -1,0 +1,19 @@
+# ==============================================================================
+# VetApp — Docker Compose Override para GitHub Container Registry (GHCR)
+# ==============================================================================
+# Utilizado no deploy automatizado (GitHub Actions) para baixar imagens
+# pré-compiladas do GHCR na VPS sem compilar .NET no servidor de produção.
+#
+# Uso na VPS:
+#   GHCR_OWNER=seu-usuario-github APP_VERSION=sha-xxxxxxx \
+#     docker compose -f docker-compose.prod.yml -f docker-compose.ghcr.yml --env-file .env pull api client
+#   GHCR_OWNER=seu-usuario-github APP_VERSION=sha-xxxxxxx \
+#     docker compose -f docker-compose.prod.yml -f docker-compose.ghcr.yml --env-file .env up -d --remove-orphans
+# ==============================================================================
+
+services:
+  api:
+    image: ghcr.io/${GHCR_OWNER:?Defina GHCR_OWNER (usuario/org do GitHub em minusculas)}/vetapp-api:${APP_VERSION:-latest}
+
+  client:
+    image: ghcr.io/${GHCR_OWNER:?Defina GHCR_OWNER (usuario/org do GitHub em minusculas)}/vetapp-client:${APP_VERSION:-latest}

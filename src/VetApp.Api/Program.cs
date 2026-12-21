@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.HttpOverrides;
 using Scalar.AspNetCore;
 using VetApp.Api.Configuration;
 using VetApp.Api.Endpoints;
@@ -14,6 +15,16 @@ EnvironmentConfigurationExtensions.LoadDotEnvIfPresent();
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddVetAppEnvironmentConfiguration();
+
+// Permite que a API reconheça o esquema HTTPS e o IP real encaminhados pelo Caddy/Cloudflare
+// na rede interna do Docker, evitando redirecionamentos HTTP->HTTPS indevidos em produção.
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    // O container da API fica isolado em rede interna (vetapp_prod_internal) acessível apenas pelo Caddy.
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
 
 // Composição dos módulos do Monólito Modular via DI padrão do .NET.
 builder.Services.AddIdentidadeModule(
@@ -66,6 +77,7 @@ if (app.Environment.IsDevelopment())
     });
 }
 
+app.UseForwardedHeaders();
 app.UseHttpsRedirection();
 app.UseCors(EnvironmentConfigurationExtensions.DefaultCorsPolicyName);
 app.UseAuthentication();
