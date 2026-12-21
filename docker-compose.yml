@@ -1,6 +1,7 @@
 services:
   sqlserver:
-    image: mcr.microsoft.com/mssql/server:2025-latest
+    # Tag fixada em Ubuntu 22.04 para contornar crash intermitente do SQLPAL/lsass na base Ubuntu 24.04 (mssql-docker#977)
+    image: mcr.microsoft.com/mssql/server:2025-CU11-GDR1-ubuntu-22.04
     container_name: vetapp-sqlserver-2025
     restart: unless-stopped
     environment:
