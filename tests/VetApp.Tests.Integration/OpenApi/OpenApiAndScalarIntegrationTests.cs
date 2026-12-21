@@ -76,4 +76,122 @@ public sealed class OpenApiAndScalarIntegrationTests : IClassFixture<VetAppWebAp
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
+
+    /// <summary>
+    /// Audita todos os endpoints expostos no documento OpenAPI para garantir descrição,
+    /// respostas HTTP documentadas e exemplos de payload nos contratos de entrada e saída.
+    /// </summary>
+    [Fact]
+    public async Task GetOpenApiDocument_TodosOsEndpointsDevemPossuirDescricaoRespostasEExemplosDePayload()
+    {
+        var response = await _client.GetAsync("/openapi/v1.json");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var json = await response.Content.ReadAsStringAsync();
+        using var document = JsonDocument.Parse(json);
+        var root = document.RootElement;
+
+        var paths = root.GetProperty("paths");
+        var schemas = root.GetProperty("components").GetProperty("schemas");
+        var metodosHttp = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "get", "post", "put", "delete", "patch"
+        };
+
+        var totalOperacoes = 0;
+
+        foreach (var path in paths.EnumerateObject())
+        {
+            foreach (var operacao in path.Value.EnumerateObject())
+            {
+                if (!metodosHttp.Contains(operacao.Name))
+                {
+                    continue;
+                }
+
+                totalOperacoes++;
+
+                Assert.True(
+                    operacao.Value.TryGetProperty("summary", out var summary) && !string.IsNullOrWhiteSpace(summary.GetString()),
+                    $"Endpoint {operacao.Name.ToUpperInvariant()} {path.Name} não possui summary no OpenAPI.");
+
+                Assert.True(
+                    operacao.Value.TryGetProperty("description", out var description) && !string.IsNullOrWhiteSpace(description.GetString()),
+                    $"Endpoint {operacao.Name.ToUpperInvariant()} {path.Name} não possui description no OpenAPI.");
+
+                Assert.True(
+                    operacao.Value.TryGetProperty("responses", out var responses) && responses.EnumerateObject().Any(),
+                    $"Endpoint {operacao.Name.ToUpperInvariant()} {path.Name} não possui respostas HTTP documentadas.");
+
+                if (operacao.Value.TryGetProperty("requestBody", out var requestBody)
+                    && requestBody.TryGetProperty("content", out var content)
+                    && content.TryGetProperty("application/json", out var jsonMedia)
+                    && jsonMedia.TryGetProperty("schema", out var requestSchema))
+                {
+                    Assert.True(
+                        SchemaPossuiExemplo(requestSchema, schemas),
+                        $"Endpoint {operacao.Name.ToUpperInvariant()} {path.Name} não possui exemplo de payload no requestBody.");
+                }
+            }
+        }
+
+        Assert.True(totalOperacoes >= 19, $"Esperava-se ao menos 19 operações documentadas no OpenAPI, encontrado: {totalOperacoes}.");
+
+        string[] schemasRespostaEsperados =
+        [
+            "ApiHealthResponse",
+            "AuthResponseDto",
+            "UsuarioMeDto",
+            "AnimalDto",
+            "RegistroVacinaDto",
+            "ConviteAcessoDto",
+            "AcessoVeterinarioDto",
+            "PacienteAutorizadoDto",
+            "AtendimentoClinicoResumoDto",
+            "AtendimentoClinicoDetalheDto"
+        ];
+
+        foreach (var schemaName in schemasRespostaEsperados)
+        {
+            Assert.True(
+                schemas.TryGetProperty(schemaName, out var schemaElement) && PossuiPropriedadeExemplo(schemaElement),
+                $"Schema de resposta '{schemaName}' não possui exemplo de payload no OpenAPI.");
+        }
+    }
+
+    private static bool SchemaPossuiExemplo(JsonElement schemaElement, JsonElement componentsSchemas)
+    {
+        if (PossuiPropriedadeExemplo(schemaElement))
+        {
+            return true;
+        }
+
+        if (schemaElement.TryGetProperty("$ref", out var refProp))
+        {
+            var refValue = refProp.GetString();
+            const string prefix = "#/components/schemas/";
+            if (!string.IsNullOrEmpty(refValue) && refValue.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                var targetName = refValue[prefix.Length..];
+                if (componentsSchemas.TryGetProperty(targetName, out var targetSchema))
+                {
+                    return PossuiPropriedadeExemplo(targetSchema);
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static bool PossuiPropriedadeExemplo(JsonElement schemaElement)
+    {
+        if (schemaElement.TryGetProperty("example", out _))
+        {
+            return true;
+        }
+
+        return schemaElement.TryGetProperty("examples", out var examples)
+            && examples.ValueKind == JsonValueKind.Array
+            && examples.GetArrayLength() > 0;
+    }
 }

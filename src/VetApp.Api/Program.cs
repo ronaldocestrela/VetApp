@@ -40,10 +40,11 @@ builder.Services.AddAcessoModule(
 builder.Services.AddAtendimentoClinicoModule(
     connectionStringFactory: sp => sp.GetRequiredService<EnvironmentSettings>().DbConnectionString);
 
-// OpenAPI nativo do .NET 10 com esquema de segurança Bearer JWT para o Scalar.
+// OpenAPI nativo do .NET 10 com esquema de segurança Bearer JWT e exemplos de payload para o Scalar.
 builder.Services.AddOpenApi("v1", options =>
 {
     options.AddDocumentTransformer<BearerSecuritySchemeTransformer>();
+    options.AddSchemaTransformer<PayloadExamplesSchemaTransformer>();
 });
 
 var app = builder.Build();

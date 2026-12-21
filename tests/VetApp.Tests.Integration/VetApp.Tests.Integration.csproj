@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\VetApp.Api\VetApp.Api.csproj" />
+    <ProjectReference Include="..\..\src\VetApp.Client\VetApp.Client.csproj" />
     <ProjectReference Include="..\..\src\Modules\VetApp.Modules.Animais\VetApp.Modules.Animais.csproj" />
     <ProjectReference Include="..\..\src\Modules\VetApp.Modules.AtendimentoClinico\VetApp.Modules.AtendimentoClinico.csproj" />
     <ProjectReference Include="..\..\src\Modules\VetApp.Modules.Identidade\VetApp.Modules.Identidade.csproj" />

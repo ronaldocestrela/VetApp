@@ -234,14 +234,14 @@ Este documento especifica em profundidade cada fase, tarefa macro e subtarefa pa
 *Objetivo: Auditar qualidade técnica, segurança, documentação e experiência real em dispositivos móveis.*
 
 ### 7.1. Auditoria Técnica e Testes
-* [ ] Executar **100% da suíte de testes** (`dotnet test`) cobrindo projetos **xUnit** e **NUnit** com zero falhas.
-* [ ] Verificar build em modo `Release` (`dotnet build -c Release`) sem erros e sem warnings de documentação XML ausente (`CS1591`).
-* [ ] Revisar interface do **Scalar** garantindo que todos os endpoints possuam descrição, exemplos de payload e respostas HTTP documentadas.
-* [ ] Executar busca no repositório garantindo zero credenciais/chaves fora do `.env`.
+* [x] Executar **100% da suíte de testes** (`dotnet test`) cobrindo projetos **xUnit** e **NUnit** com zero falhas.
+* [x] Verificar build em modo `Release` (`dotnet build -c Release`) sem erros e sem warnings de documentação XML ausente (`CS1591`).
+* [x] Revisar interface do **Scalar** garantindo que todos os endpoints possuam descrição, exemplos de payload e respostas HTTP documentadas.
+* [x] Executar busca no repositório garantindo zero credenciais/chaves fora do `.env`.
 
 ### 7.2. Teste de Campo Ponta a Ponta (Mobile)
 * [ ] Testar instalação do PWA em navegador **Android (Chrome)** e **iOS (Safari)** via "Adicionar à tela inicial".
-* [ ] Validar fluxo completo:
+* [x] Validar fluxo completo:
   1. Cadastro do Proprietário → Cadastro de um Animal (ex.: Equino ou Bovino).
   2. Registro de uma Vacina/Vermífugo.
   3. Geração de Código de Acesso.
