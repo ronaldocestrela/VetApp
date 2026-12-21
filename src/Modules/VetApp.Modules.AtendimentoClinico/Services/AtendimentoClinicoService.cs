@@ -22,6 +22,7 @@ public sealed class AtendimentoClinicoService : IAtendimentoClinicoService
     private readonly IAcessoModuleApi _acessoModuleApi;
     private readonly IIdentidadeModuleApi _identidadeModuleApi;
     private readonly TimeProvider _timeProvider;
+    private readonly IAtendimentoClinicoPdfGenerator _pdfGenerator;
 
     /// <summary>
     /// Inicializa uma nova instância de <see cref="AtendimentoClinicoService"/>.
@@ -31,18 +32,21 @@ public sealed class AtendimentoClinicoService : IAtendimentoClinicoService
     /// <param name="acessoModuleApi">Contrato público do módulo de Acesso.</param>
     /// <param name="identidadeModuleApi">Contrato público do módulo de Identidade.</param>
     /// <param name="timeProvider">Provedor determinístico de data/hora UTC.</param>
+    /// <param name="pdfGenerator">Gerador de PDF da ficha clínica (opcional em testes unitários que não exercitam PDF).</param>
     public AtendimentoClinicoService(
         AtendimentoClinicoDbContext dbContext,
         IAnimaisModuleApi animaisModuleApi,
         IAcessoModuleApi acessoModuleApi,
         IIdentidadeModuleApi identidadeModuleApi,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        IAtendimentoClinicoPdfGenerator? pdfGenerator = null)
     {
         _dbContext = dbContext;
         _animaisModuleApi = animaisModuleApi;
         _acessoModuleApi = acessoModuleApi;
         _identidadeModuleApi = identidadeModuleApi;
         _timeProvider = timeProvider;
+        _pdfGenerator = pdfGenerator ?? new QuestPdfAtendimentoClinicoGenerator();
     }
 
     /// <inheritdoc />
@@ -272,6 +276,26 @@ public sealed class AtendimentoClinicoService : IAtendimentoClinicoService
             : new Dictionary<Guid, UsuarioResumoDto>();
 
         return Result.Success(MapearDetalheDto(entidade, animal, usuarios));
+    }
+
+    /// <inheritdoc />
+    public async Task<Result<DocumentoPdfResult>> GerarPdfAsync(
+        Guid id,
+        Guid usuarioId,
+        string role,
+        CancellationToken cancellationToken = default)
+    {
+        var detalheResult = await ObterPorIdAsync(id, usuarioId, role, cancellationToken);
+        if (detalheResult.IsFailure)
+        {
+            return Result.Failure<DocumentoPdfResult>(detalheResult.Error);
+        }
+
+        var detalhe = detalheResult.Value;
+        var bytes = _pdfGenerator.GerarPdf(detalhe);
+        var nomeArquivo = PdfArquivoHelper.GerarNomeArquivo(detalhe.NomeAnimal, detalhe.DataAtendimentoUtc);
+
+        return Result.Success(new DocumentoPdfResult(bytes, nomeArquivo));
     }
 
     private async Task<Result<AnimalResumoDto>> ValidarLeituraAnimalAsync(

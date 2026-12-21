@@ -12,10 +12,15 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.16" />
+    <PackageReference Include="QuestPDF" Version="2026.9.2" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\VetApp.Shared\VetApp.Shared.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\..\logo.jpeg" LogicalName="VetApp.Modules.AtendimentoClinico.Assets.logo.jpeg" />
   </ItemGroup>
 
 </Project>

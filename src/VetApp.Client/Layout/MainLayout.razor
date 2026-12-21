@@ -1,5 +1,14 @@
+@using System.Security.Claims
 @inherits LayoutComponentBase
+@implements IAsyncDisposable
 @inject VetApp.Client.Services.AuthApiClient AuthApiClient
+@inject VetApp.Client.Services.IConnectivityService ConnectivityService
+@inject VetApp.Client.Services.IOfflineDatabaseService OfflineDb
+@inject VetApp.Client.Services.IOfflineSyncService OfflineSyncService
+@inject VetApp.Client.Services.PreferenciasLocalStorageService PreferenciasService
+@inject AuthenticationStateProvider AuthStateProvider
+@inject DialogService DialogService
+@inject NotificationService NotificationService
 @inject NavigationManager Navigation
 
 <RadzenComponents />
@@ -11,9 +20,29 @@
 
     <main>
         <div class="top-row px-4">
-            <AuthorizeView>
-                <Authorized>
-                    <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.75rem">
+            <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.75rem" Wrap="FlexWrap.Wrap">
+                <RadzenBadge BadgeStyle="@(ConnectivityService.IsOnline ? BadgeStyle.Success : BadgeStyle.Warning)"
+                             Variant="Variant.Flat"
+                             Text="@(ConnectivityService.IsOnline ? "Online" : "Offline")"
+                             title="@(ConnectivityService.IsOnline ? "Conexão de rede ativa" : "Sem conexão — operando em modo offline")" />
+
+                <AuthorizeView Roles="@VetAppRoles.Veterinario">
+                    <Authorized>
+                        @if (_pendentesEnvio > 0)
+                        {
+                            <RadzenButton Text="@($"Sincronizar Rascunhos ({_pendentesEnvio})")"
+                                          Icon="sync"
+                                          Size="ButtonSize.Small"
+                                          ButtonStyle="ButtonStyle.Warning"
+                                          Disabled="@(!ConnectivityService.IsOnline || OfflineSyncService.Sincronizando)"
+                                          IsBusy="@OfflineSyncService.Sincronizando"
+                                          Click="@SincronizarManualAsync" />
+                        }
+                    </Authorized>
+                </AuthorizeView>
+
+                <AuthorizeView>
+                    <Authorized>
                         <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">
                             @context.User.Identity?.Name
                         </RadzenText>
@@ -22,15 +51,15 @@
                                       Size="ButtonSize.Small"
                                       ButtonStyle="ButtonStyle.Light"
                                       Click="@SairAsync" />
-                    </RadzenStack>
-                </Authorized>
-                <NotAuthorized>
-                    <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.5rem">
-                        <RadzenLink Path="/login" Text="Entrar" />
-                        <RadzenLink Path="/cadastro" Text="Criar conta" />
-                    </RadzenStack>
-                </NotAuthorized>
-            </AuthorizeView>
+                    </Authorized>
+                    <NotAuthorized>
+                        <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.5rem">
+                            <RadzenLink Path="/login" Text="Entrar" />
+                            <RadzenLink Path="/cadastro" Text="Criar conta" />
+                        </RadzenStack>
+                    </NotAuthorized>
+                </AuthorizeView>
+            </RadzenStack>
         </div>
 
         <article class="content px-4">
@@ -40,9 +69,190 @@
 </div>
 
 @code {
+    private int _pendentesEnvio;
+    private Guid? _veterinarioIdAtual;
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        ConnectivityService.ConnectivityChanged += AoAlterarConectividadeAsync;
+        OfflineSyncService.SyncStateChanged += AoAlterarEstadoSyncAsync;
+        AuthStateProvider.AuthenticationStateChanged += AoAlterarAutenticacao;
+
+        await ConnectivityService.InitializeAsync();
+        await AtualizarContagemPendentesAsync();
+
+        // Caso já inicie online com rascunhos pendentes na fila, sincroniza automaticamente.
+        if (ConnectivityService.IsOnline && _veterinarioIdAtual.HasValue && _pendentesEnvio > 0)
+        {
+            await ExecutarSincronizacaoAsync(silenciosoSeVazio: true);
+        }
+    }
+
+    private async Task AoAlterarConectividadeAsync(bool online)
+    {
+        await InvokeAsync(StateHasChanged);
+
+        if (online)
+        {
+            NotificationService.Notify(NotificationSeverity.Info, "Conexão restaurada", "Dispositivo online novamente.");
+            await AtualizarContagemPendentesAsync();
+            if (_veterinarioIdAtual.HasValue && _pendentesEnvio > 0)
+            {
+                await ExecutarSincronizacaoAsync(silenciosoSeVazio: true);
+            }
+        }
+        else
+        {
+            NotificationService.Notify(NotificationSeverity.Warning, "Modo Offline", "Sem sinal de rede. Rascunhos serão salvos localmente no dispositivo.");
+        }
+    }
+
+    private async Task AoAlterarEstadoSyncAsync()
+    {
+        await AtualizarContagemPendentesAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async void AoAlterarAutenticacao(Task<AuthenticationState> task)
+    {
+        try
+        {
+            await task;
+            await AtualizarContagemPendentesAsync();
+            await InvokeAsync(StateHasChanged);
+        }
+        catch
+        {
+            // Ignora falhas transitórias durante atualização de estado.
+        }
+    }
+
+    private async Task AtualizarContagemPendentesAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+        if (user.Identity?.IsAuthenticated == true && user.IsInRole(VetAppRoles.Veterinario))
+        {
+            var sub = user.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? user.FindFirst("sub")?.Value;
+            if (Guid.TryParse(sub, out var vetId))
+            {
+                _veterinarioIdAtual = vetId;
+                try
+                {
+                    _pendentesEnvio = await OfflineDb.ContarRascunhosPorStatusAsync(vetId, StatusSincronizacao.PendenteEnvio);
+                }
+                catch
+                {
+                    _pendentesEnvio = 0;
+                }
+
+                return;
+            }
+        }
+
+        _veterinarioIdAtual = null;
+        _pendentesEnvio = 0;
+    }
+
+    private Task SincronizarManualAsync() => ExecutarSincronizacaoAsync(silenciosoSeVazio: false);
+
+    private async Task ExecutarSincronizacaoAsync(bool silenciosoSeVazio)
+    {
+        if (!_veterinarioIdAtual.HasValue)
+        {
+            return;
+        }
+
+        var resultado = await OfflineSyncService.SincronizarPendentesAsync(_veterinarioIdAtual.Value);
+        if (resultado.IsFailure)
+        {
+            NotificationService.Notify(NotificationSeverity.Warning, "Sincronização indisponível", resultado.Error.Message);
+            return;
+        }
+
+        var resumo = resultado.Value;
+        if (resumo.RequerReautenticacao)
+        {
+            NotificationService.Notify(
+                NotificationSeverity.Warning,
+                "Sessão expirada",
+                "Seus rascunhos foram preservados no dispositivo. Faça login novamente para enviá-los.");
+            return;
+        }
+
+        if (resumo.Sincronizados > 0)
+        {
+            NotificationService.Notify(
+                NotificationSeverity.Success,
+                "Sincronização concluída",
+                $"{resumo.Sincronizados} ficha(s) clínica(s) enviada(s) com sucesso.");
+        }
+        else if (!silenciosoSeVazio && resumo.Falhas == 0)
+        {
+            NotificationService.Notify(NotificationSeverity.Info, "Fila vazia", "Não há rascunhos pendentes de envio.");
+        }
+
+        if (resumo.Falhas > 0)
+        {
+            NotificationService.Notify(
+                NotificationSeverity.Error,
+                "Alguns rascunhos falharam",
+                string.Join(" | ", resumo.MensagensErro));
+        }
+    }
+
     private async Task SairAsync()
     {
+        await AtualizarContagemPendentesAsync();
+
+        var limparRascunhosNaoSincronizados = true;
+
+        if (_veterinarioIdAtual.HasValue)
+        {
+            var rascunhosEdicao = await OfflineDb.ContarRascunhosPorStatusAsync(_veterinarioIdAtual.Value, StatusSincronizacao.Rascunho);
+            var totalNaoSincronizados = _pendentesEnvio + rascunhosEdicao;
+
+            if (totalNaoSincronizados > 0)
+            {
+                var confirmarSaida = await DialogService.Confirm(
+                    $"Você possui {totalNaoSincronizados} rascunho(s) ou ficha(s) offline ainda não sincronizada(s). Deseja sair mesmo assim? Os rascunhos serão preservados no dispositivo para envio no próximo login, mas o cache de pacientes será limpo.",
+                    "Rascunhos pendentes de sincronização",
+                    new ConfirmOptions
+                    {
+                        OkButtonText = "Sair e preservar rascunhos",
+                        CancelButtonText = "Cancelar"
+                    });
+
+                if (confirmarSaida != true)
+                {
+                    return;
+                }
+
+                limparRascunhosNaoSincronizados = false;
+            }
+
+            try
+            {
+                await OfflineDb.LimparDadosVeterinarioAsync(_veterinarioIdAtual.Value, limparRascunhosNaoSincronizados);
+            }
+            catch
+            {
+                // Não bloqueia logout em caso de indisponibilidade do armazenamento local.
+            }
+        }
+
+        await PreferenciasService.LimparAsync();
         await AuthApiClient.LogoutAsync();
         Navigation.NavigateTo("/login", replace: true);
+    }
+
+    /// <inheritdoc />
+    public ValueTask DisposeAsync()
+    {
+        ConnectivityService.ConnectivityChanged -= AoAlterarConectividadeAsync;
+        OfflineSyncService.SyncStateChanged -= AoAlterarEstadoSyncAsync;
+        AuthStateProvider.AuthenticationStateChanged -= AoAlterarAutenticacao;
+        return ValueTask.CompletedTask;
     }
 }

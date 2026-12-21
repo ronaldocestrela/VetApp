@@ -54,6 +54,16 @@ public static class AtendimentoClinicoEndpoints
             .Produces<ProblemDetails>(StatusCodes.Status403Forbidden)
             .Produces<ProblemDetails>(StatusCodes.Status404NotFound);
 
+        group.MapGet("/{id:guid}/pdf", GerarPdfAsync)
+            .RequireAuthorization(policy => policy.RequireRole(VetAppRoles.Proprietario, VetAppRoles.Veterinario))
+            .WithName("GerarPdfAtendimentoClinico")
+            .WithSummary("Exporta a ficha de atendimento clínico em formato PDF.")
+            .WithDescription("Gera documento application/pdf contendo cabeçalho do animal/proprietário, anamnese, avaliação geral, funções vitais, exames por sistema preenchidos, suspeita clínica, prognóstico, prescrição e assinatura/CRMV do veterinário.")
+            .Produces(StatusCodes.Status200OK, contentType: "application/pdf")
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces<ProblemDetails>(StatusCodes.Status403Forbidden)
+            .Produces<ProblemDetails>(StatusCodes.Status404NotFound);
+
         return app;
     }
 
@@ -116,5 +126,28 @@ public static class AtendimentoClinicoEndpoints
             cancellationToken);
 
         return result.ToHttpResult();
+    }
+
+    private static async Task<IResult> GerarPdfAsync(
+        Guid id,
+        ClaimsPrincipal user,
+        IAtendimentoClinicoService service,
+        CancellationToken cancellationToken)
+    {
+        var usuario = user.ExtrairUsuarioAutenticado();
+        if (usuario.IsFailure)
+        {
+            return usuario.ToHttpResult();
+        }
+
+        var result = await service.GerarPdfAsync(
+            id,
+            usuario.Value.UserId,
+            usuario.Value.Role,
+            cancellationToken);
+
+        return result.IsSuccess
+            ? Results.File(result.Value.Conteudo, result.Value.ContentType, result.Value.NomeArquivo)
+            : result.ToHttpResult();
     }
 }

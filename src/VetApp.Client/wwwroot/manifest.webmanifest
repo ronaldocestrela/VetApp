@@ -1,9 +1,12 @@
 {
-  "name": "VetApp.Client",
-  "short_name": "VetApp.Client",
+  "name": "VetApp",
+  "short_name": "VetApp",
+  "description": "Gestão sanitária e clínica de animais de grande porte",
+  "lang": "pt-BR",
   "id": "./",
   "start_url": "./",
   "display": "standalone",
+  "orientation": "portrait-primary",
   "background_color": "#ffffff",
   "theme_color": "#03173d",
   "prefer_related_applications": false,
@@ -11,12 +14,14 @@
     {
       "src": "icon-512.png",
       "type": "image/png",
-      "sizes": "512x512"
+      "sizes": "512x512",
+      "purpose": "any maskable"
     },
     {
       "src": "icon-192.png",
       "type": "image/png",
-      "sizes": "192x192"
+      "sizes": "192x192",
+      "purpose": "any maskable"
     }
   ]
 }

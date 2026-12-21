@@ -27,3 +27,4 @@ Este diretório concentra os **Architecture Decision Records (ADRs)** do **VetAp
 | ADR-0006 | Contratos Inter-Módulos em VetApp.Shared, Fallback Fail-Closed de Acesso e Regras Sanitárias | Aceito | 2026-12-20 | [0006-contratos-intermodulos-e-regras-sanitarias.md](./0006-contratos-intermodulos-e-regras-sanitarias.md) |
 | ADR-0007 | Módulo Acesso, Convites Temporários e Promoção de Contratos Inter-Módulos | Aceito | 2026-12-20 | [0007-modulo-acesso-convites-e-permissoes.md](./0007-modulo-acesso-convites-e-permissoes.md) |
 | ADR-0008 | Módulo de Atendimento Clínico (Ficha Digital) e Política de Prontuário | Aceito | 2026-12-20 | [0008-modulo-atendimento-clinico-ficha-digital.md](./0008-modulo-atendimento-clinico-ficha-digital.md) |
+| ADR-0009 | Persistência Offline PWA com sql.js/IndexedDB e Exportação de Ficha Clínica em PDF com QuestPDF | Aceito | 2026-12-20 | [0009-pwa-sqlite-wasm-e-exportacao-pdf-questpdf.md](./0009-pwa-sqlite-wasm-e-exportacao-pdf-questpdf.md) |

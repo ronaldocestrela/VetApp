@@ -31,6 +31,7 @@ public static class AtendimentoClinicoModuleExtensions
                 sql.MigrationsHistoryTable("__EFMigrationsHistory", DatabaseSchemas.Clinico));
         });
 
+        services.TryAddSingleton<IAtendimentoClinicoPdfGenerator, QuestPdfAtendimentoClinicoGenerator>();
         services.AddScoped<IAtendimentoClinicoService, AtendimentoClinicoService>();
 
         return services;

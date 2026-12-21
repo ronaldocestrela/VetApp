@@ -1,7 +1,8 @@
 @page "/animais/{AnimalId:guid}/historico"
 @attribute [Authorize(Roles = $"{VetAppRoles.Proprietario},{VetAppRoles.Veterinario}")]
 @inject AnimaisApiClient AnimaisApiClient
-@inject AtendimentoClinicoApiClient AtendimentoClinicoApiClient
+@inject IAtendimentoClinicoApiClient AtendimentoClinicoApiClient
+@inject PdfDownloadService PdfDownloadService
 @inject NavigationManager NavigationManager
 @inject NotificationService NotificationService
 
@@ -113,12 +114,13 @@
                                           IsBusy="@(_carregandoDetalheId == item.Id)"
                                           Click="@(() => CarregarDetalheAsync(item.Id))" />
 
-                            <RadzenButton Text="PDF (Fase 6)"
+                            <RadzenButton Text="Baixar / Compartilhar PDF"
                                           Icon="picture_as_pdf"
                                           Size="ButtonSize.Small"
-                                          ButtonStyle="ButtonStyle.Light"
-                                          Disabled="true"
-                                          title="Exportação em PDF disponível na Fase 6" />
+                                          ButtonStyle="ButtonStyle.Primary"
+                                          Variant="Variant.Outlined"
+                                          IsBusy="@(_baixandoPdfId == item.Id)"
+                                          Click="@(() => BaixarPdfAsync(item.Id, item.NomeAnimal))" />
                         </RadzenStack>
                     </RadzenStack>
                 </RadzenCard>
@@ -134,10 +136,18 @@
                     <RadzenText TextStyle="TextStyle.H5" class="rz-mb-0">
                         Detalhes da Ficha Clínica — @_detalheSelecionado.DataAtendimentoUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")
                     </RadzenText>
-                    <RadzenButton Icon="close"
-                                  Size="ButtonSize.Small"
-                                  ButtonStyle="ButtonStyle.Light"
-                                  Click="@(() => _detalheSelecionado = null)" />
+                    <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem">
+                        <RadzenButton Text="Baixar / Compartilhar PDF"
+                                      Icon="picture_as_pdf"
+                                      Size="ButtonSize.Small"
+                                      ButtonStyle="ButtonStyle.Primary"
+                                      IsBusy="@(_baixandoPdfId == _detalheSelecionado.Id)"
+                                      Click="@(() => BaixarPdfAsync(_detalheSelecionado.Id, _detalheSelecionado.NomeAnimal))" />
+                        <RadzenButton Icon="close"
+                                      Size="ButtonSize.Small"
+                                      ButtonStyle="ButtonStyle.Light"
+                                      Click="@(() => _detalheSelecionado = null)" />
+                    </RadzenStack>
                 </RadzenStack>
 
                 <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">
@@ -259,6 +269,7 @@
     private AtendimentoClinicoDetalheDto? _detalheSelecionado;
     private bool _carregando = true;
     private Guid? _carregandoDetalheId;
+    private Guid? _baixandoPdfId;
 
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
@@ -299,6 +310,25 @@
         }
 
         _carregandoDetalheId = null;
+    }
+
+    private async Task BaixarPdfAsync(Guid atendimentoId, string nomeAnimal)
+    {
+        _baixandoPdfId = atendimentoId;
+        var result = await PdfDownloadService.BaixarOuCompartilharAsync(
+            atendimentoId,
+            $"Ficha Clínica — {nomeAnimal}");
+
+        if (result.IsFailure)
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Erro ao gerar PDF", result.Error.Message);
+        }
+        else if (result.Value == "downloaded")
+        {
+            NotificationService.Notify(NotificationSeverity.Success, "PDF gerado", "Download da ficha clínica iniciado.");
+        }
+
+        _baixandoPdfId = null;
     }
 
     private static string ObterRotuloEspecie(EspecieAnimal especie) => especie switch

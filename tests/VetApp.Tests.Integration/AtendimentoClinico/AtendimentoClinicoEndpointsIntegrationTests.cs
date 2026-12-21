@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 using VetApp.Shared.Contracts.Acesso;
 using VetApp.Shared.Contracts.Animais;
 using VetApp.Shared.Contracts.AtendimentoClinico;
@@ -102,12 +103,36 @@ public sealed class AtendimentoClinicoEndpointsIntegrationTests
         Assert.Equal(fichaCriada.QueixaPrincipal, detalheProp!.QueixaPrincipal);
         Assert.Equal(2, detalheProp.ExamesSistemas.Count);
 
+        // 6.1 Exportação em PDF (Fase 6): sem token -> 401; dono e vet autorizado -> 200 application/pdf; outro dono -> 403.
+        using var clientAnonimo = factory.CreateClient();
+        var anonPdf = await clientAnonimo.GetAsync($"/api/v1/atendimentos/{fichaCriada.Id}/pdf");
+        Assert.Equal(HttpStatusCode.Unauthorized, anonPdf.StatusCode);
+
+        var pdfVetResp = await clientVet.GetAsync($"/api/v1/atendimentos/{fichaCriada.Id}/pdf");
+        Assert.Equal(HttpStatusCode.OK, pdfVetResp.StatusCode);
+        Assert.Equal("application/pdf", pdfVetResp.Content.Headers.ContentType?.MediaType);
+        var nomeArquivoPdf = pdfVetResp.Content.Headers.ContentDisposition?.FileNameStar
+            ?? pdfVetResp.Content.Headers.ContentDisposition?.FileName?.Trim('"');
+        Assert.NotNull(nomeArquivoPdf);
+        Assert.StartsWith("atendimento-estrela-", nomeArquivoPdf!);
+        Assert.EndsWith(".pdf", nomeArquivoPdf!);
+        var pdfBytesVet = await pdfVetResp.Content.ReadAsByteArrayAsync();
+        Assert.True(pdfBytesVet.Length > 1000);
+        Assert.Equal("%PDF-", Encoding.ASCII.GetString(pdfBytesVet, 0, 5));
+
+        var pdfPropResp = await clientProp.GetAsync($"/api/v1/atendimentos/{fichaCriada.Id}/pdf");
+        Assert.Equal(HttpStatusCode.OK, pdfPropResp.StatusCode);
+        Assert.Equal("application/pdf", pdfPropResp.Content.Headers.ContentType?.MediaType);
+
         // 7. Outro proprietário é bloqueado com 403 Forbidden.
         var outroPropHistorico = await clientOutroProp.GetAsync($"/api/v1/atendimentos/animal/{animal.Id}");
         Assert.Equal(HttpStatusCode.Forbidden, outroPropHistorico.StatusCode);
 
         var outroPropDetalhe = await clientOutroProp.GetAsync($"/api/v1/atendimentos/{fichaCriada.Id}");
         Assert.Equal(HttpStatusCode.Forbidden, outroPropDetalhe.StatusCode);
+
+        var outroPropPdf = await clientOutroProp.GetAsync($"/api/v1/atendimentos/{fichaCriada.Id}/pdf");
+        Assert.Equal(HttpStatusCode.Forbidden, outroPropPdf.StatusCode);
 
         // 8. Proprietário revoga acesso e veterinário é bloqueado imediatamente.
         var revogacaoResp = await clientProp.DeleteAsync($"/api/v1/acessos/{acesso!.Id}");
@@ -118,6 +143,9 @@ public sealed class AtendimentoClinicoEndpointsIntegrationTests
 
         var vetAposRevogacaoDetalhe = await clientVet.GetAsync($"/api/v1/atendimentos/{fichaCriada.Id}");
         Assert.Equal(HttpStatusCode.Forbidden, vetAposRevogacaoDetalhe.StatusCode);
+
+        var vetAposRevogacaoPdf = await clientVet.GetAsync($"/api/v1/atendimentos/{fichaCriada.Id}/pdf");
+        Assert.Equal(HttpStatusCode.Forbidden, vetAposRevogacaoPdf.StatusCode);
     }
 
     private static CriarAtendimentoClinicoRequest CriarRequestFichaCompleta(Guid animalId) => new(

@@ -48,4 +48,18 @@ public interface IAtendimentoClinicoService
         Guid usuarioId,
         string role,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Gera o documento PDF formatado de uma ficha de atendimento clínico respeitando as regras de autorização.
+    /// </summary>
+    /// <param name="id">Identificador único da ficha de atendimento.</param>
+    /// <param name="usuarioId">Identificador único do usuário autenticado (proprietário ou veterinário).</param>
+    /// <param name="role">Role do usuário autenticado.</param>
+    /// <param name="cancellationToken">Token de cancelamento da operação.</param>
+    /// <returns><see cref="Result{T}"/> com <see cref="DocumentoPdfResult"/> ou erro tipado.</returns>
+    Task<Result<DocumentoPdfResult>> GerarPdfAsync(
+        Guid id,
+        Guid usuarioId,
+        string role,
+        CancellationToken cancellationToken = default);
 }

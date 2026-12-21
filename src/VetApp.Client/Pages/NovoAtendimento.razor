@@ -1,8 +1,14 @@
 @page "/pacientes/{AnimalId:guid}/novo-atendimento"
+@using System.Security.Claims
 @attribute [Authorize(Roles = VetAppRoles.Veterinario)]
 @inject AnimaisApiClient AnimaisApiClient
 @inject AcessoApiClient AcessoApiClient
-@inject AtendimentoClinicoApiClient AtendimentoClinicoApiClient
+@inject IAtendimentoClinicoApiClient AtendimentoClinicoApiClient
+@inject IOfflineDatabaseService OfflineDb
+@inject IConnectivityService ConnectivityService
+@inject IOfflineSyncService OfflineSyncService
+@inject PdfDownloadService PdfDownloadService
+@inject AuthenticationStateProvider AuthStateProvider
 @inject NavigationManager NavigationManager
 @inject NotificationService NotificationService
 
@@ -14,11 +20,23 @@
             Ficha de Atendimento Clínico
         </RadzenText>
 
-        <RadzenButton Text="Voltar aos Pacientes"
-                      Icon="arrow_back"
-                      ButtonStyle="ButtonStyle.Light"
-                      Size="ButtonSize.Small"
-                      Click="@(() => NavigationManager.NavigateTo("/pacientes"))" />
+        <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem" Wrap="FlexWrap.Wrap">
+            @if (_animal is not null && _atendimentoConcluido is null)
+            {
+                <RadzenButton Text="Salvar Rascunho"
+                              Icon="save"
+                              ButtonStyle="ButtonStyle.Secondary"
+                              Size="ButtonSize.Small"
+                              IsBusy="@_salvandoRascunho"
+                              Click="@SalvarRascunhoManualAsync" />
+            }
+
+            <RadzenButton Text="Voltar aos Pacientes"
+                          Icon="arrow_back"
+                          ButtonStyle="ButtonStyle.Light"
+                          Size="ButtonSize.Small"
+                          Click="@(() => NavigationManager.NavigateTo("/pacientes"))" />
+        </RadzenStack>
     </RadzenStack>
 
     @if (_carregando)
@@ -27,15 +45,67 @@
             <RadzenProgressBarCircular ShowValue="false" Mode="ProgressBarMode.Indeterminate" />
         </RadzenStack>
     }
+    else if (_atendimentoConcluido is not null)
+    {
+        <RadzenCard Style="border-left: 4px solid var(--rz-success);">
+            <RadzenStack Gap="1rem">
+                <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.5rem">
+                    <RadzenIcon Icon="check_circle" Style="color: var(--rz-success); font-size: 2rem;" />
+                    <RadzenStack Gap="0.15rem">
+                        <RadzenText TextStyle="TextStyle.H5" class="rz-mb-0">Atendimento Clínico Concluído!</RadzenText>
+                        <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">
+                            Ficha de <strong>@_atendimentoConcluido.NomeAnimal</strong> registrada em @_atendimentoConcluido.DataAtendimentoUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm").
+                        </RadzenText>
+                    </RadzenStack>
+                </RadzenStack>
+
+                <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">
+                    <strong>Queixa Principal:</strong> @_atendimentoConcluido.QueixaPrincipal
+                </RadzenText>
+
+                @if (!string.IsNullOrWhiteSpace(_atendimentoConcluido.SuspeitaClinica))
+                {
+                    <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">
+                        <strong>Suspeita Clínica:</strong> @_atendimentoConcluido.SuspeitaClinica
+                    </RadzenText>
+                }
+
+                <RadzenStack Orientation="Orientation.Horizontal" Gap="0.75rem" Wrap="FlexWrap.Wrap">
+                    <RadzenButton Text="Baixar / Compartilhar PDF"
+                                  Icon="picture_as_pdf"
+                                  ButtonStyle="ButtonStyle.Primary"
+                                  IsBusy="@_baixandoPdf"
+                                  Click="@BaixarPdfConcluidoAsync" />
+
+                    <RadzenButton Text="Ver Histórico do Animal"
+                                  Icon="history"
+                                  ButtonStyle="ButtonStyle.Secondary"
+                                  Click="@(() => NavigationManager.NavigateTo($"/animais/{AnimalId}/historico"))" />
+
+                    <RadzenButton Text="Voltar aos Pacientes"
+                                  Icon="arrow_back"
+                                  ButtonStyle="ButtonStyle.Light"
+                                  Click="@(() => NavigationManager.NavigateTo("/pacientes"))" />
+                </RadzenStack>
+            </RadzenStack>
+        </RadzenCard>
+    }
     else if (_animal is null)
     {
         <RadzenAlert AlertStyle="AlertStyle.Danger" Variant="Variant.Flat" AllowClose="false">
-            Não foi possível carregar os dados do paciente. Verifique se você ainda possui autorização ativa do proprietário.
+            Não foi possível carregar os dados do paciente. Verifique se você ainda possui autorização ativa do proprietário (ou carregue seus pacientes online ao menos uma vez para uso offline).
         </RadzenAlert>
     }
     else
     {
-        <RadzenSteps @bind-SelectedIndex="_etapaAtual" PreviousText="Anterior" NextText="Próximo">
+        @if (!ConnectivityService.IsOnline)
+        {
+            <RadzenAlert AlertStyle="AlertStyle.Warning" Variant="Variant.Flat" Shade="Shade.Lighter" AllowClose="false">
+                Você está offline. Ao finalizar o atendimento, a ficha será salva no SQLite local como <strong>Pendente de Envio</strong> e sincronizada automaticamente quando a conexão retornar.
+            </RadzenAlert>
+        }
+
+        <RadzenSteps SelectedIndex="@_etapaAtual" SelectedIndexChanged="@AoMudarEtapaAsync" PreviousText="Anterior" NextText="Próximo">
             <Steps>
                 @* Etapa 1 — Identificação *@
                 <RadzenStepsItem Text="Identificação">
@@ -325,9 +395,15 @@
                                 <RadzenTextArea @bind-Value="_prescricaoTratamentos" Rows="4" MaxLength="3000" Style="width: 100%;" />
                             </RadzenFormField>
 
-                            <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End" class="rz-mt-2">
-                                <RadzenButton Text="Finalizar Atendimento"
-                                              Icon="check_circle"
+                            <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End" Gap="0.5rem" Wrap="FlexWrap.Wrap" class="rz-mt-2">
+                                <RadzenButton Text="Salvar Rascunho"
+                                              Icon="save"
+                                              ButtonStyle="ButtonStyle.Secondary"
+                                              IsBusy="@_salvandoRascunho"
+                                              Click="@SalvarRascunhoManualAsync" />
+
+                                <RadzenButton Text="@(ConnectivityService.IsOnline ? "Finalizar Atendimento" : "Salvar na Fila Offline")"
+                                              Icon="@(ConnectivityService.IsOnline ? "check_circle" : "cloud_queue")"
                                               ButtonStyle="ButtonStyle.Success"
                                               IsBusy="@_salvando"
                                               Click="@FinalizarAtendimentoAsync" />
@@ -347,12 +423,23 @@
     [Parameter]
     public Guid AnimalId { get; set; }
 
+    /// <summary>
+    /// Identificador opcional de um rascunho offline salvo no SQLite para retomada da edição.
+    /// </summary>
+    [SupplyParameterFromQuery(Name = "rascunhoId")]
+    public Guid? RascunhoId { get; set; }
+
+    private Guid? _veterinarioId;
+    private Guid _rascunhoLocalId = Guid.NewGuid();
     private AnimalDto? _animal;
     private string? _nomeProprietario;
     private DateTime _dataAtendimentoLocal = DateTime.Now;
     private int _etapaAtual;
     private bool _carregando = true;
     private bool _salvando;
+    private bool _salvandoRascunho;
+    private bool _baixandoPdf;
+    private AtendimentoClinicoDetalheDto? _atendimentoConcluido;
 
     // Anamnese
     private string _queixaPrincipal = string.Empty;
@@ -399,27 +486,196 @@
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
     {
-        var animalTask = AnimaisApiClient.ObterPorIdAsync(AnimalId);
-        var pacientesTask = AcessoApiClient.ListarMeusPacientesAsync();
-
-        await Task.WhenAll(animalTask, pacientesTask);
-
-        if (animalTask.Result.IsSuccess)
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var sub = authState.User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? authState.User.FindFirst("sub")?.Value;
+        if (Guid.TryParse(sub, out var vetId))
         {
-            _animal = animalTask.Result.Value;
-        }
-        else
-        {
-            NotificationService.Notify(NotificationSeverity.Error, "Acesso indisponível", animalTask.Result.Error.Message);
+            _veterinarioId = vetId;
         }
 
-        if (pacientesTask.Result.IsSuccess)
+        if (RascunhoId.HasValue)
         {
-            _nomeProprietario = pacientesTask.Result.Value
-                .FirstOrDefault(p => p.AnimalId == AnimalId)?.NomeProprietario;
+            var rascunho = await OfflineDb.ObterRascunhoPorIdAsync(RascunhoId.Value);
+            if (rascunho is not null)
+            {
+                _rascunhoLocalId = rascunho.LocalId;
+                AplicarRascunho(rascunho);
+            }
+        }
+
+        if (ConnectivityService.IsOnline)
+        {
+            try
+            {
+                var animalTask = AnimaisApiClient.ObterPorIdAsync(AnimalId);
+                var pacientesTask = AcessoApiClient.ListarMeusPacientesAsync();
+
+                await Task.WhenAll(animalTask, pacientesTask);
+
+                if (animalTask.Result.IsSuccess)
+                {
+                    _animal = animalTask.Result.Value;
+                }
+
+                if (pacientesTask.Result.IsSuccess)
+                {
+                    _nomeProprietario = pacientesTask.Result.Value
+                        .FirstOrDefault(p => p.AnimalId == AnimalId)?.NomeProprietario;
+                }
+            }
+            catch (HttpRequestException)
+            {
+                // Cai para fallback de cache SQLite abaixo.
+            }
+        }
+
+        if (_animal is null && _veterinarioId.HasValue)
+        {
+            await CarregarAnimalDoCacheOfflineAsync();
         }
 
         _carregando = false;
+    }
+
+    private async Task CarregarAnimalDoCacheOfflineAsync()
+    {
+        try
+        {
+            var cache = await OfflineDb.ObterPacienteCacheAsync(_veterinarioId!.Value, AnimalId);
+            if (cache is not null)
+            {
+                _animal = new AnimalDto(
+                    Id: cache.AnimalId,
+                    ProprietarioId: Guid.Empty,
+                    Nome: cache.NomeAnimal,
+                    Especie: cache.Especie,
+                    Raca: cache.Raca,
+                    IdadeMeses: cache.IdadeMeses,
+                    TamanhoCm: cache.TamanhoCm,
+                    PesoKg: cache.PesoKg,
+                    Alimentacao: null,
+                    AmbienteVive: null,
+                    Ativo: true,
+                    DataCadastroUtc: cache.DataConcessaoUtc,
+                    DataAtualizacaoUtc: cache.SincronizadoEmUtc ?? cache.DataConcessaoUtc);
+
+                _nomeProprietario ??= cache.NomeProprietario;
+            }
+        }
+        catch
+        {
+            // Mantém _animal nulo para exibir alerta padrão.
+        }
+    }
+
+    private void AplicarRascunho(RascunhoAtendimentoOfflineDto rascunho)
+    {
+        _nomeProprietario = rascunho.NomeProprietario;
+        var f = rascunho.DadosFicha;
+        if (f.DataAtendimentoUtc.HasValue)
+        {
+            _dataAtendimentoLocal = f.DataAtendimentoUtc.Value.ToLocalTime();
+        }
+
+        _queixaPrincipal = f.QueixaPrincipal;
+        _historicoPregresso = f.HistoricoMedicoPregresso;
+        _formaContencao = f.FormaContencao;
+        _temperamento = f.Temperamento;
+        _nivelConsciencia = f.NivelConsciencia;
+        _postura = f.Postura;
+        _estadoNutricional = f.EstadoNutricional;
+        _frequenciaCardiacaBpm = f.FrequenciaCardiacaBpm;
+        _classificacaoFC = f.ClassificacaoFC;
+        _frequenciaRespiratoriaMpm = f.FrequenciaRespiratoriaMpm;
+        _classificacaoFR = f.ClassificacaoFR;
+        _temperaturaCelsius = f.TemperaturaCelsius;
+        _classificacaoTemp = f.ClassificacaoTemp;
+        _hidratacao = f.Hidratacao;
+        _mucosa = f.Mucosa;
+        _globoOcular = f.GloboOcular;
+        _comportamento = f.Comportamento;
+        _tpc = f.TempoPreenchimentoCapilar;
+        _pulso = f.Pulso;
+        _suspeitaClinica = f.SuspeitaClinica;
+        _examesComplementares = f.ExamesComplementares;
+        _prognostico = f.Prognostico;
+        _prescricaoTratamentos = f.PrescricaoTratamentos;
+
+        if (f.ExamesSistemas is { Count: > 0 })
+        {
+            foreach (var salvo in f.ExamesSistemas)
+            {
+                var destino = _examesSistemas.FirstOrDefault(e => e.Sistema == salvo.Sistema);
+                if (destino is not null)
+                {
+                    destino.Inspecao = salvo.Inspecao;
+                    destino.Ausculta = salvo.Ausculta;
+                    destino.Palpacao = salvo.Palpacao;
+                    destino.Percussao = salvo.Percussao;
+                }
+            }
+        }
+    }
+
+    private async Task AoMudarEtapaAsync(int novaEtapa)
+    {
+        _etapaAtual = novaEtapa;
+
+        // Auto-salva rascunho em SQLite ao avançar de etapa se já houver queixa preenchida.
+        if (!string.IsNullOrWhiteSpace(_queixaPrincipal))
+        {
+            await PersistirRascunhoNoSqliteAsync(StatusSincronizacao.Rascunho, exibirNotificacao: false);
+        }
+    }
+
+    private async Task SalvarRascunhoManualAsync()
+    {
+        _salvandoRascunho = true;
+        await PersistirRascunhoNoSqliteAsync(StatusSincronizacao.Rascunho, exibirNotificacao: true);
+        _salvandoRascunho = false;
+    }
+
+    private async Task PersistirRascunhoNoSqliteAsync(StatusSincronizacao status, bool exibirNotificacao)
+    {
+        if (!_veterinarioId.HasValue || _animal is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var rascunho = new RascunhoAtendimentoOfflineDto(
+                LocalId: _rascunhoLocalId,
+                VeterinarioId: _veterinarioId.Value,
+                AnimalId: AnimalId,
+                NomeAnimal: _animal.Nome,
+                EspecieAnimal: _animal.Especie,
+                NomeProprietario: _nomeProprietario,
+                DadosFicha: MontarRequest(),
+                Status: status,
+                AtualizadoEmUtc: DateTime.UtcNow);
+
+            await OfflineDb.SalvarRascunhoAsync(rascunho);
+            await OfflineSyncService.NotificarAlteracaoAsync();
+
+            if (exibirNotificacao)
+            {
+                var titulo = status == StatusSincronizacao.PendenteEnvio
+                    ? "Salvo na fila offline"
+                    : "Rascunho salvo";
+                var msg = status == StatusSincronizacao.PendenteEnvio
+                    ? "Ficha armazenada no SQLite local e será enviada automaticamente quando a conexão voltar."
+                    : "Rascunho salvo localmente no dispositivo.";
+                NotificationService.Notify(NotificationSeverity.Info, titulo, msg);
+            }
+        }
+        catch
+        {
+            if (exibirNotificacao)
+            {
+                NotificationService.Notify(NotificationSeverity.Error, "Erro ao salvar rascunho", "Não foi possível gravar no armazenamento offline do navegador.");
+            }
+        }
     }
 
     private async Task FinalizarAtendimentoAsync()
@@ -433,12 +689,78 @@
 
         _salvando = true;
 
+        if (!ConnectivityService.IsOnline)
+        {
+            await PersistirRascunhoNoSqliteAsync(StatusSincronizacao.PendenteEnvio, exibirNotificacao: true);
+            _salvando = false;
+            NavigationManager.NavigateTo("/pacientes");
+            return;
+        }
+
+        var request = MontarRequest();
+        var resultado = await AtendimentoClinicoApiClient.CriarAsync(request);
+        if (resultado.IsSuccess)
+        {
+            // Remove eventual rascunho local já que o atendimento foi salvo no servidor.
+            try
+            {
+                await OfflineDb.RemoverRascunhoAsync(_rascunhoLocalId);
+                await OfflineSyncService.NotificarAlteracaoAsync();
+            }
+            catch
+            {
+                // Ignora caso não houvesse rascunho salvo.
+            }
+
+            _atendimentoConcluido = resultado.Value;
+            NotificationService.Notify(NotificationSeverity.Success, "Atendimento salvo", "Ficha de atendimento clínico registrada com sucesso.");
+        }
+        else if (string.Equals(resultado.Error.Code, VetApp.Client.Services.AtendimentoClinicoApiClient.CodigoErroRedeOffline, StringComparison.Ordinal))
+        {
+            // Falha de rede durante o envio: salva na fila offline sem perder os dados digitados.
+            await PersistirRascunhoNoSqliteAsync(StatusSincronizacao.PendenteEnvio, exibirNotificacao: true);
+            NavigationManager.NavigateTo("/pacientes");
+        }
+        else
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Erro ao salvar atendimento", resultado.Error.Message);
+        }
+
+        _salvando = false;
+    }
+
+    private async Task BaixarPdfConcluidoAsync()
+    {
+        if (_atendimentoConcluido is null)
+        {
+            return;
+        }
+
+        _baixandoPdf = true;
+        var result = await PdfDownloadService.BaixarOuCompartilharAsync(
+            _atendimentoConcluido.Id,
+            $"Ficha Clínica — {_atendimentoConcluido.NomeAnimal}");
+
+        if (result.IsFailure)
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Erro ao gerar PDF", result.Error.Message);
+        }
+        else if (result.Value == "downloaded")
+        {
+            NotificationService.Notify(NotificationSeverity.Success, "PDF gerado", "Download da ficha clínica iniciado.");
+        }
+
+        _baixandoPdf = false;
+    }
+
+    private CriarAtendimentoClinicoRequest MontarRequest()
+    {
         var examesPreenchidos = _examesSistemas
             .Where(e => e.PossuiConteudo)
             .Select(e => new ExameSistemaRequest(e.Sistema, e.Inspecao, e.Ausculta, e.Palpacao, e.Percussao))
             .ToList();
 
-        var request = new CriarAtendimentoClinicoRequest(
+        return new CriarAtendimentoClinicoRequest(
             AnimalId: AnimalId,
             DataAtendimentoUtc: _dataAtendimentoLocal.ToUniversalTime(),
             QueixaPrincipal: _queixaPrincipal,
@@ -465,19 +787,6 @@
             ExamesComplementares: _examesComplementares,
             Prognostico: _prognostico,
             PrescricaoTratamentos: _prescricaoTratamentos);
-
-        var resultado = await AtendimentoClinicoApiClient.CriarAsync(request);
-        if (resultado.IsSuccess)
-        {
-            NotificationService.Notify(NotificationSeverity.Success, "Atendimento salvo", "Ficha de atendimento clínico registrada com sucesso.");
-            NavigationManager.NavigateTo($"/animais/{AnimalId}/historico");
-        }
-        else
-        {
-            NotificationService.Notify(NotificationSeverity.Error, "Erro ao salvar atendimento", resultado.Error.Message);
-        }
-
-        _salvando = false;
     }
 
     private static string ObterRotuloEspecie(EspecieAnimal especie) => especie switch

@@ -1,16 +1,43 @@
 @page "/pacientes"
+@using System.Security.Claims
 @attribute [Authorize(Roles = VetAppRoles.Veterinario)]
+@implements IDisposable
 @inject AuthApiClient AuthApiClient
 @inject AcessoApiClient AcessoApiClient
+@inject IOfflineDatabaseService OfflineDb
+@inject IConnectivityService ConnectivityService
+@inject IOfflineSyncService OfflineSyncService
+@inject AuthenticationStateProvider AuthStateProvider
+@inject DialogService DialogService
 @inject NavigationManager NavigationManager
 @inject NotificationService NotificationService
 
 <PageTitle>Pacientes — VetApp</PageTitle>
 
 <RadzenStack Gap="1rem">
-    <RadzenText TextStyle="TextStyle.H4" TagName="TagName.H1" class="rz-mb-0">
-        Pacientes Autorizados
-    </RadzenText>
+    <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap" Gap="0.5rem">
+        <RadzenText TextStyle="TextStyle.H4" TagName="TagName.H1" class="rz-mb-0">
+            Pacientes Autorizados
+        </RadzenText>
+
+        @if (_rascunhos.Any(r => r.Status == StatusSincronizacao.PendenteEnvio))
+        {
+            <RadzenButton Text="Sincronizar Rascunhos"
+                          Icon="sync"
+                          ButtonStyle="ButtonStyle.Warning"
+                          Size="ButtonSize.Small"
+                          Disabled="@(!ConnectivityService.IsOnline || OfflineSyncService.Sincronizando)"
+                          IsBusy="@OfflineSyncService.Sincronizando"
+                          Click="@SincronizarFilaAsync" />
+        }
+    </RadzenStack>
+
+    @if (_usandoCacheOffline)
+    {
+        <RadzenAlert AlertStyle="AlertStyle.Warning" Variant="Variant.Flat" Shade="Shade.Lighter" AllowClose="false">
+            Modo offline ativo — exibindo os pacientes autorizados salvos em cache local (SQLite). Você pode preencher novas fichas clínicas normalmente e sincronizá-las quando a internet voltar.
+        </RadzenAlert>
+    }
 
     @if (_perfil is not null)
     {
@@ -30,6 +57,72 @@
         </RadzenCard>
     }
 
+    @if (_rascunhos.Count > 0)
+    {
+        <RadzenCard Style="border-left: 4px solid var(--rz-warning);">
+            <RadzenStack Gap="0.75rem">
+                <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap" Gap="0.5rem">
+                    <RadzenText TextStyle="TextStyle.H6" class="rz-mb-0">
+                        Rascunhos e Fila Offline (@_rascunhos.Count)
+                    </RadzenText>
+                    @if (_rascunhos.Any(r => r.Status == StatusSincronizacao.PendenteEnvio))
+                    {
+                        <RadzenButton Text="Sincronizar Agora"
+                                      Icon="cloud_upload"
+                                      Size="ButtonSize.Small"
+                                      ButtonStyle="ButtonStyle.Primary"
+                                      Disabled="@(!ConnectivityService.IsOnline || OfflineSyncService.Sincronizando)"
+                                      IsBusy="@OfflineSyncService.Sincronizando"
+                                      Click="@SincronizarFilaAsync" />
+                    }
+                </RadzenStack>
+
+                @foreach (var rascunho in _rascunhos)
+                {
+                    <RadzenCard Variant="Variant.Outlined">
+                        <RadzenStack Gap="0.35rem">
+                            <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap" Gap="0.5rem">
+                                <RadzenText TextStyle="TextStyle.Subtitle1" class="rz-mb-0">
+                                    <strong>@rascunho.NomeAnimal</strong> (@ObterRotuloEspecie(rascunho.EspecieAnimal))
+                                </RadzenText>
+                                <RadzenBadge BadgeStyle="@ObterCorStatus(rascunho.Status)" Text="@ObterRotuloStatus(rascunho.Status)" />
+                            </RadzenStack>
+
+                            <RadzenText TextStyle="TextStyle.Caption" class="rz-mb-0">
+                                Atualizado em @rascunho.AtualizadoEmUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")
+                                @if (!string.IsNullOrWhiteSpace(rascunho.DadosFicha.QueixaPrincipal))
+                                {
+                                    <span> · Queixa: @rascunho.DadosFicha.QueixaPrincipal</span>
+                                }
+                            </RadzenText>
+
+                            @if (!string.IsNullOrWhiteSpace(rascunho.UltimoErroSincronizacao))
+                            {
+                                <RadzenText TextStyle="TextStyle.Caption" Style="color: var(--rz-danger);" class="rz-mb-0">
+                                    Erro no último envio: @rascunho.UltimoErroSincronizacao
+                                </RadzenText>
+                            }
+
+                            <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem" Wrap="FlexWrap.Wrap" class="rz-mt-1">
+                                <RadzenButton Text="Continuar / Editar"
+                                              Icon="edit"
+                                              Size="ButtonSize.ExtraSmall"
+                                              ButtonStyle="ButtonStyle.Secondary"
+                                              Click="@(() => NavigationManager.NavigateTo($"/pacientes/{rascunho.AnimalId}/novo-atendimento?rascunhoId={rascunho.LocalId}"))" />
+                                <RadzenButton Text="Excluir"
+                                              Icon="delete"
+                                              Size="ButtonSize.ExtraSmall"
+                                              ButtonStyle="ButtonStyle.Danger"
+                                              Variant="Variant.Outlined"
+                                              Click="@(() => ExcluirRascunhoAsync(rascunho))" />
+                            </RadzenStack>
+                        </RadzenStack>
+                    </RadzenCard>
+                }
+            </RadzenStack>
+        </RadzenCard>
+    }
+
     <RadzenCard>
         <RadzenStack Gap="0.75rem">
             <RadzenText TextStyle="TextStyle.H6" class="rz-mb-0">Vincular Animal por Código de Acesso</RadzenText>
@@ -43,11 +136,13 @@
                                    @bind-Value="_form.CodigoAcesso"
                                    Placeholder="Ex.: AB34CD56"
                                    MaxLength="8"
+                                   Disabled="@(!ConnectivityService.IsOnline)"
                                    Style="width: 220px; text-transform: uppercase; font-family: monospace; letter-spacing: 0.12em;" />
                     <RadzenButton ButtonType="ButtonType.Submit"
                                   Text="Vincular Animal"
                                   Icon="link"
                                   ButtonStyle="ButtonStyle.Primary"
+                                  Disabled="@(!ConnectivityService.IsOnline)"
                                   IsBusy="@_vinculando" />
                 </RadzenStack>
             </RadzenTemplateForm>
@@ -106,11 +201,13 @@
                                               Icon="history"
                                               Size="ButtonSize.Small"
                                               ButtonStyle="ButtonStyle.Secondary"
+                                              Disabled="@(!ConnectivityService.IsOnline)"
                                               Click="@(() => NavigationManager.NavigateTo($"/animais/{paciente.AnimalId}/historico"))" />
                                 <RadzenButton Text="Vacinas"
                                               Icon="vaccines"
                                               Size="ButtonSize.Small"
                                               ButtonStyle="ButtonStyle.Success"
+                                              Disabled="@(!ConnectivityService.IsOnline)"
                                               Click="@(() => NavigationManager.NavigateTo($"/animais/{paciente.AnimalId}/vacinacao"))" />
                             </RadzenStack>
                         </RadzenStack>
@@ -123,34 +220,199 @@
 
 @code {
     private UsuarioMeDto? _perfil;
+    private Guid? _veterinarioId;
     private List<PacienteAutorizadoDto> _pacientes = [];
+    private List<RascunhoAtendimentoOfflineDto> _rascunhos = [];
     private ResgatarCodigoFormModel _form = new();
     private bool _carregando = true;
     private bool _vinculando;
+    private bool _usandoCacheOffline;
 
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
     {
-        var perfilTask = AuthApiClient.ObterPerfilAtualAsync();
-        var pacientesTask = AcessoApiClient.ListarMeusPacientesAsync();
+        OfflineSyncService.SyncStateChanged += AoAlterarSyncAsync;
 
-        await Task.WhenAll(perfilTask, pacientesTask);
-
-        if (perfilTask.Result.IsSuccess)
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var sub = authState.User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? authState.User.FindFirst("sub")?.Value;
+        if (Guid.TryParse(sub, out var vetId))
         {
-            _perfil = perfilTask.Result.Value;
+            _veterinarioId = vetId;
         }
 
-        if (pacientesTask.Result.IsSuccess)
+        await CarregarRascunhosLocaisAsync();
+
+        if (ConnectivityService.IsOnline)
         {
-            _pacientes = pacientesTask.Result.Value.ToList();
+            try
+            {
+                var perfilTask = AuthApiClient.ObterPerfilAtualAsync();
+                var pacientesTask = AcessoApiClient.ListarMeusPacientesAsync();
+
+                await Task.WhenAll(perfilTask, pacientesTask);
+
+                if (perfilTask.Result.IsSuccess)
+                {
+                    _perfil = perfilTask.Result.Value;
+                }
+
+                if (pacientesTask.Result.IsSuccess)
+                {
+                    _pacientes = pacientesTask.Result.Value.ToList();
+                    _usandoCacheOffline = false;
+                    await AtualizarCacheOfflineAsync(_pacientes);
+                }
+                else
+                {
+                    await CarregarPacientesDoCacheAsync(pacientesTask.Result.Error.Message);
+                }
+            }
+            catch (HttpRequestException)
+            {
+                await CarregarPacientesDoCacheAsync(null);
+            }
         }
         else
         {
-            NotificationService.Notify(NotificationSeverity.Error, "Erro ao carregar pacientes", pacientesTask.Result.Error.Message);
+            await CarregarPacientesDoCacheAsync(null);
         }
 
         _carregando = false;
+    }
+
+    private async Task AoAlterarSyncAsync()
+    {
+        await CarregarRascunhosLocaisAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task AtualizarCacheOfflineAsync(IReadOnlyList<PacienteAutorizadoDto> pacientes)
+    {
+        if (!_veterinarioId.HasValue)
+        {
+            return;
+        }
+
+        try
+        {
+            var agora = DateTime.UtcNow;
+            var cache = pacientes
+                .Select(p => new PacienteCacheOfflineDto(
+                    AnimalId: p.AnimalId,
+                    NomeAnimal: p.NomeAnimal,
+                    Especie: p.Especie,
+                    Raca: p.Raca,
+                    NomeProprietario: p.NomeProprietario,
+                    DataConcessaoUtc: p.DataConcessaoUtc,
+                    SincronizadoEmUtc: agora))
+                .ToList();
+
+            await OfflineDb.SalvarCachePacientesAsync(_veterinarioId.Value, cache);
+        }
+        catch
+        {
+            // Não impede o fluxo online se o navegador bloquear IndexedDB (ex.: modo privado restrito).
+        }
+    }
+
+    private async Task CarregarPacientesDoCacheAsync(string? erroOnline)
+    {
+        if (_veterinarioId.HasValue)
+        {
+            try
+            {
+                var cache = await OfflineDb.ListarCachePacientesAsync(_veterinarioId.Value);
+                _pacientes = cache
+                    .Select(c => new PacienteAutorizadoDto(
+                        AcessoId: Guid.Empty,
+                        AnimalId: c.AnimalId,
+                        NomeAnimal: c.NomeAnimal,
+                        Especie: c.Especie,
+                        Raca: c.Raca,
+                        ProprietarioId: Guid.Empty,
+                        NomeProprietario: c.NomeProprietario,
+                        DataConcessaoUtc: c.DataConcessaoUtc))
+                    .ToList();
+                _usandoCacheOffline = true;
+                return;
+            }
+            catch
+            {
+                // Segue para notificação de erro abaixo.
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(erroOnline))
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Erro ao carregar pacientes", erroOnline);
+        }
+    }
+
+    private async Task CarregarRascunhosLocaisAsync()
+    {
+        if (!_veterinarioId.HasValue)
+        {
+            _rascunhos = [];
+            return;
+        }
+
+        try
+        {
+            var todos = await OfflineDb.ListarRascunhosAsync(_veterinarioId.Value);
+            _rascunhos = todos
+                .Where(r => r.Status != StatusSincronizacao.Sincronizado)
+                .ToList();
+        }
+        catch
+        {
+            _rascunhos = [];
+        }
+    }
+
+    private async Task SincronizarFilaAsync()
+    {
+        if (!_veterinarioId.HasValue)
+        {
+            return;
+        }
+
+        var resultado = await OfflineSyncService.SincronizarPendentesAsync(_veterinarioId.Value);
+        if (resultado.IsFailure)
+        {
+            NotificationService.Notify(NotificationSeverity.Warning, "Sincronização indisponível", resultado.Error.Message);
+            return;
+        }
+
+        var resumo = resultado.Value;
+        if (resumo.Sincronizados > 0)
+        {
+            NotificationService.Notify(NotificationSeverity.Success, "Sincronização concluída", $"{resumo.Sincronizados} ficha(s) enviada(s) com sucesso.");
+        }
+
+        if (resumo.Falhas > 0)
+        {
+            NotificationService.Notify(NotificationSeverity.Warning, "Pendências na fila", string.Join(" | ", resumo.MensagensErro));
+        }
+
+        await CarregarRascunhosLocaisAsync();
+    }
+
+    private async Task ExcluirRascunhoAsync(RascunhoAtendimentoOfflineDto rascunho)
+    {
+        var confirmar = await DialogService.Confirm(
+            $"Deseja excluir o rascunho de '{rascunho.NomeAnimal}'? Esta ação não pode ser desfeita.",
+            "Excluir rascunho offline",
+            new ConfirmOptions { OkButtonText = "Excluir", CancelButtonText = "Cancelar" });
+
+        if (confirmar != true)
+        {
+            return;
+        }
+
+        await OfflineDb.RemoverRascunhoAsync(rascunho.LocalId);
+        await OfflineSyncService.NotificarAlteracaoAsync();
+        await CarregarRascunhosLocaisAsync();
+        NotificationService.Notify(NotificationSeverity.Info, "Rascunho removido", "O rascunho offline foi excluído.");
     }
 
     private async Task VincularAnimalAsync(ResgatarCodigoFormModel modelo)
@@ -183,6 +445,7 @@
         if (result.IsSuccess)
         {
             _pacientes = result.Value.ToList();
+            await AtualizarCacheOfflineAsync(_pacientes);
         }
     }
 
@@ -193,6 +456,27 @@
         EspecieAnimal.Caprino => "Caprino",
         _ => "Outro"
     };
+
+    private static string ObterRotuloStatus(StatusSincronizacao status) => status switch
+    {
+        StatusSincronizacao.Rascunho => "Rascunho",
+        StatusSincronizacao.PendenteEnvio => "Pendente de Envio",
+        StatusSincronizacao.Sincronizado => "Sincronizado",
+        _ => status.ToString()
+    };
+
+    private static BadgeStyle ObterCorStatus(StatusSincronizacao status) => status switch
+    {
+        StatusSincronizacao.PendenteEnvio => BadgeStyle.Warning,
+        StatusSincronizacao.Sincronizado => BadgeStyle.Success,
+        _ => BadgeStyle.Info
+    };
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        OfflineSyncService.SyncStateChanged -= AoAlterarSyncAsync;
+    }
 
     private sealed class ResgatarCodigoFormModel
     {

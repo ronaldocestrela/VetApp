@@ -16,6 +16,10 @@ builder.Services.AddRadzenComponents();
 builder.Services.AddAuthorizationCore();
 
 builder.Services.AddScoped<ILocalStorageService, BrowserLocalStorageService>();
+builder.Services.AddScoped<PreferenciasLocalStorageService>();
+builder.Services.AddScoped<IOfflineDatabaseService, SqliteWasmOfflineDatabaseService>();
+builder.Services.AddScoped<IConnectivityService, BrowserConnectivityService>();
+
 builder.Services.AddScoped<JwtAuthenticationStateProvider>();
 builder.Services.AddScoped<AuthenticationStateProvider>(sp => sp.GetRequiredService<JwtAuthenticationStateProvider>());
 builder.Services.AddScoped<AuthorizationMessageHandler>();
@@ -32,5 +36,8 @@ builder.Services.AddScoped<AnimaisApiClient>();
 builder.Services.AddScoped<VacinacaoApiClient>();
 builder.Services.AddScoped<AcessoApiClient>();
 builder.Services.AddScoped<AtendimentoClinicoApiClient>();
+builder.Services.AddScoped<IAtendimentoClinicoApiClient>(sp => sp.GetRequiredService<AtendimentoClinicoApiClient>());
+builder.Services.AddScoped<IOfflineSyncService, OfflineSyncService>();
+builder.Services.AddScoped<PdfDownloadService>();
 
 await builder.Build().RunAsync();

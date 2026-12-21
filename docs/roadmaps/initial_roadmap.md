@@ -210,21 +210,21 @@ Este documento especifica em profundidade cada fase, tarefa macro e subtarefa pa
 *Objetivo: Garantir que o veterinário consiga trabalhar no campo sem sinal de internet e compartilhar o laudo/receita em PDF.*
 
 ### 6.1. Persistência Offline (`LocalStorage` + `SQLite`) e PWA
-* [ ] **6.1.1. Configuração de Manifesto e Service Worker**
+* [x] **6.1.1. Configuração de Manifesto e Service Worker**
   * Atualizar `wwwroot/manifest.webmanifest` (`name`: "VetApp", `short_name`: "VetApp", `display`: "standalone", ícones 192x192 e 512x512).
   * Revisar `service-worker.published.js` para cachear assets estáticos e binários WASM.
-* [ ] **6.1.2. Camada Offline no Cliente (`LocalStorage` + `SQLite`)**
+* [x] **6.1.2. Camada Offline no Cliente (`LocalStorage` + `SQLite`)**
   * **LocalStorage:** Token JWT, tema/preferências e metadados de sessão.
   * **SQLite (WASM):** Armazenar rascunhos da Ficha de Atendimento Clínico (`StatusSincronizacao`: `Rascunho`, `PendenteEnvio`, `Sincronizado`) e cache dos animais autorizados para consulta offline.
-* [ ] **6.1.3. Indicador de Conexão e Fila de Sincronização**
+* [x] **6.1.3. Indicador de Conexão e Fila de Sincronização**
   * Exibir badge discreto no cabeçalho (`Online` / `Offline`).
   * Botão "Sincronizar Rascunhos" e sincronização automática ao detectar retorno da rede (`navigator.onLine`).
 
 ### 6.2. Exportação da Ficha Clínica em PDF
-* [ ] **6.2.1. Endpoint de Geração de PDF (`GET /api/v1/atendimentos/{id}/pdf`)**
+* [x] **6.2.1. Endpoint de Geração de PDF (`GET /api/v1/atendimentos/{id}/pdf`)**
   * Gerar documento PDF formatado (cabeçalho do animal/proprietário, anamnese, avaliação geral, funções vitais, exames por sistema preenchidos, suspeita clínica, prognóstico, prescrição e assinatura/CRMV do veterinário).
   * Retornar `application/pdf` com nome amigável (ex.: `atendimento-{nomeAnimal}-{yyyyMMdd}.pdf`).
-* [ ] **6.2.2. Integração no Frontend**
+* [x] **6.2.2. Integração no Frontend**
   * Botão "Baixar / Compartilhar PDF" na tela de conclusão do atendimento e no histórico do animal.
 
 ---
