@@ -1,61 +1,129 @@
 @page "/login"
+@layout AuthLayout
 @inject AuthApiClient AuthApiClient
 @inject NotificationService NotificationService
 @inject NavigationManager Navigation
 
-<PageTitle>Entrar — VetApp</PageTitle>
+<PageTitle>Acessar VetApp — VetApp</PageTitle>
 
-<RadzenStack AlignItems="AlignItems.Center" JustifyContent="JustifyContent.Center" class="rz-my-6">
-    <RadzenCard Style="width: 100%; max-width: 440px;">
-        <RadzenStack Gap="1rem">
-            <RadzenText TextStyle="TextStyle.H4" TagName="TagName.H1" class="rz-mb-0">
-                Acessar VetApp
-            </RadzenText>
-            <RadzenText TextStyle="TextStyle.Body2" Style="color: var(--rz-text-secondary-color);">
-                Entre com seu e-mail e senha para gerenciar animais ou atendimentos clínicos.
-            </RadzenText>
+<section class="vet-card-lg" style="display: flex; flex-direction: column; gap: 1.5rem;">
+    <!-- Brand Logo & Heading -->
+    <div style="display: flex; flex-direction: column; align-items: center; text-align: center; gap: 0.75rem;">
+        <div style="width: 144px; height: 80px; border-radius: var(--vet-radius-lg); overflow: hidden; background-color: var(--vet-surface-low); border: 1px solid var(--vet-outline-variant); display: flex; align-items: center; justify-content: center;">
+            <img src="images/logo.jpg"
+                 alt="Logotipo VetApp — Gestão e Saúde Veterinária"
+                 style="width: 100%; height: 100%; object-fit: cover;" />
+        </div>
 
-            <RadzenTemplateForm TItem="LoginRequest" Data="@_model" Submit="@EntrarAsync">
-                <RadzenStack Gap="1rem">
-                    <RadzenFormField Text="E-mail" Variant="Variant.Outlined" Style="width: 100%;">
-                        <RadzenTextBox Name="Email" @bind-Value="@_model.Email" Style="width: 100%;" AutoCompleteType="AutoCompleteType.Email" />
-                    </RadzenFormField>
-                    <RadzenRequiredValidator Component="Email" Text="O e-mail é obrigatório." />
-                    <RadzenEmailValidator Component="Email" Text="Informe um e-mail válido." />
+        <div style="display: flex; flex-direction: column; gap: 0.25rem;">
+            <h1 class="vet-page-title">Acessar VetApp</h1>
+            <p class="vet-page-subtitle" style="margin: 0; font-size: 0.92rem;">
+                Entre com seu e-mail e senha para gerenciar rebanhos ou realizar atendimentos em campo.
+            </p>
+        </div>
+    </div>
 
-                    <RadzenFormField Text="Senha" Variant="Variant.Outlined" Style="width: 100%;">
-                        <RadzenPassword Name="Senha" @bind-Value="@_model.Senha" Style="width: 100%;" AutoCompleteType="AutoCompleteType.CurrentPassword" />
-                    </RadzenFormField>
-                    <RadzenRequiredValidator Component="Senha" Text="A senha é obrigatória." />
+    <!-- Login Form -->
+    <form @onsubmit="EntrarAsync" novalidate style="display: flex; flex-direction: column; gap: 1rem;">
+        <div>
+            <label for="email-input" class="vet-field-label">E-mail *</label>
+            <div class="vet-input-icon-wrap">
+                <span class="material-symbols-outlined vet-input-icon-left" aria-hidden="true">mail</span>
+                <input id="email-input"
+                       type="email"
+                       required
+                       autocomplete="email"
+                       inputmode="email"
+                       placeholder="nome@fazenda.com.br"
+                       aria-invalid="@(_erroEmail is not null ? "true" : null)"
+                       class="vet-input vet-input-with-left-icon"
+                       @bind="_model.Email" />
+            </div>
+            @if (_erroEmail is not null)
+            {
+                <span role="alert" class="vet-field-error">@_erroEmail</span>
+            }
+        </div>
 
-                    <RadzenButton ButtonType="ButtonType.Submit"
-                                  Text="Entrar"
-                                  Icon="login"
-                                  ButtonStyle="ButtonStyle.Primary"
-                                  IsBusy="@_enviando"
-                                  BusyText="Autenticando..."
-                                  Style="width: 100%;" />
-                </RadzenStack>
-            </RadzenTemplateForm>
+        <div>
+            <label for="password-input" class="vet-field-label">Senha *</label>
+            <div class="vet-input-icon-wrap">
+                <span class="material-symbols-outlined vet-input-icon-left" aria-hidden="true">lock</span>
+                <input id="password-input"
+                       type="@(_mostrarSenha ? "text" : "password")"
+                       required
+                       autocomplete="current-password"
+                       placeholder="Digite sua senha"
+                       aria-invalid="@(_erroSenha is not null ? "true" : null)"
+                       class="vet-input vet-input-with-left-icon vet-input-with-right-btn"
+                       @bind="_model.Senha" />
+                <button type="button"
+                        aria-label="Mostrar ou ocultar senha"
+                        style="position: absolute; right: 4px; width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; border: none; background: transparent; color: var(--vet-on-surface-variant); border-radius: var(--vet-radius-md); cursor: pointer;"
+                        @onclick="() => _mostrarSenha = !_mostrarSenha">
+                    <span class="material-symbols-outlined" style="font-size: 20px;" aria-hidden="true">
+                        @(_mostrarSenha ? "visibility_off" : "visibility")
+                    </span>
+                </button>
+            </div>
+            @if (_erroSenha is not null)
+            {
+                <span role="alert" class="vet-field-error">@_erroSenha</span>
+            }
+        </div>
 
-            <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.Center" Gap="0.25rem">
-                <RadzenText TextStyle="TextStyle.Body2">Ainda não tem conta?</RadzenText>
-                <RadzenLink Path="/cadastro" Text="Cadastre-se aqui" />
-            </RadzenStack>
-        </RadzenStack>
-    </RadzenCard>
-</RadzenStack>
+        <button type="submit"
+                disabled="@_enviando"
+                class="vet-btn vet-btn-lg vet-btn-primary"
+                style="width: 100%; margin-top: 0.25rem;">
+            <span>@(_enviando ? "Autenticando..." : "Entrar")</span>
+        </button>
+    </form>
+
+    <!-- Footer Link -->
+    <footer style="padding-top: 0.875rem; border-top: 1px solid var(--vet-outline-variant); text-align: center;">
+        <p style="margin: 0; font-size: 0.92rem; color: var(--vet-on-surface-variant);">
+            Ainda não tem conta?
+            <a href="/cadastro" style="font-weight: 600; color: var(--vet-primary); text-decoration: underline; text-underline-offset: 4px;">
+                Cadastre-se aqui
+            </a>
+        </p>
+    </footer>
+</section>
 
 @code {
     private readonly LoginRequest _model = new();
     private bool _enviando;
+    private bool _mostrarSenha;
+    private string? _erroEmail;
+    private string? _erroSenha;
 
-    private async Task EntrarAsync(LoginRequest request)
+    private async Task EntrarAsync()
     {
+        _erroEmail = null;
+        _erroSenha = null;
+
+        var email = _model.Email?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(email) || !email.Contains('@') || !email.Contains('.'))
+        {
+            _erroEmail = "Informe um e-mail válido.";
+        }
+
+        if (string.IsNullOrWhiteSpace(_model.Senha))
+        {
+            _erroSenha = "A senha é obrigatória.";
+        }
+
+        if (_erroEmail is not null || _erroSenha is not null)
+        {
+            return;
+        }
+
+        _model.Email = email;
         _enviando = true;
         try
         {
-            var result = await AuthApiClient.LoginAsync(request);
+            var result = await AuthApiClient.LoginAsync(_model);
             if (result.IsFailure)
             {
                 NotificationService.Notify(new NotificationMessage

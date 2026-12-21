@@ -7,44 +7,81 @@
 
 <PageTitle>Meus Animais — VetApp</PageTitle>
 
-<RadzenStack Gap="1rem">
-    <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap" Gap="0.75rem">
-        <RadzenText TextStyle="TextStyle.H4" TagName="TagName.H1" class="rz-mb-0">
-            Meus Animais
-        </RadzenText>
+<div class="vet-page-stack">
+    <!-- Page Title + Primary CTA -->
+    <div class="vet-page-header">
+        <div>
+            <h1 class="vet-page-title">Meus Animais</h1>
+            @if (!_carregando)
+            {
+                <p class="vet-page-subtitle vet-tabular">
+                    @(_animais.Count == 1 ? "1 animal ativo" : $"{_animais.Count} animais ativos")
+                </p>
+            }
+        </div>
 
-        <RadzenButton Text="Novo Animal"
-                      Icon="add"
-                      ButtonStyle="ButtonStyle.Primary"
-                      Click="@(() => NavigationManager.NavigateTo("/animais/novo"))" />
-    </RadzenStack>
+        <button type="button"
+                class="vet-btn vet-btn-lg vet-btn-primary"
+                @onclick="@(() => NavigationManager.NavigateTo("/animais/novo"))">
+            <span class="material-symbols-outlined" style="font-size: 20px;" aria-hidden="true">add</span>
+            <span>Novo Animal</span>
+        </button>
+    </div>
 
-    <RadzenCard>
-        <RadzenStack Gap="0.75rem">
-            <RadzenSelectBar TValue="int"
-                             Value="@_especieSelecionada"
-                             Change="@AoAlterarEspecieAsync"
-                             Size="ButtonSize.Small">
-                <Items>
-                    <RadzenSelectBarItem Text="Todos" Value="0" />
-                    <RadzenSelectBarItem Text="Bovinos" Value="@((int)EspecieAnimal.Bovino)" />
-                    <RadzenSelectBarItem Text="Equinos" Value="@((int)EspecieAnimal.Equino)" />
-                    <RadzenSelectBarItem Text="Caprinos" Value="@((int)EspecieAnimal.Caprino)" />
-                    <RadzenSelectBarItem Text="Outros" Value="@((int)EspecieAnimal.Outro)" />
-                </Items>
-            </RadzenSelectBar>
+    <!-- Filters Card -->
+    <section aria-label="Filtros de busca" class="vet-card" style="display: flex; flex-direction: column; gap: 0.75rem;">
+        <div class="vet-species-tabs" role="tablist" aria-label="Filtrar por espécie">
+            <button type="button"
+                    role="tab"
+                    aria-selected="@(_especieSelecionada == 0 ? "true" : "false")"
+                    class="vet-species-tab @(_especieSelecionada == 0 ? "active" : string.Empty)"
+                    @onclick="@(() => AoAlterarEspecieAsync(0))">
+                Todos
+            </button>
+            <button type="button"
+                    role="tab"
+                    aria-selected="@(_especieSelecionada == (int)EspecieAnimal.Bovino ? "true" : "false")"
+                    class="vet-species-tab @(_especieSelecionada == (int)EspecieAnimal.Bovino ? "active" : string.Empty)"
+                    @onclick="@(() => AoAlterarEspecieAsync((int)EspecieAnimal.Bovino))">
+                Bovinos
+            </button>
+            <button type="button"
+                    role="tab"
+                    aria-selected="@(_especieSelecionada == (int)EspecieAnimal.Equino ? "true" : "false")"
+                    class="vet-species-tab @(_especieSelecionada == (int)EspecieAnimal.Equino ? "active" : string.Empty)"
+                    @onclick="@(() => AoAlterarEspecieAsync((int)EspecieAnimal.Equino))">
+                Equinos
+            </button>
+            <button type="button"
+                    role="tab"
+                    aria-selected="@(_especieSelecionada == (int)EspecieAnimal.Caprino ? "true" : "false")"
+                    class="vet-species-tab @(_especieSelecionada == (int)EspecieAnimal.Caprino ? "active" : string.Empty)"
+                    @onclick="@(() => AoAlterarEspecieAsync((int)EspecieAnimal.Caprino))">
+                Caprinos
+            </button>
+            <button type="button"
+                    role="tab"
+                    aria-selected="@(_especieSelecionada == (int)EspecieAnimal.Outro ? "true" : "false")"
+                    class="vet-species-tab @(_especieSelecionada == (int)EspecieAnimal.Outro ? "active" : string.Empty)"
+                    @onclick="@(() => AoAlterarEspecieAsync((int)EspecieAnimal.Outro))">
+                Outros
+            </button>
+        </div>
 
-            <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap">
-                <RadzenTextBox @bind-Value="_termoBusca"
-                               Placeholder="Buscar animal pelo nome..."
-                               Style="flex: 1; min-width: 220px;" />
-                <RadzenButton Text="Buscar"
-                              Icon="search"
-                              ButtonStyle="ButtonStyle.Secondary"
-                              Click="@CarregarAnimaisAsync" />
-            </RadzenStack>
-        </RadzenStack>
-    </RadzenCard>
+        <form class="vet-search-row" @onsubmit="CarregarAnimaisAsync">
+            <div class="vet-input-icon-wrap">
+                <span class="material-symbols-outlined vet-input-icon-left" aria-hidden="true">search</span>
+                <input type="search"
+                       placeholder="Buscar animal pelo nome..."
+                       aria-label="Buscar animal pelo nome"
+                       class="vet-input vet-input-with-left-icon"
+                       @bind="_termoBusca" />
+            </div>
+            <button type="submit" class="vet-btn vet-btn-lg vet-btn-secondary">
+                Buscar
+            </button>
+        </form>
+    </section>
 
     @if (_carregando)
     {
@@ -54,83 +91,81 @@
     }
     else if (_animais.Count == 0)
     {
-        <RadzenAlert AlertStyle="AlertStyle.Info" Variant="Variant.Flat" Shade="Shade.Lighter" AllowClose="false">
-            Nenhum animal encontrado com os filtros atuais. Clique em <strong>Novo Animal</strong> para cadastrar o primeiro.
-        </RadzenAlert>
+        <div class="vet-empty-state">
+            <span class="material-symbols-outlined" style="font-size: 32px; color: var(--vet-on-surface-variant);" aria-hidden="true">search_off</span>
+            <p class="vet-entity-card-title" style="margin: 0;">Nenhum animal encontrado</p>
+            <p class="vet-page-subtitle" style="margin: 0; font-size: 0.92rem;">
+                Ajuste os filtros acima ou clique em "Novo Animal" para cadastrar.
+            </p>
+        </div>
     }
     else
     {
-        <RadzenRow Gap="1rem">
+        <section aria-label="Lista de animais" class="vet-card-grid">
             @foreach (var animal in _animais)
             {
-                <RadzenColumn Size="12" SizeMD="6" SizeLG="4">
-                    <RadzenCard Style="height: 100%;">
-                        <RadzenStack Gap="0.5rem" JustifyContent="JustifyContent.SpaceBetween" Style="height: 100%;">
-                            <RadzenStack Gap="0.35rem">
-                                <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" AlignItems="AlignItems.Center">
-                                    <RadzenText TextStyle="TextStyle.H6" class="rz-mb-0">@animal.Nome</RadzenText>
-                                    <RadzenBadge BadgeStyle="BadgeStyle.Info" Text="@ObterRotuloEspecie(animal.Especie)" />
-                                </RadzenStack>
+                <article class="vet-entity-card">
+                    <header class="vet-entity-card-header">
+                        <div>
+                            <h2 class="vet-entity-card-title">@animal.Nome</h2>
+                            @if (!string.IsNullOrWhiteSpace(ObterSubtituloAnimal(animal)))
+                            {
+                                <p class="vet-entity-card-meta">@ObterSubtituloAnimal(animal)</p>
+                            }
+                        </div>
+                        <span class="vet-pill vet-pill-info">@ObterRotuloEspecie(animal.Especie)</span>
+                    </header>
 
-                                @if (!string.IsNullOrWhiteSpace(animal.Raca))
-                                {
-                                    <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">
-                                        <strong>Raça:</strong> @animal.Raca
-                                    </RadzenText>
-                                }
+                    @if (animal.PesoKg.HasValue)
+                    {
+                        <div>
+                            <p class="vet-tabular" style="margin: 0; font-size: 0.95rem; color: var(--vet-on-surface);">
+                                Peso: @animal.PesoKg.Value.ToString("0.##") kg
+                            </p>
+                        </div>
+                    }
 
-                                <RadzenStack Orientation="Orientation.Horizontal" Gap="1rem" Wrap="FlexWrap.Wrap">
-                                    @if (animal.IdadeMeses.HasValue)
-                                    {
-                                        <RadzenText TextStyle="TextStyle.Caption" class="rz-mb-0">
-                                            <strong>Idade:</strong> @FormatarIdade(animal.IdadeMeses.Value)
-                                        </RadzenText>
-                                    }
+                    <footer class="vet-entity-card-footer">
+                        <div class="vet-action-group">
+                            <button type="button"
+                                    class="vet-btn vet-btn-sm vet-btn-outline"
+                                    @onclick="@(() => NavigationManager.NavigateTo($"/animais/{animal.Id}/historico"))">
+                                Histórico
+                            </button>
+                            <button type="button"
+                                    class="vet-btn vet-btn-sm vet-btn-outline"
+                                    @onclick="@(() => NavigationManager.NavigateTo($"/animais/{animal.Id}/vacinacao"))">
+                                Vacinas
+                            </button>
+                            <button type="button"
+                                    class="vet-btn vet-btn-sm vet-btn-secondary-soft"
+                                    @onclick="@(() => NavigationManager.NavigateTo($"/animais/{animal.Id}/acessos"))">
+                                Acessos
+                            </button>
+                        </div>
 
-                                    @if (animal.PesoKg.HasValue)
-                                    {
-                                        <RadzenText TextStyle="TextStyle.Caption" class="rz-mb-0">
-                                            <strong>Peso:</strong> @animal.PesoKg.Value.ToString("0.##") kg
-                                        </RadzenText>
-                                    }
-                                </RadzenStack>
-                            </RadzenStack>
-
-                            <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem" Wrap="FlexWrap.Wrap" class="rz-mt-2">
-                                <RadzenButton Text="Histórico"
-                                              Icon="history"
-                                              Size="ButtonSize.Small"
-                                              ButtonStyle="ButtonStyle.Primary"
-                                              Click="@(() => NavigationManager.NavigateTo($"/animais/{animal.Id}/historico"))" />
-                                <RadzenButton Text="Vacinas"
-                                              Icon="vaccines"
-                                              Size="ButtonSize.Small"
-                                              ButtonStyle="ButtonStyle.Success"
-                                              Click="@(() => NavigationManager.NavigateTo($"/animais/{animal.Id}/vacinacao"))" />
-                                <RadzenButton Text="Acessos"
-                                              Icon="vpn_key"
-                                              Size="ButtonSize.Small"
-                                              ButtonStyle="ButtonStyle.Light"
-                                              Click="@(() => NavigationManager.NavigateTo($"/animais/{animal.Id}/acessos"))" />
-                                <RadzenButton Icon="edit"
-                                              title="Editar animal"
-                                              Size="ButtonSize.Small"
-                                              ButtonStyle="ButtonStyle.Secondary"
-                                              Click="@(() => NavigationManager.NavigateTo($"/animais/{animal.Id}/editar"))" />
-                                <RadzenButton Icon="delete"
-                                              title="Inativar animal"
-                                              Size="ButtonSize.Small"
-                                              ButtonStyle="ButtonStyle.Danger"
-                                              Variant="Variant.Flat"
-                                              Click="@(() => ConfirmarInativacaoAsync(animal))" />
-                            </RadzenStack>
-                        </RadzenStack>
-                    </RadzenCard>
-                </RadzenColumn>
+                        <div class="vet-action-group">
+                            <button type="button"
+                                    class="vet-btn-icon"
+                                    aria-label="@($"Editar {animal.Nome}")"
+                                    title="Editar animal"
+                                    @onclick="@(() => NavigationManager.NavigateTo($"/animais/{animal.Id}/editar"))">
+                                <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">edit</span>
+                            </button>
+                            <button type="button"
+                                    class="vet-btn-icon vet-btn-icon-danger"
+                                    aria-label="@($"Excluir {animal.Nome}")"
+                                    title="Inativar animal"
+                                    @onclick="@(() => ConfirmarInativacaoAsync(animal))">
+                                <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">delete</span>
+                            </button>
+                        </div>
+                    </footer>
+                </article>
             }
-        </RadzenRow>
+        </section>
     }
-</RadzenStack>
+</div>
 
 @code {
     private List<AnimalDto> _animais = [];
@@ -202,15 +237,34 @@
         _ => "Outro"
     };
 
+    private static string ObterSubtituloAnimal(AnimalDto animal)
+    {
+        var partes = new List<string>(2);
+        if (!string.IsNullOrWhiteSpace(animal.Raca))
+        {
+            partes.Add(animal.Raca);
+        }
+
+        if (animal.IdadeMeses.HasValue)
+        {
+            partes.Add(FormatarIdade(animal.IdadeMeses.Value));
+        }
+
+        return string.Join(" • ", partes);
+    }
+
     private static string FormatarIdade(int meses)
     {
         var anos = meses / 12;
         var restoMeses = meses % 12;
+        var textoAnos = anos == 1 ? "1 ano" : $"{anos} anos";
+        var textoMeses = restoMeses == 1 ? "1 mês" : $"{restoMeses} meses";
+
         return (anos, restoMeses) switch
         {
-            (0, _) => $"{restoMeses} mês(es)",
-            (_, 0) => $"{anos} ano(s)",
-            _ => $"{anos}a {restoMeses}m"
+            (0, _) => textoMeses,
+            (_, 0) => textoAnos,
+            _ => $"{textoAnos} e {textoMeses}"
         };
     }
 }

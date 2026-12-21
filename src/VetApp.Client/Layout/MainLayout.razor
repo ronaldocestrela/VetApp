@@ -13,59 +13,115 @@
 
 <RadzenComponents />
 
-<div class="page">
-    <div class="sidebar">
+<div class="vet-shell">
+    <aside class="vet-sidebar" aria-label="Navegação lateral">
         <NavMenu />
-    </div>
+    </aside>
 
-    <main>
-        <div class="top-row px-4">
-            <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.75rem" Wrap="FlexWrap.Wrap">
-                <RadzenBadge BadgeStyle="@(ConnectivityService.IsOnline ? BadgeStyle.Success : BadgeStyle.Warning)"
-                             Variant="Variant.Flat"
-                             Text="@(ConnectivityService.IsOnline ? "Online" : "Offline")"
-                             title="@(ConnectivityService.IsOnline ? "Conexão de rede ativa" : "Sem conexão — operando em modo offline")" />
+    <div class="vet-main-column">
+        <header class="vet-topbar">
+            <a href="/" class="vet-topbar-brand" aria-label="VetApp Início">
+                <img src="images/logo.jpg" alt="VetApp" class="vet-brand-logo-sm" />
+                <span class="vet-brand-wordmark">VetApp</span>
+            </a>
 
+            <div class="vet-topbar-actions">
                 <AuthorizeView Roles="@VetAppRoles.Veterinario">
                     <Authorized>
                         @if (_pendentesEnvio > 0)
                         {
-                            <RadzenButton Text="@($"Sincronizar Rascunhos ({_pendentesEnvio})")"
-                                          Icon="sync"
-                                          Size="ButtonSize.Small"
-                                          ButtonStyle="ButtonStyle.Warning"
-                                          Disabled="@(!ConnectivityService.IsOnline || OfflineSyncService.Sincronizando)"
-                                          IsBusy="@OfflineSyncService.Sincronizando"
-                                          Click="@SincronizarManualAsync" />
+                            <button type="button"
+                                    class="vet-btn vet-btn-sm vet-btn-warning-soft vet-sync-btn"
+                                    disabled="@(!ConnectivityService.IsOnline || OfflineSyncService.Sincronizando)"
+                                    aria-label="@($"Sincronizar {_pendentesEnvio} rascunhos pendentes")"
+                                    @onclick="SincronizarManualAsync">
+                                <span class="material-symbols-outlined" style="font-size: 16px;" aria-hidden="true">sync</span>
+                                <span class="vet-sync-label-full">Sincronizar Rascunhos (@_pendentesEnvio)</span>
+                                <span class="vet-sync-label-short vet-tabular">Sincronizar (@_pendentesEnvio)</span>
+                            </button>
                         }
                     </Authorized>
                 </AuthorizeView>
 
+                <span role="status"
+                      class="vet-pill @(ConnectivityService.IsOnline ? "vet-pill-success" : "vet-pill-warning")"
+                      title="@(ConnectivityService.IsOnline ? "Conexão de rede ativa" : "Sem conexão — operando em modo offline")">
+                    <span class="material-symbols-outlined" style="font-size: 16px;" aria-hidden="true">
+                        @(ConnectivityService.IsOnline ? "wifi" : "wifi_off")
+                    </span>
+                    <span class="vet-online-label">@(ConnectivityService.IsOnline ? "Online" : "Offline")</span>
+                </span>
+
                 <AuthorizeView>
                     <Authorized>
-                        <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">
-                            @context.User.Identity?.Name
-                        </RadzenText>
-                        <RadzenButton Text="Sair"
-                                      Icon="logout"
-                                      Size="ButtonSize.Small"
-                                      ButtonStyle="ButtonStyle.Light"
-                                      Click="@SairAsync" />
+                        <span class="vet-topbar-user">@context.User.Identity?.Name</span>
+                        <button type="button"
+                                class="vet-btn vet-btn-sm vet-btn-outline"
+                                @onclick="SairAsync">
+                            <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">logout</span>
+                            <span class="vet-logout-label">Sair</span>
+                        </button>
                     </Authorized>
                     <NotAuthorized>
-                        <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.5rem">
-                            <RadzenLink Path="/login" Text="Entrar" />
-                            <RadzenLink Path="/cadastro" Text="Criar conta" />
-                        </RadzenStack>
+                        <a href="/login" class="vet-btn vet-btn-sm vet-btn-outline">Entrar</a>
+                        <a href="/cadastro" class="vet-btn vet-btn-sm vet-btn-primary">Criar conta</a>
                     </NotAuthorized>
                 </AuthorizeView>
-            </RadzenStack>
-        </div>
+            </div>
+        </header>
 
-        <article class="content px-4">
+        <main class="vet-page-body">
             @Body
-        </article>
-    </main>
+        </main>
+    </div>
+
+    <nav aria-label="Menu inferior" class="vet-bottom-nav">
+        <div class="vet-bottom-nav-grid">
+            <NavLink href="" Match="NavLinkMatch.All" class="vet-bottom-nav-item">
+                <span class="material-symbols-outlined" style="font-size: 22px;" aria-hidden="true">home</span>
+                <span>Início</span>
+            </NavLink>
+
+            <AuthorizeView Roles="@VetAppRoles.Proprietario">
+                <Authorized>
+                    <NavLink href="meus-animais" class="vet-bottom-nav-item">
+                        <span class="material-symbols-outlined" style="font-size: 22px;" aria-hidden="true">pets</span>
+                        <span>Meus Animais</span>
+                    </NavLink>
+                    <NavLink href="animais/novo" class="vet-bottom-nav-item">
+                        <span class="material-symbols-outlined" style="font-size: 22px;" aria-hidden="true">add_circle</span>
+                        <span>Novo Animal</span>
+                    </NavLink>
+                </Authorized>
+            </AuthorizeView>
+
+            <AuthorizeView Roles="@VetAppRoles.Veterinario">
+                <Authorized>
+                    <NavLink href="pacientes" Match="NavLinkMatch.All" class="vet-bottom-nav-item">
+                        <span class="material-symbols-outlined" style="font-size: 22px;" aria-hidden="true">medical_services</span>
+                        <span>Pacientes</span>
+                    </NavLink>
+                    <NavLink href="pacientes/novo-animal" class="vet-bottom-nav-item">
+                        <span class="material-symbols-outlined" style="font-size: 22px;" aria-hidden="true">add_circle</span>
+                        <span>Cadastrar</span>
+                    </NavLink>
+                </Authorized>
+            </AuthorizeView>
+
+            <AuthorizeView>
+                <NotAuthorized>
+                    <NavLink href="login" class="vet-bottom-nav-item">
+                        <span class="material-symbols-outlined" style="font-size: 22px;" aria-hidden="true">login</span>
+                        <span>Entrar</span>
+                    </NavLink>
+                    <NavLink href="cadastro" class="vet-bottom-nav-item">
+                        <span class="material-symbols-outlined" style="font-size: 22px;" aria-hidden="true">person_add</span>
+                        <span>Cadastro</span>
+                    </NavLink>
+                </NotAuthorized>
+            </AuthorizeView>
+        </div>
+    </nav>
 </div>
 
 @code {

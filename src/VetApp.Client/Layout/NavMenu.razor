@@ -1,64 +1,57 @@
-<div class="top-row ps-3 navbar navbar-dark">
-    <div class="container-fluid">
-        <a class="navbar-brand" href="">VetApp</a>
-        <button title="Navigation menu" class="navbar-toggler" @onclick="ToggleNavMenu">
-            <span class="navbar-toggler-icon"></span>
-        </button>
-    </div>
-</div>
+<div class="vet-nav-container">
+    <div class="vet-nav-top">
+        <a href="/" class="vet-nav-brand">
+            <img src="images/logo.jpg" alt="VetApp" class="vet-nav-logo" />
+            <span class="vet-nav-brand-text">VetApp</span>
+        </a>
 
-<div class="@NavMenuCssClass nav-scrollable" @onclick="ToggleNavMenu">
-    <nav class="nav flex-column">
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
-                <span class="bi bi-house-door-fill-nav-menu" aria-hidden="true"></span> Início
+        <nav aria-label="Menu principal" class="vet-nav-links">
+            <NavLink class="vet-nav-link" href="" Match="NavLinkMatch.All">
+                <span class="material-symbols-outlined" style="font-size: 20px;" aria-hidden="true">home</span>
+                <span>Início</span>
             </NavLink>
-        </div>
 
-        <AuthorizeView Roles="@VetAppRoles.Proprietario">
-            <Authorized>
-                <div class="nav-item px-3">
-                    <NavLink class="nav-link" href="meus-animais">
-                        <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Meus Animais
+            <AuthorizeView Roles="@VetAppRoles.Proprietario">
+                <Authorized>
+                    <NavLink class="vet-nav-link" href="meus-animais">
+                        <span class="material-symbols-outlined" style="font-size: 20px;" aria-hidden="true">pets</span>
+                        <span>Meus Animais</span>
                     </NavLink>
-                </div>
-            </Authorized>
-        </AuthorizeView>
+                </Authorized>
+            </AuthorizeView>
 
-        <AuthorizeView Roles="@VetAppRoles.Veterinario">
-            <Authorized>
-                <div class="nav-item px-3">
-                    <NavLink class="nav-link" href="pacientes">
-                        <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Pacientes
+            <AuthorizeView Roles="@VetAppRoles.Veterinario">
+                <Authorized>
+                    <NavLink class="vet-nav-link" href="pacientes">
+                        <span class="material-symbols-outlined" style="font-size: 20px;" aria-hidden="true">medical_services</span>
+                        <span>Pacientes</span>
                     </NavLink>
-                </div>
-            </Authorized>
-        </AuthorizeView>
+                </Authorized>
+            </AuthorizeView>
 
-        <AuthorizeView>
-            <NotAuthorized>
-                <div class="nav-item px-3">
-                    <NavLink class="nav-link" href="login">
-                        <span class="bi bi-plus-square-fill-nav-menu" aria-hidden="true"></span> Entrar
+            <AuthorizeView>
+                <NotAuthorized>
+                    <NavLink class="vet-nav-link" href="login">
+                        <span class="material-symbols-outlined" style="font-size: 20px;" aria-hidden="true">login</span>
+                        <span>Entrar</span>
                     </NavLink>
-                </div>
-                <div class="nav-item px-3">
-                    <NavLink class="nav-link" href="cadastro">
-                        <span class="bi bi-plus-square-fill-nav-menu" aria-hidden="true"></span> Cadastro
+                    <NavLink class="vet-nav-link" href="cadastro">
+                        <span class="material-symbols-outlined" style="font-size: 20px;" aria-hidden="true">person_add</span>
+                        <span>Cadastro</span>
                     </NavLink>
-                </div>
-            </NotAuthorized>
-        </AuthorizeView>
-    </nav>
+                </NotAuthorized>
+            </AuthorizeView>
+        </nav>
+    </div>
+
+    <AuthorizeView>
+        <Authorized>
+            <div class="vet-nav-footer">
+                <p class="vet-nav-role">
+                    Perfil: @(context.User.IsInRole(VetAppRoles.Veterinario) ? "Veterinário" : "Proprietário")
+                </p>
+                <p class="vet-nav-username">@context.User.Identity?.Name</p>
+            </div>
+        </Authorized>
+    </AuthorizeView>
 </div>
-
-@code {
-    private bool collapseNavMenu = true;
-
-    private string? NavMenuCssClass => collapseNavMenu ? "collapse" : null;
-
-    private void ToggleNavMenu()
-    {
-        collapseNavMenu = !collapseNavMenu;
-    }
-}

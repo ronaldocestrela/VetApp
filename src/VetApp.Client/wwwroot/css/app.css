@@ -1,46 +1,598 @@
+/* ==========================================================================
+   VetApp Field Clinical — Design System Tokens & Global Styles
+   High-contrast, sunlight-readable mobile-first UI for large-animal field care
+   ========================================================================== */
+
+:root {
+    /* Core Brand & Semantic Tokens */
+    --vet-primary: #004328;
+    --vet-on-primary: #FFFFFF;
+    --vet-primary-container: #0D5C3B;
+    --vet-on-primary-container: #FFFFFF;
+
+    --vet-secondary: #425F8B;
+    --vet-on-secondary: #FFFFFF;
+    --vet-secondary-container: #D5E3FF;
+    --vet-on-secondary-container: #0D3159;
+
+    --vet-success: #059E68;
+    --vet-on-success: #242424;
+    --vet-success-container: #C0FFD8;
+    --vet-on-success-container: #003822;
+
+    --vet-warning: #B45309;
+    --vet-on-warning: #FFFFFF;
+    --vet-warning-container: #FEF3C7;
+    --vet-on-warning-container: #78350F;
+
+    --vet-info: #163760;
+    --vet-on-info: #FFFFFF;
+    --vet-info-container: #D5E3FF;
+    --vet-on-info-container: #001C3B;
+
+    --vet-error: #BA1A1A;
+    --vet-on-error: #FFFFFF;
+    --vet-error-container: #FFDAD6;
+    --vet-on-error-container: #93000A;
+
+    /* Surfaces & Neutrals */
+    --vet-background: #F7FAF5;
+    --vet-surface: #F7FAF5;
+    --vet-surface-lowest: #FFFFFF;
+    --vet-surface-low: #F2F4EF;
+    --vet-surface-container: #ECEFE9;
+    --vet-surface-container-high: #E6E9E4;
+    --vet-on-surface: #191C1A;
+    --vet-on-surface-variant: #404942;
+    --vet-outline: #707972;
+    --vet-outline-variant: #BFC9C0;
+
+    /* Radii & Spacing */
+    --vet-radius-sm: 6px;
+    --vet-radius-md: 8px;
+    --vet-radius-lg: 12px;
+    --vet-radius-xl: 16px;
+    --vet-radius-full: 9999px;
+
+    /* Typography */
+    --vet-font-headline: 'Red Hat Display', system-ui, -apple-system, sans-serif;
+    --vet-font-body: 'Instrument Sans', system-ui, -apple-system, sans-serif;
+    --vet-font-mono: 'Red Hat Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+    /* Radzen Blazor Theme Overrides */
+    --rz-primary: #004328;
+    --rz-primary-light: #0D5C3B;
+    --rz-primary-lighter: rgba(0, 67, 40, 0.12);
+    --rz-primary-dark: #00311D;
+    --rz-on-primary: #FFFFFF;
+    --rz-secondary: #425F8B;
+    --rz-secondary-light: #5574A4;
+    --rz-secondary-lighter: #D5E3FF;
+    --rz-on-secondary: #FFFFFF;
+    --rz-success: #059E68;
+    --rz-warning: #B45309;
+    --rz-info: #163760;
+    --rz-danger: #BA1A1A;
+    --rz-base-background-color: #FFFFFF;
+    --rz-body-background-color: #F7FAF5;
+    --rz-text-color: #191C1A;
+    --rz-text-secondary-color: #404942;
+    --rz-text-font-family: var(--vet-font-body);
+    --rz-border-radius: 8px;
+}
+
 html, body {
-    font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+    margin: 0;
+    padding: 0;
+    background-color: var(--vet-surface);
+    color: var(--vet-on-surface);
+    font-family: var(--vet-font-body);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
+h1, h2, h3, h4, .vet-headline {
+    font-family: var(--vet-font-headline);
+    color: var(--vet-on-surface);
+    letter-spacing: -0.01em;
 }
 
 h1:focus {
     outline: none;
 }
 
-a, .btn-link {
-    color: #0071c1;
+a {
+    color: var(--vet-primary);
 }
 
-.btn-primary {
-    color: #fff;
-    background-color: #1b6ec2;
-    border-color: #1861ac;
+a:hover {
+    color: var(--vet-primary-container);
 }
 
-.btn:focus, .btn:active:focus, .btn-link.nav-link:focus, .form-control:focus, .form-check-input:focus {
-  box-shadow: 0 0 0 0.1rem white, 0 0 0 0.25rem #258cfb;
+.material-symbols-outlined {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1em;
+    height: 1em;
+    line-height: 1 !important;
+    box-sizing: content-box;
+    overflow: hidden;
+    white-space: nowrap;
+    direction: ltr;
+    vertical-align: middle;
+    user-select: none;
 }
 
-.content {
-    padding-top: 1.1rem;
+.vet-tabular {
+    font-variant-numeric: tabular-nums;
 }
+
+.vet-mono {
+    font-family: var(--vet-font-mono);
+}
+
+/* ==========================================================================
+   Surface Cards & Section Layouts
+   ========================================================================== */
+
+.vet-page-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+.vet-page-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1rem;
+}
+
+.vet-page-title {
+    margin: 0;
+    font-family: var(--vet-font-headline);
+    font-size: 1.625rem;
+    font-weight: 700;
+    line-height: 1.25;
+    color: var(--vet-on-surface);
+}
+
+.vet-page-subtitle {
+    margin: 0.2rem 0 0;
+    font-size: 0.875rem;
+    color: var(--vet-on-surface-variant);
+}
+
+.vet-section-title {
+    margin: 0;
+    font-family: var(--vet-font-headline);
+    font-size: 1.1875rem;
+    font-weight: 700;
+    line-height: 1.3;
+    color: var(--vet-on-surface);
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.vet-card {
+    background-color: var(--vet-surface-lowest);
+    border: 1px solid var(--vet-outline-variant);
+    border-radius: var(--vet-radius-lg);
+    padding: 1.125rem;
+}
+
+.vet-card-lg {
+    background-color: var(--vet-surface-lowest);
+    border: 1px solid var(--vet-outline-variant);
+    border-radius: var(--vet-radius-xl);
+    padding: 1.5rem;
+}
+
+.vet-card-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1rem;
+    align-items: stretch;
+}
+
+.vet-card-grid-2 {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.875rem;
+    align-items: stretch;
+}
+
+@media (min-width: 768px) {
+    .vet-card-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .vet-card-grid-2 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (min-width: 1024px) {
+    .vet-card-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+.vet-entity-card {
+    height: 100%;
+    background-color: var(--vet-surface-lowest);
+    border: 1px solid var(--vet-outline-variant);
+    border-radius: var(--vet-radius-lg);
+    padding: 1.125rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 0.875rem;
+}
+
+.vet-entity-card-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.vet-entity-card-title {
+    margin: 0;
+    font-family: var(--vet-font-headline);
+    font-size: 1.125rem;
+    font-weight: 700;
+    line-height: 1.3;
+    color: var(--vet-on-surface);
+}
+
+.vet-entity-card-meta {
+    margin: 0.2rem 0 0;
+    font-size: 0.84rem;
+    color: var(--vet-on-surface-variant);
+}
+
+.vet-entity-card-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--vet-outline-variant);
+}
+
+.vet-action-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+/* ==========================================================================
+   Badges & Status Pills
+   ========================================================================== */
+
+.vet-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.25rem 0.75rem;
+    border-radius: var(--vet-radius-full);
+    font-size: 0.78rem;
+    font-weight: 600;
+    line-height: 1.25;
+    white-space: nowrap;
+}
+
+.vet-pill-success {
+    background-color: var(--vet-success-container);
+    color: var(--vet-on-success-container);
+}
+
+.vet-pill-warning {
+    background-color: var(--vet-warning-container);
+    color: var(--vet-on-warning-container);
+}
+
+.vet-pill-info {
+    background-color: var(--vet-info-container);
+    color: var(--vet-on-info-container);
+}
+
+.vet-pill-neutral {
+    background-color: var(--vet-surface-container);
+    color: var(--vet-on-surface);
+}
+
+.vet-pill-error {
+    background-color: var(--vet-error-container);
+    color: var(--vet-on-error-container);
+}
+
+.vet-count-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.5rem;
+    height: 1.5rem;
+    padding: 0 0.5rem;
+    border-radius: var(--vet-radius-full);
+    background-color: var(--vet-warning-container);
+    color: var(--vet-on-warning-container);
+    font-size: 0.78rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   Buttons & Touch Targets (min 40px–48px)
+   ========================================================================== */
+
+.vet-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    min-height: 44px;
+    padding: 0.5rem 1rem;
+    border-radius: var(--vet-radius-md);
+    border: 1px solid transparent;
+    font-family: var(--vet-font-body);
+    font-size: 0.9rem;
+    font-weight: 600;
+    line-height: 1.2;
+    cursor: pointer;
+    text-decoration: none;
+    transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+
+.vet-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.vet-btn-lg {
+    min-height: 48px;
+    padding: 0.65rem 1.25rem;
+}
+
+.vet-btn-sm {
+    min-height: 40px;
+    padding: 0.4rem 0.75rem;
+    font-size: 0.82rem;
+}
+
+.vet-btn-primary {
+    background-color: var(--vet-primary);
+    color: var(--vet-on-primary);
+}
+
+.vet-btn-primary:hover:not(:disabled) {
+    background-color: var(--vet-primary-container);
+    color: var(--vet-on-primary);
+}
+
+.vet-btn-secondary {
+    background-color: var(--vet-secondary);
+    color: var(--vet-on-secondary);
+}
+
+.vet-btn-secondary:hover:not(:disabled) {
+    opacity: 0.94;
+    color: var(--vet-on-secondary);
+}
+
+.vet-btn-secondary-soft {
+    background-color: var(--vet-secondary-container);
+    color: var(--vet-on-secondary-container);
+}
+
+.vet-btn-secondary-soft:hover:not(:disabled) {
+    opacity: 0.9;
+}
+
+.vet-btn-warning-soft {
+    background-color: var(--vet-warning-container);
+    color: var(--vet-on-warning-container);
+}
+
+.vet-btn-warning-soft:hover:not(:disabled) {
+    opacity: 0.9;
+}
+
+.vet-btn-outline {
+    background-color: var(--vet-surface-lowest);
+    border-color: var(--vet-outline-variant);
+    color: var(--vet-on-surface);
+}
+
+.vet-btn-outline:hover:not(:disabled) {
+    background-color: var(--vet-surface-low);
+    color: var(--vet-on-surface);
+}
+
+.vet-btn-icon {
+    width: 40px;
+    height: 40px;
+    min-height: 40px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--vet-radius-md);
+    border: 1px solid var(--vet-outline-variant);
+    background-color: var(--vet-surface-lowest);
+    color: var(--vet-on-surface);
+    cursor: pointer;
+    transition: background-color 0.15s ease, opacity 0.15s ease;
+}
+
+.vet-btn-icon:hover:not(:disabled) {
+    background-color: var(--vet-surface-low);
+}
+
+.vet-btn-icon-danger {
+    border-color: transparent;
+    background-color: var(--vet-error-container);
+    color: var(--vet-on-error-container);
+}
+
+.vet-btn-icon-danger:hover:not(:disabled) {
+    opacity: 0.88;
+    background-color: var(--vet-error-container);
+}
+
+/* ==========================================================================
+   Species Segmented Filter & Search Bar
+   ========================================================================== */
+
+.vet-species-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+}
+
+.vet-species-tab {
+    min-height: 40px;
+    padding: 0.375rem 0.875rem;
+    border-radius: var(--vet-radius-full);
+    border: none;
+    background-color: var(--vet-surface-container);
+    color: var(--vet-on-surface);
+    font-family: var(--vet-font-body);
+    font-size: 0.84rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.vet-species-tab:hover {
+    background-color: var(--vet-surface-container-high);
+}
+
+.vet-species-tab.active {
+    background-color: var(--vet-primary);
+    color: var(--vet-on-primary);
+}
+
+.vet-search-row {
+    display: flex;
+    align-items: stretch;
+    gap: 0.5rem;
+}
+
+.vet-input-icon-wrap {
+    position: relative;
+    flex: 1;
+    display: flex;
+    align-items: center;
+}
+
+.vet-input-icon-left {
+    position: absolute;
+    left: 0.75rem;
+    color: var(--vet-on-surface-variant);
+    pointer-events: none;
+    font-size: 1.25rem;
+    z-index: 2;
+}
+
+.vet-input {
+    width: 100%;
+    min-height: 48px;
+    padding: 0.5rem 0.875rem;
+    border-radius: var(--vet-radius-md);
+    border: 1px solid var(--vet-outline);
+    background-color: var(--vet-surface-lowest);
+    color: var(--vet-on-surface);
+    font-family: var(--vet-font-body);
+    font-size: 0.95rem;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.vet-input:focus {
+    outline: none;
+    border-color: var(--vet-primary);
+    box-shadow: 0 0 0 2px rgba(0, 67, 40, 0.22);
+}
+
+.vet-input-with-left-icon {
+    padding-left: 2.5rem;
+}
+
+.vet-input-with-right-btn {
+    padding-right: 3rem;
+}
+
+.vet-input-mono-code {
+    font-family: var(--vet-font-mono);
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+}
+
+.vet-input-mono-code::placeholder {
+    text-transform: none;
+    letter-spacing: normal;
+    font-family: var(--vet-font-body);
+    font-weight: 400;
+}
+
+.vet-empty-state {
+    background-color: var(--vet-surface-low);
+    border: 1px solid var(--vet-outline-variant);
+    border-radius: var(--vet-radius-lg);
+    padding: 2rem 1.25rem;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.vet-field-label {
+    display: block;
+    margin-bottom: 0.35rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--vet-on-surface);
+}
+
+.vet-field-error {
+    display: block;
+    margin-top: 0.25rem;
+    font-size: 0.8rem;
+    color: var(--vet-error);
+}
+
+/* ==========================================================================
+   Blazor Default Error & Loading UI
+   ========================================================================== */
 
 .valid.modified:not([type=checkbox]) {
-    outline: 1px solid #26b050;
+    outline: 1px solid var(--vet-success);
 }
 
 .invalid {
-    outline: 1px solid red;
+    outline: 1px solid var(--vet-error);
 }
 
 .validation-message {
-    color: red;
+    color: var(--vet-error);
+    font-size: 0.8rem;
+    margin-top: 0.25rem;
 }
 
 #blazor-error-ui {
     color-scheme: light only;
-    background: lightyellow;
+    background: var(--vet-warning-container);
+    color: var(--vet-on-warning-container);
     bottom: 0;
-    box-shadow: 0 -1px 2px rgba(0, 0, 0, 0.2);
+    box-shadow: 0 -1px 2px rgba(0, 0, 0, 0.15);
     box-sizing: border-box;
     display: none;
     left: 0;
@@ -50,22 +602,12 @@ a, .btn-link {
     z-index: 1000;
 }
 
-    #blazor-error-ui .dismiss {
-        cursor: pointer;
-        position: absolute;
-        right: 0.75rem;
-        top: 0.5rem;
-    }
-
-.blazor-error-boundary {
-    background: url(data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNTYiIGhlaWdodD0iNDkiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIG92ZXJmbG93PSJoaWRkZW4iPjxkZWZzPjxjbGlwUGF0aCBpZD0iY2xpcDAiPjxyZWN0IHg9IjIzNSIgeT0iNTEiIHdpZHRoPSI1NiIgaGVpZ2h0PSI0OSIvPjwvY2xpcFBhdGg+PC9kZWZzPjxnIGNsaXAtcGF0aD0idXJsKCNjbGlwMCkiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0yMzUgLTUxKSI+PHBhdGggZD0iTTI2My41MDYgNTFDMjY0LjcxNyA1MSAyNjUuODEzIDUxLjQ4MzcgMjY2LjYwNiA1Mi4yNjU4TDI2Ny4wNTIgNTIuNzk4NyAyNjcuNTM5IDUzLjYyODMgMjkwLjE4NSA5Mi4xODMxIDI5MC41NDUgOTIuNzk1IDI5MC42NTYgOTIuOTk2QzI5MC44NzcgOTMuNTEzIDI5MSA5NC4wODE1IDI5MSA5NC42NzgyIDI5MSA5Ny4wNjUxIDI4OS4wMzggOTkgMjg2LjYxNyA5OUwyNDAuMzgzIDk5QzIzNy45NjMgOTkgMjM2IDk3LjA2NTEgMjM2IDk0LjY3ODIgMjM2IDk0LjM3OTkgMjM2LjAzMSA5NC4wODg2IDIzNi4wODkgOTMuODA3MkwyMzYuMzM4IDkzLjAxNjIgMjM2Ljg1OCA5Mi4xMzE0IDI1OS40NzMgNTMuNjI5NCAyNTkuOTYxIDUyLjc5ODUgMjYwLjQwNyA1Mi4yNjU4QzI2MS4yIDUxLjQ4MzcgMjYyLjI5NiA1MSAyNjMuNTA2IDUxWk0yNjMuNTg2IDY2LjAxODNDMjYwLjczNyA2Ni4wMTgzIDI1OS4zMTMgNjcuMTI0NSAyNTkuMzEzIDY5LjMzNyAyNTkuMzEzIDY5LjYxMDIgMjU5LjMzMiA2OS44NjA4IDI1OS4zNzEgNzAuMDg4N0wyNjEuNzk1IDg0LjAxNjEgMjY1LjM4IDg0LjAxNjEgMjY3LjgyMSA2OS43NDc1QzI2Ny44NiA2OS43MzA5IDI2Ny44NzkgNjkuNTg3NyAyNjcuODc5IDY5LjMxNzkgMjY3Ljg3OSA2Ny4xMTgyIDI2Ni40NDggNjYuMDE4MyAyNjMuNTg2IDY2LjAxODNaTTI2My41NzYgODYuMDU0N0MyNjEuMDQ5IDg2LjA1NDcgMjU5Ljc4NiA4Ny4zMDA1IDI1OS43ODYgODkuNzkyMSAyNTkuNzg2IDkyLjI4MzcgMjYxLjA0OSA5My41Mjk1IDI2My41NzYgOTMuNTI5NSAyNjYuMTE2IDkzLjUyOTUgMjY3LjM4NyA5Mi4yODM3IDI2Ny4zODcgODkuNzkyMSAyNjcuMzg3IDg3LjMwMDUgMjY2LjExNiA4Ni4wNTQ3IDI2My41NzYgODYuMDU0N1oiIGZpbGw9IiNGRkU1MDAiIGZpbGwtcnVsZT0iZXZlbm9kZCIvPjwvZz48L3N2Zz4=) no-repeat 1rem/1.8rem, #b32121;
-    padding: 1rem 1rem 1rem 3.7rem;
-    color: white;
+#blazor-error-ui .dismiss {
+    cursor: pointer;
+    position: absolute;
+    right: 0.75rem;
+    top: 0.5rem;
 }
-
-    .blazor-error-boundary::after {
-        content: "An error has occurred."
-    }
 
 .loading-progress {
     position: absolute;
@@ -73,43 +615,36 @@ a, .btn-link {
     width: 8rem;
     height: 8rem;
     inset: 20vh 0 auto 0;
-    margin: 0 auto 0 auto;
+    margin: 0 auto;
 }
 
-    .loading-progress circle {
-        fill: none;
-        stroke: #e0e0e0;
-        stroke-width: 0.6rem;
-        transform-origin: 50% 50%;
-        transform: rotate(-90deg);
-    }
+.loading-progress circle {
+    fill: none;
+    stroke: var(--vet-outline-variant);
+    stroke-width: 0.6rem;
+    transform-origin: 50% 50%;
+    transform: rotate(-90deg);
+}
 
-        .loading-progress circle:last-child {
-            stroke: #1b6ec2;
-            stroke-dasharray: calc(3.141 * var(--blazor-load-percentage, 0%) * 0.8), 500%;
-            transition: stroke-dasharray 0.05s ease-in-out;
-        }
+.loading-progress circle:last-child {
+    stroke: var(--vet-primary);
+    stroke-dasharray: calc(3.141 * var(--blazor-load-percentage, 0%) * 0.8), 500%;
+    transition: stroke-dasharray 0.05s ease-in-out;
+}
 
 .loading-progress-text {
     position: absolute;
     text-align: center;
-    font-weight: bold;
+    font-weight: 600;
+    color: var(--vet-primary);
     inset: calc(20vh + 3.25rem) 0 auto 0.2rem;
 }
 
-    .loading-progress-text:after {
-        content: var(--blazor-load-percentage-text, "Loading");
-    }
+.loading-progress-text:after {
+    content: var(--blazor-load-percentage-text, "Carregando VetApp...");
+}
 
 code {
-    color: #c02d76;
-}
-
-.form-floating > .form-control-plaintext::placeholder, .form-floating > .form-control::placeholder {
-    color: var(--bs-secondary-color);
-    text-align: end;
-}
-
-.form-floating > .form-control-plaintext:focus::placeholder, .form-floating > .form-control:focus::placeholder {
-    text-align: start;
+    font-family: var(--vet-font-mono);
+    color: var(--vet-primary);
 }

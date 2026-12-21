@@ -1,0 +1,51 @@
+@inherits LayoutComponentBase
+@implements IAsyncDisposable
+@inject VetApp.Client.Services.IConnectivityService ConnectivityService
+
+<RadzenComponents />
+
+<div class="vet-auth-shell">
+    <header class="vet-auth-header">
+        <a href="/" class="vet-auth-back-link">
+            <span class="material-symbols-outlined" style="font-size: 20px;" aria-hidden="true">arrow_back</span>
+            <span>Início</span>
+        </a>
+
+        <span role="status"
+              class="vet-pill @(ConnectivityService.IsOnline ? "vet-pill-success" : "vet-pill-warning")"
+              title="@(ConnectivityService.IsOnline ? "Conexão de rede ativa" : "Sem conexão — operando em modo offline")">
+            <span class="material-symbols-outlined" style="font-size: 16px;" aria-hidden="true">
+                @(ConnectivityService.IsOnline ? "wifi" : "wifi_off")
+            </span>
+            <span>@(ConnectivityService.IsOnline ? "Online" : "Offline")</span>
+        </span>
+    </header>
+
+    <main class="vet-auth-main">
+        @Body
+    </main>
+
+    <footer class="vet-auth-footer">
+        <p class="vet-auth-note">
+            VetApp PWA &bull; Funciona offline em campo após o primeiro acesso.
+        </p>
+    </footer>
+</div>
+
+@code {
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        ConnectivityService.ConnectivityChanged += AoAlterarConectividadeAsync;
+        await ConnectivityService.InitializeAsync();
+    }
+
+    private Task AoAlterarConectividadeAsync(bool _) => InvokeAsync(StateHasChanged);
+
+    /// <inheritdoc />
+    public ValueTask DisposeAsync()
+    {
+        ConnectivityService.ConnectivityChanged -= AoAlterarConectividadeAsync;
+        return ValueTask.CompletedTask;
+    }
+}

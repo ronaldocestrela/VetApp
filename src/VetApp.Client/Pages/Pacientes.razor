@@ -13,33 +13,33 @@
 @inject NavigationManager NavigationManager
 @inject NotificationService NotificationService
 
-<PageTitle>Pacientes — VetApp</PageTitle>
+<PageTitle>Pacientes Autorizados — VetApp</PageTitle>
 
-<RadzenStack Gap="1rem">
-    <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap" Gap="0.5rem">
-        <RadzenText TextStyle="TextStyle.H4" TagName="TagName.H1" class="rz-mb-0">
-            Pacientes Autorizados
-        </RadzenText>
+<div class="vet-page-stack">
+    <!-- Page Header -->
+    <div class="vet-page-header">
+        <h1 class="vet-page-title">Pacientes Autorizados</h1>
 
-        <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem" Wrap="FlexWrap.Wrap">
-            <RadzenButton Text="Cadastrar Animal"
-                          Icon="add"
-                          ButtonStyle="ButtonStyle.Primary"
-                          Size="ButtonSize.Small"
-                          Click="@(() => NavigationManager.NavigateTo("/pacientes/novo-animal"))" />
-
+        <div class="vet-action-group">
             @if (_rascunhos.Any(r => r.Status == StatusSincronizacao.PendenteEnvio) || _animaisOffline.Any(a => a.Status == StatusSincronizacao.PendenteEnvio))
             {
-                <RadzenButton Text="Sincronizar Fila Offline"
-                              Icon="sync"
-                              ButtonStyle="ButtonStyle.Warning"
-                              Size="ButtonSize.Small"
-                              Disabled="@(!ConnectivityService.IsOnline || OfflineSyncService.Sincronizando)"
-                              IsBusy="@OfflineSyncService.Sincronizando"
-                              Click="@SincronizarFilaAsync" />
+                <button type="button"
+                        class="vet-btn vet-btn-warning-soft"
+                        disabled="@(!ConnectivityService.IsOnline || OfflineSyncService.Sincronizando)"
+                        @onclick="SincronizarFilaAsync">
+                    <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">cloud_upload</span>
+                    <span>@(OfflineSyncService.Sincronizando ? "Sincronizando..." : "Sincronizar Fila Offline")</span>
+                </button>
             }
-        </RadzenStack>
-    </RadzenStack>
+
+            <button type="button"
+                    class="vet-btn vet-btn-primary"
+                    @onclick="@(() => NavigationManager.NavigateTo("/pacientes/novo-animal"))">
+                <span class="material-symbols-outlined" style="font-size: 20px;" aria-hidden="true">add</span>
+                <span>Cadastrar Animal</span>
+            </button>
+        </div>
+    </div>
 
     @if (_usandoCacheOffline)
     {
@@ -48,265 +48,274 @@
         </RadzenAlert>
     }
 
+    <!-- Veterinarian Profile Card -->
     @if (_perfil is not null)
     {
-        <RadzenCard>
-            <RadzenStack Gap="0.35rem">
-                <RadzenBadge BadgeStyle="BadgeStyle.Success" Text="Médico Veterinário" Style="width: fit-content;" />
-                <RadzenText TextStyle="TextStyle.H6" class="rz-mb-0">@_perfil.NomeCompleto</RadzenText>
-                <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">@_perfil.Email · @_perfil.Telefone</RadzenText>
-
+        <article class="vet-card" style="display: flex; flex-direction: column; gap: 0.35rem;">
+            <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;">
+                <span class="vet-pill vet-pill-info">Médico Veterinário</span>
                 @if (_perfil.Veterinario is not null)
                 {
-                    <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">
-                        CRMV: <strong>@_perfil.Veterinario.Crmv/@_perfil.Veterinario.UfCrmv</strong>
-                    </RadzenText>
+                    <span class="vet-mono" style="font-size: 0.85rem; font-weight: 600; color: var(--vet-primary);">
+                        CRMV-@_perfil.Veterinario.UfCrmv @_perfil.Veterinario.Crmv
+                    </span>
                 }
-            </RadzenStack>
-        </RadzenCard>
+            </div>
+            <h2 class="vet-entity-card-title" style="margin-top: 0.15rem;">@_perfil.NomeCompleto</h2>
+            <p class="vet-entity-card-meta" style="margin: 0;">
+                @_perfil.Email@(!string.IsNullOrWhiteSpace(_perfil.Telefone) ? $" • {_perfil.Telefone}" : string.Empty)
+            </p>
+        </article>
     }
 
+    <!-- Conditional Section: Offline Animal Registrations -->
     @if (_animaisOffline.Count > 0)
     {
-        <RadzenCard Style="border-left: 4px solid var(--rz-info);">
-            <RadzenStack Gap="0.75rem">
-                <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap" Gap="0.5rem">
-                    <RadzenText TextStyle="TextStyle.H6" class="rz-mb-0">
-                        Cadastros de Animais Offline (@_animaisOffline.Count)
-                    </RadzenText>
-                    @if (_animaisOffline.Any(a => a.Status == StatusSincronizacao.PendenteEnvio))
-                    {
-                        <RadzenButton Text="Sincronizar Agora"
-                                      Icon="cloud_upload"
-                                      Size="ButtonSize.Small"
-                                      ButtonStyle="ButtonStyle.Primary"
-                                      Disabled="@(!ConnectivityService.IsOnline || OfflineSyncService.Sincronizando)"
-                                      IsBusy="@OfflineSyncService.Sincronizando"
-                                      Click="@SincronizarFilaAsync" />
-                    }
-                </RadzenStack>
+        <section aria-label="Cadastros de Animais Offline" style="display: flex; flex-direction: column; gap: 0.75rem;">
+            <div class="vet-page-header">
+                <h2 class="vet-section-title">
+                    <span>Cadastros de Animais Offline</span>
+                    <span class="vet-count-pill">@_animaisOffline.Count</span>
+                </h2>
+            </div>
 
+            <div class="vet-card-grid-2">
                 @foreach (var item in _animaisOffline)
                 {
-                    <RadzenCard Variant="Variant.Outlined">
-                        <RadzenStack Gap="0.35rem">
-                            <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap" Gap="0.5rem">
-                                <RadzenText TextStyle="TextStyle.Subtitle1" class="rz-mb-0">
-                                    <strong>@item.DadosAnimal.Nome</strong> (@ObterRotuloEspecie(item.DadosAnimal.Especie)) · Proprietário: @item.NomeProprietarioExibicao
-                                </RadzenText>
-                                <RadzenBadge BadgeStyle="@ObterCorStatus(item.Status)" Text="@ObterRotuloStatus(item.Status)" />
-                            </RadzenStack>
+                    <article class="vet-entity-card">
+                        <header class="vet-entity-card-header">
+                            <div>
+                                <h3 class="vet-entity-card-title" style="font-size: 1rem;">@item.DadosAnimal.Nome</h3>
+                                <p class="vet-entity-card-meta">
+                                    @ObterRotuloEspecie(item.DadosAnimal.Especie) &bull; Proprietário: @item.NomeProprietarioExibicao
+                                </p>
+                            </div>
+                            <span class="vet-pill @ObterClasseStatus(item.Status)">@ObterRotuloStatus(item.Status)</span>
+                        </header>
 
-                            @if (!string.IsNullOrWhiteSpace(item.UltimoErroSincronizacao))
-                            {
-                                <RadzenText TextStyle="TextStyle.Caption" Style="color: var(--rz-danger);" class="rz-mb-0">
-                                    @item.UltimoErroSincronizacao
-                                </RadzenText>
-                            }
+                        @if (!string.IsNullOrWhiteSpace(item.UltimoErroSincronizacao))
+                        {
+                            <p style="margin: 0; font-size: 0.84rem; color: var(--vet-error);">
+                                @item.UltimoErroSincronizacao
+                            </p>
+                        }
 
-                            <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem" Wrap="FlexWrap.Wrap" class="rz-mt-1">
-                                <RadzenButton Text="Novo Atendimento"
-                                              Icon="medical_services"
-                                              Size="ButtonSize.ExtraSmall"
-                                              ButtonStyle="ButtonStyle.Primary"
-                                              Click="@(() => NavigationManager.NavigateTo($"/pacientes/{item.LocalAnimalId}/novo-atendimento"))" />
-                                <RadzenButton Text="@(item.Status == StatusSincronizacao.Conflito ? "Corrigir Conflito" : "Editar")"
-                                              Icon="edit"
-                                              Size="ButtonSize.ExtraSmall"
-                                              ButtonStyle="@(item.Status == StatusSincronizacao.Conflito ? ButtonStyle.Warning : ButtonStyle.Secondary)"
-                                              Click="@(() => NavigationManager.NavigateTo($"/pacientes/novo-animal?localAnimalId={item.LocalAnimalId}"))" />
-                                <RadzenButton Text="Excluir"
-                                              Icon="delete"
-                                              Size="ButtonSize.ExtraSmall"
-                                              ButtonStyle="ButtonStyle.Danger"
-                                              Variant="Variant.Outlined"
-                                              Click="@(() => ExcluirAnimalOfflineAsync(item))" />
-                            </RadzenStack>
-                        </RadzenStack>
-                    </RadzenCard>
+                        <footer class="vet-entity-card-footer">
+                            <div class="vet-action-group">
+                                <button type="button"
+                                        class="vet-btn vet-btn-sm vet-btn-primary"
+                                        @onclick="@(() => NavigationManager.NavigateTo($"/pacientes/{item.LocalAnimalId}/novo-atendimento"))">
+                                    Novo Atendimento
+                                </button>
+                                <button type="button"
+                                        class="vet-btn vet-btn-sm @(item.Status == StatusSincronizacao.Conflito ? "vet-btn-warning-soft" : "vet-btn-outline")"
+                                        @onclick="@(() => NavigationManager.NavigateTo($"/pacientes/novo-animal?localAnimalId={item.LocalAnimalId}"))">
+                                    @(item.Status == StatusSincronizacao.Conflito ? "Corrigir Conflito" : "Editar")
+                                </button>
+                            </div>
+                            <button type="button"
+                                    class="vet-btn-icon vet-btn-icon-danger"
+                                    aria-label="@($"Excluir cadastro offline de {item.DadosAnimal.Nome}")"
+                                    title="Excluir cadastro offline"
+                                    @onclick="@(() => ExcluirAnimalOfflineAsync(item))">
+                                <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">delete</span>
+                            </button>
+                        </footer>
+                    </article>
                 }
-            </RadzenStack>
-        </RadzenCard>
+            </div>
+        </section>
     }
 
+    <!-- Conditional Section: Offline Drafts & Queue -->
     @if (_rascunhos.Count > 0)
     {
-        <RadzenCard Style="border-left: 4px solid var(--rz-warning);">
-            <RadzenStack Gap="0.75rem">
-                <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap" Gap="0.5rem">
-                    <RadzenText TextStyle="TextStyle.H6" class="rz-mb-0">
-                        Rascunhos e Fila Offline (@_rascunhos.Count)
-                    </RadzenText>
-                    @if (_rascunhos.Any(r => r.Status == StatusSincronizacao.PendenteEnvio))
-                    {
-                        <RadzenButton Text="Sincronizar Agora"
-                                      Icon="cloud_upload"
-                                      Size="ButtonSize.Small"
-                                      ButtonStyle="ButtonStyle.Primary"
-                                      Disabled="@(!ConnectivityService.IsOnline || OfflineSyncService.Sincronizando)"
-                                      IsBusy="@OfflineSyncService.Sincronizando"
-                                      Click="@SincronizarFilaAsync" />
-                    }
-                </RadzenStack>
+        <section aria-label="Rascunhos e Fila Offline" style="display: flex; flex-direction: column; gap: 0.75rem;">
+            <div class="vet-page-header">
+                <h2 class="vet-section-title">
+                    <span>Rascunhos e Fila Offline</span>
+                    <span class="vet-count-pill">@_rascunhos.Count</span>
+                </h2>
+            </div>
 
+            <div class="vet-card-grid-2">
                 @foreach (var rascunho in _rascunhos)
                 {
-                    <RadzenCard Variant="Variant.Outlined">
-                        <RadzenStack Gap="0.35rem">
-                            <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap" Gap="0.5rem">
-                                <RadzenText TextStyle="TextStyle.Subtitle1" class="rz-mb-0">
-                                    <strong>@rascunho.NomeAnimal</strong> (@ObterRotuloEspecie(rascunho.EspecieAnimal))
-                                </RadzenText>
-                                <RadzenBadge BadgeStyle="@ObterCorStatus(rascunho.Status)" Text="@ObterRotuloStatus(rascunho.Status)" />
-                            </RadzenStack>
+                    <article class="vet-entity-card">
+                        <header class="vet-entity-card-header">
+                            <div>
+                                <h3 class="vet-entity-card-title" style="font-size: 1rem;">@rascunho.NomeAnimal</h3>
+                                <p class="vet-entity-card-meta vet-tabular">
+                                    @ObterRotuloEspecie(rascunho.EspecieAnimal) &bull; Atualizado @rascunho.AtualizadoEmUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")
+                                </p>
+                            </div>
+                            <span class="vet-pill @ObterClasseStatus(rascunho.Status)">@ObterRotuloStatus(rascunho.Status)</span>
+                        </header>
 
-                            <RadzenText TextStyle="TextStyle.Caption" class="rz-mb-0">
-                                Atualizado em @rascunho.AtualizadoEmUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")
-                                @if (!string.IsNullOrWhiteSpace(rascunho.DadosFicha.QueixaPrincipal))
+                        @if (!string.IsNullOrWhiteSpace(rascunho.DadosFicha.QueixaPrincipal))
+                        {
+                            <p style="margin: 0; font-size: 0.875rem; color: var(--vet-on-surface);">
+                                Queixa: @rascunho.DadosFicha.QueixaPrincipal
+                            </p>
+                        }
+
+                        @if (!string.IsNullOrWhiteSpace(rascunho.UltimoErroSincronizacao))
+                        {
+                            <p style="margin: 0; font-size: 0.82rem; color: var(--vet-error);">
+                                Erro no último envio: @rascunho.UltimoErroSincronizacao
+                            </p>
+                        }
+
+                        <footer class="vet-entity-card-footer">
+                            <div class="vet-action-group">
+                                @if (rascunho.Status == StatusSincronizacao.PendenteEnvio)
                                 {
-                                    <span> · Queixa: @rascunho.DadosFicha.QueixaPrincipal</span>
+                                    <button type="button"
+                                            class="vet-btn vet-btn-sm vet-btn-primary"
+                                            disabled="@(!ConnectivityService.IsOnline || OfflineSyncService.Sincronizando)"
+                                            @onclick="SincronizarFilaAsync">
+                                        Sincronizar Agora
+                                    </button>
                                 }
-                            </RadzenText>
-
-                            @if (!string.IsNullOrWhiteSpace(rascunho.UltimoErroSincronizacao))
-                            {
-                                <RadzenText TextStyle="TextStyle.Caption" Style="color: var(--rz-danger);" class="rz-mb-0">
-                                    Erro no último envio: @rascunho.UltimoErroSincronizacao
-                                </RadzenText>
-                            }
-
-                            <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem" Wrap="FlexWrap.Wrap" class="rz-mt-1">
-                                <RadzenButton Text="Continuar / Editar"
-                                              Icon="edit"
-                                              Size="ButtonSize.ExtraSmall"
-                                              ButtonStyle="ButtonStyle.Secondary"
-                                              Click="@(() => NavigationManager.NavigateTo($"/pacientes/{rascunho.AnimalId}/novo-atendimento?rascunhoId={rascunho.LocalId}"))" />
-                                <RadzenButton Text="Excluir"
-                                              Icon="delete"
-                                              Size="ButtonSize.ExtraSmall"
-                                              ButtonStyle="ButtonStyle.Danger"
-                                              Variant="Variant.Outlined"
-                                              Click="@(() => ExcluirRascunhoAsync(rascunho))" />
-                            </RadzenStack>
-                        </RadzenStack>
-                    </RadzenCard>
+                                <button type="button"
+                                        class="vet-btn vet-btn-sm vet-btn-outline"
+                                        @onclick="@(() => NavigationManager.NavigateTo($"/pacientes/{rascunho.AnimalId}/novo-atendimento?rascunhoId={rascunho.LocalId}"))">
+                                    Continuar / Editar
+                                </button>
+                            </div>
+                            <button type="button"
+                                    class="vet-btn-icon vet-btn-icon-danger"
+                                    aria-label="@($"Excluir rascunho de {rascunho.NomeAnimal}")"
+                                    title="Excluir rascunho"
+                                    @onclick="@(() => ExcluirRascunhoAsync(rascunho))">
+                                <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">delete</span>
+                            </button>
+                        </footer>
+                    </article>
                 }
+            </div>
+        </section>
+    }
+
+    <!-- Link Animal by Access Code Card -->
+    <section aria-label="Vincular Animal por Código de Acesso" class="vet-card" style="display: flex; flex-direction: column; gap: 0.75rem;">
+        <div>
+            <h2 class="vet-section-title">Vincular Animal por Código de Acesso</h2>
+            <p class="vet-page-subtitle" style="margin: 0.2rem 0 0;">
+                Insira o código temporário de 8 caracteres gerado pelo proprietário.
+            </p>
+        </div>
+
+        <form @onsubmit="VincularAnimalAsync" style="display: flex; flex-wrap: wrap; align-items: stretch; gap: 0.5rem;">
+            <input type="text"
+                   maxlength="8"
+                   placeholder="Ex.: AB34CD56"
+                   aria-label="Código de acesso do animal"
+                   disabled="@(!ConnectivityService.IsOnline || _vinculando)"
+                   class="vet-input vet-input-mono-code"
+                   style="flex: 1; min-width: 200px;"
+                   @bind="_form.CodigoAcesso" />
+            <button type="submit"
+                    disabled="@(!ConnectivityService.IsOnline || _vinculando)"
+                    class="vet-btn vet-btn-lg vet-btn-primary">
+                <span>@(_vinculando ? "Vinculando..." : "Vincular Animal")</span>
+            </button>
+        </form>
+    </section>
+
+    <!-- Authorized Patients Grid -->
+    <section aria-label="Pacientes autorizados" style="display: flex; flex-direction: column; gap: 0.75rem;">
+        <h2 class="vet-section-title">Meus Pacientes (@_pacientes.Count)</h2>
+
+        @if (_carregando)
+        {
+            <RadzenStack AlignItems="AlignItems.Center" class="rz-p-4">
+                <RadzenProgressBarCircular ShowValue="false" Mode="ProgressBarMode.Indeterminate" />
             </RadzenStack>
-        </RadzenCard>
-    }
+        }
+        else if (_pacientes.Count == 0)
+        {
+            <div class="vet-empty-state">
+                <span class="material-symbols-outlined" style="font-size: 32px; color: var(--vet-on-surface-variant);" aria-hidden="true">medical_services</span>
+                <p class="vet-entity-card-title" style="margin: 0;">Nenhum paciente vinculado</p>
+                <p class="vet-page-subtitle" style="margin: 0; font-size: 0.92rem;">
+                    Peça ao proprietário um código de acesso de 8 caracteres para vincular o primeiro animal.
+                </p>
+            </div>
+        }
+        else
+        {
+            <div class="vet-card-grid">
+                @foreach (var paciente in _pacientes)
+                {
+                    <article class="vet-entity-card">
+                        <header class="vet-entity-card-header">
+                            <div>
+                                <h3 class="vet-entity-card-title">@paciente.NomeAnimal</h3>
+                                <p class="vet-entity-card-meta vet-tabular">
+                                    @(!string.IsNullOrWhiteSpace(paciente.Raca) ? $"{paciente.Raca} • " : string.Empty)Autorizado em @paciente.DataConcessaoUtc.ToLocalTime().ToString("dd/MM/yyyy")
+                                </p>
+                            </div>
+                            <span class="vet-pill vet-pill-info">@ObterRotuloEspecie(paciente.Especie)</span>
+                        </header>
 
-    <RadzenCard>
-        <RadzenStack Gap="0.75rem">
-            <RadzenText TextStyle="TextStyle.H6" class="rz-mb-0">Vincular Animal por Código de Acesso</RadzenText>
-            <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">
-                Informe o código de 8 caracteres gerado pelo proprietário para receber autorização de acesso ao animal.
-            </RadzenText>
+                        <div style="display: flex; flex-direction: column; align-items: flex-start; gap: 0.35rem;">
+                            <p style="margin: 0; font-size: 0.95rem; color: var(--vet-on-surface);">
+                                Proprietário: @paciente.NomeProprietario
+                            </p>
+                            @if (paciente.ProprietarioCadastroPendente)
+                            {
+                                <span class="vet-pill vet-pill-warning">Cadastro pendente</span>
+                            }
+                        </div>
 
-            <RadzenTemplateForm TItem="ResgatarCodigoFormModel" Data="@_form" Submit="@VincularAnimalAsync">
-                <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem" AlignItems="AlignItems.Start" Wrap="FlexWrap.Wrap">
-                    <RadzenTextBox Name="CodigoAcesso"
-                                   @bind-Value="_form.CodigoAcesso"
-                                   Placeholder="Ex.: AB34CD56"
-                                   MaxLength="8"
-                                   Disabled="@(!ConnectivityService.IsOnline)"
-                                   Style="width: 220px; text-transform: uppercase; font-family: monospace; letter-spacing: 0.12em;" />
-                    <RadzenButton ButtonType="ButtonType.Submit"
-                                  Text="Vincular Animal"
-                                  Icon="link"
-                                  ButtonStyle="ButtonStyle.Primary"
-                                  Disabled="@(!ConnectivityService.IsOnline)"
-                                  IsBusy="@_vinculando" />
-                </RadzenStack>
-            </RadzenTemplateForm>
-        </RadzenStack>
-    </RadzenCard>
+                        <footer class="vet-entity-card-footer">
+                            <div class="vet-action-group">
+                                <button type="button"
+                                        class="vet-btn vet-btn-sm vet-btn-primary"
+                                        @onclick="@(() => NavigationManager.NavigateTo($"/pacientes/{paciente.AnimalId}/novo-atendimento"))">
+                                    Novo Atendimento
+                                </button>
+                                <button type="button"
+                                        class="vet-btn vet-btn-sm vet-btn-outline"
+                                        disabled="@(!ConnectivityService.IsOnline)"
+                                        @onclick="@(() => NavigationManager.NavigateTo($"/animais/{paciente.AnimalId}/historico"))">
+                                    Histórico
+                                </button>
+                                <button type="button"
+                                        class="vet-btn vet-btn-sm vet-btn-outline"
+                                        disabled="@(!ConnectivityService.IsOnline)"
+                                        @onclick="@(() => NavigationManager.NavigateTo($"/animais/{paciente.AnimalId}/vacinacao"))">
+                                    Vacinas
+                                </button>
+                            </div>
 
-    @if (_carregando)
-    {
-        <RadzenStack AlignItems="AlignItems.Center" class="rz-p-4">
-            <RadzenProgressBarCircular ShowValue="false" Mode="ProgressBarMode.Indeterminate" />
-        </RadzenStack>
-    }
-    else if (_pacientes.Count == 0)
-    {
-        <RadzenAlert AlertStyle="AlertStyle.Info" Variant="Variant.Flat" Shade="Shade.Lighter" AllowClose="false">
-            Nenhum paciente vinculado no momento. Peça ao proprietário um código de acesso para vincular o primeiro animal.
-        </RadzenAlert>
-    }
-    else
-    {
-        <RadzenRow Gap="1rem">
-            @foreach (var paciente in _pacientes)
-            {
-                <RadzenColumn Size="12" SizeMD="6" SizeLG="4">
-                    <RadzenCard Style="height: 100%;">
-                        <RadzenStack Gap="0.5rem" JustifyContent="JustifyContent.SpaceBetween" Style="height: 100%;">
-                            <RadzenStack Gap="0.35rem">
-                                <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" AlignItems="AlignItems.Center">
-                                    <RadzenText TextStyle="TextStyle.H6" class="rz-mb-0">@paciente.NomeAnimal</RadzenText>
-                                    <RadzenBadge BadgeStyle="BadgeStyle.Info" Text="@ObterRotuloEspecie(paciente.Especie)" />
-                                </RadzenStack>
-
-                                @if (!string.IsNullOrWhiteSpace(paciente.Raca))
-                                {
-                                    <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">
-                                        <strong>Raça:</strong> @paciente.Raca
-                                    </RadzenText>
-                                }
-
-                                <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">
-                                    <strong>Proprietário:</strong> @paciente.NomeProprietario
-                                    @if (paciente.ProprietarioCadastroPendente)
-                                    {
-                                        <RadzenBadge BadgeStyle="BadgeStyle.Warning" Text="Cadastro pendente" class="rz-ml-1" />
-                                    }
-                                </RadzenText>
-
-                                <RadzenText TextStyle="TextStyle.Caption" class="rz-mb-0">
-                                    Autorizado em @paciente.DataConcessaoUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")
-                                </RadzenText>
-                            </RadzenStack>
-
-                            <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem" Wrap="FlexWrap.Wrap" class="rz-mt-2">
-                                <RadzenButton Text="Novo Atendimento"
-                                              Icon="medical_services"
-                                              Size="ButtonSize.Small"
-                                              ButtonStyle="ButtonStyle.Primary"
-                                              Click="@(() => NavigationManager.NavigateTo($"/pacientes/{paciente.AnimalId}/novo-atendimento"))" />
-                                <RadzenButton Text="Histórico"
-                                              Icon="history"
-                                              Size="ButtonSize.Small"
-                                              ButtonStyle="ButtonStyle.Secondary"
-                                              Disabled="@(!ConnectivityService.IsOnline)"
-                                              Click="@(() => NavigationManager.NavigateTo($"/animais/{paciente.AnimalId}/historico"))" />
-                                <RadzenButton Text="Vacinas"
-                                              Icon="vaccines"
-                                              Size="ButtonSize.Small"
-                                              ButtonStyle="ButtonStyle.Success"
-                                              Disabled="@(!ConnectivityService.IsOnline)"
-                                              Click="@(() => NavigationManager.NavigateTo($"/animais/{paciente.AnimalId}/vacinacao"))" />
-                                @if (paciente.PodeEditarAnimal && ConnectivityService.IsOnline)
-                                {
-                                    <RadzenButton Text="Editar"
-                                                  Icon="edit"
-                                                  Size="ButtonSize.Small"
-                                                  ButtonStyle="ButtonStyle.Light"
-                                                  Click="@(() => NavigationManager.NavigateTo($"/pacientes/{paciente.AnimalId}/editar-animal"))" />
-                                    <RadzenButton Text="Inativar"
-                                                  Icon="delete"
-                                                  Size="ButtonSize.Small"
-                                                  ButtonStyle="ButtonStyle.Danger"
-                                                  Variant="Variant.Outlined"
-                                                  Click="@(() => InativarAnimalAsync(paciente))" />
-                                }
-                            </RadzenStack>
-                        </RadzenStack>
-                    </RadzenCard>
-                </RadzenColumn>
-            }
-        </RadzenRow>
-    }
-</RadzenStack>
+                            @if (paciente.PodeEditarAnimal && ConnectivityService.IsOnline)
+                            {
+                                <div class="vet-action-group">
+                                    <button type="button"
+                                            class="vet-btn-icon"
+                                            aria-label="@($"Editar {paciente.NomeAnimal}")"
+                                            title="Editar animal"
+                                            @onclick="@(() => NavigationManager.NavigateTo($"/pacientes/{paciente.AnimalId}/editar-animal"))">
+                                        <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">edit</span>
+                                    </button>
+                                    <button type="button"
+                                            class="vet-btn-icon vet-btn-icon-danger"
+                                            aria-label="@($"Inativar {paciente.NomeAnimal}")"
+                                            title="Inativar animal"
+                                            @onclick="@(() => InativarAnimalAsync(paciente))">
+                                        <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">block</span>
+                                    </button>
+                                </div>
+                            }
+                        </footer>
+                    </article>
+                }
+            </div>
+        }
+    </section>
+</div>
 
 @code {
     private UsuarioMeDto? _perfil;
@@ -586,16 +595,16 @@
         NotificationService.Notify(NotificationSeverity.Info, "Rascunho removido", "O rascunho offline foi excluído.");
     }
 
-    private async Task VincularAnimalAsync(ResgatarCodigoFormModel modelo)
+    private async Task VincularAnimalAsync()
     {
-        if (string.IsNullOrWhiteSpace(modelo.CodigoAcesso))
+        if (string.IsNullOrWhiteSpace(_form.CodigoAcesso))
         {
             NotificationService.Notify(NotificationSeverity.Warning, "Código obrigatório", "Informe o código de acesso de 8 caracteres.");
             return;
         }
 
         _vinculando = true;
-        var resgate = await AcessoApiClient.ResgatarConviteAsync(modelo.CodigoAcesso.Trim().ToUpperInvariant());
+        var resgate = await AcessoApiClient.ResgatarConviteAsync(_form.CodigoAcesso.Trim().ToUpperInvariant());
         if (resgate.IsSuccess)
         {
             _form = new ResgatarCodigoFormModel();
@@ -637,12 +646,12 @@
         _ => status.ToString()
     };
 
-    private static BadgeStyle ObterCorStatus(StatusSincronizacao status) => status switch
+    private static string ObterClasseStatus(StatusSincronizacao status) => status switch
     {
-        StatusSincronizacao.PendenteEnvio => BadgeStyle.Warning,
-        StatusSincronizacao.Sincronizado => BadgeStyle.Success,
-        StatusSincronizacao.Conflito => BadgeStyle.Danger,
-        _ => BadgeStyle.Info
+        StatusSincronizacao.PendenteEnvio => "vet-pill-warning",
+        StatusSincronizacao.Sincronizado => "vet-pill-success",
+        StatusSincronizacao.Conflito => "vet-pill-error",
+        _ => "vet-pill-neutral"
     };
 
     /// <inheritdoc />

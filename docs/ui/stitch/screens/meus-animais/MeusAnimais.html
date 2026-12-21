@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Meus Animais — VetApp PWA</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" src="../../tailwind.config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Mono:wght@600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; } [hidden] { display: none !important; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-screen flex flex-col lg:flex-row">
+    <!-- Desktop Sidebar / Mobile Drawer -->
+    <aside id="nav-drawer" class="hidden lg:flex lg:w-64 lg:shrink-0 lg:min-h-screen flex-col justify-between bg-light-surface-container-lowest border-r border-light-outline-variant p-gutter-lg z-30">
+      <div class="flex flex-col gap-gutter-xl">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-gutter-sm">
+            <img src="../../uploads/logo-68f931.jpg" alt="VetApp" class="w-9 h-9 rounded object-cover border border-light-outline-variant">
+            <span class="font-headline text-headline-md text-light-primary" data-design-text-token="headline-md">VetApp</span>
+          </div>
+          <button id="close-drawer" type="button" aria-label="Fechar menu" class="lg:hidden w-11 h-11 inline-flex items-center justify-center rounded text-light-on-surface">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">close</span>
+          </button>
+        </div>
+
+        <nav aria-label="Menu principal" class="flex flex-col gap-gutter-xs">
+          <a href="#" class="flex items-center gap-gutter-md min-h-[44px] px-gutter-md rounded text-light-on-surface-variant hover:bg-light-surface-container-low font-body text-label-lg">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">home</span>
+            <span data-design-text-token="label-lg">Início</span>
+          </a>
+          <a href="#" aria-current="page" class="flex items-center gap-gutter-md min-h-[44px] px-gutter-md rounded bg-light-primary text-light-on-primary font-body text-label-lg">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">pets</span>
+            <span data-design-text-token="label-lg">Meus Animais</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="pt-gutter-lg border-t border-light-outline-variant flex flex-col gap-gutter-sm">
+        <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Perfil: Proprietário</p>
+        <p class="font-body text-label-lg text-light-on-surface" data-design-text-token="label-lg">Carlos Eduardo Silva</p>
+      </div>
+    </aside>
+
+    <!-- Main Content Column -->
+    <div class="flex-1 flex flex-col min-w-0">
+      <!-- Global Top Header -->
+      <header class="sticky top-0 z-20 bg-light-surface-container-lowest border-b border-light-outline-variant px-page-margin py-gutter-sm flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-xs lg:hidden shrink-0">
+          <img src="../../uploads/logo-68f931.jpg" alt="VetApp" class="w-8 h-8 rounded object-cover border border-light-outline-variant">
+          <span class="font-headline text-title-md text-light-primary whitespace-nowrap" data-design-text-token="title-md">VetApp</span>
+        </div>
+
+        <div class="flex items-center gap-gutter-sm ml-auto">
+          <!-- COMPONENT: badge-success -->
+          <span
+            data-component-id="badge-success"
+            data-component-type="badge"
+            data-component-variant="success"
+            role="status"
+            class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-success-container text-on-success-container font-body text-label-sm"
+          >
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">wifi</span>
+            <span data-design-text-token="label-sm">Online</span>
+          </span>
+
+          <span class="hidden sm:inline font-body text-label-lg text-light-on-surface" data-design-text-token="label-lg">Carlos Eduardo</span>
+
+          <button
+            type="button"
+            class="inline-flex items-center gap-gutter-xs min-h-[40px] px-gutter-md rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-label-lg hover:bg-light-surface-container-low"
+          >
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">logout</span>
+            <span data-design-text-token="label-lg">Sair</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Page Body -->
+      <main class="flex-1 w-full max-w-[1200px] mx-auto px-page-margin pt-gutter-lg pb-24 lg:pb-gutter-lg flex flex-col gap-gutter-lg">
+        <!-- Page Title + Primary CTA -->
+        <div class="flex flex-wrap items-center justify-between gap-gutter-md">
+          <div>
+            <h1 class="font-headline text-headline-lg text-light-on-surface" data-design-text-token="headline-lg">Meus Animais</h1>
+            <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Fazenda Santa Cruz • 4 animais ativos</p>
+          </div>
+          <!-- COMPONENT: button-with-icon -->
+          <button
+            data-component-id="button-with-icon"
+            data-component-type="button"
+            data-component-variant="with-icon"
+            type="button"
+            class="inline-flex items-center justify-center gap-gutter-sm min-h-[48px] px-gutter-lg py-gutter-sm rounded bg-light-primary text-light-on-primary font-body text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-primary-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary"
+          >
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">add</span>
+            <span data-design-text-token="label-lg">Novo Animal</span>
+          </button>
+        </div>
+
+        <!-- Filters Card -->
+        <section aria-label="Filtros de busca" class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+          <!-- Species Segmented Control -->
+          <div class="flex flex-wrap gap-gutter-xs" role="tablist" aria-label="Filtrar por espécie">
+            <button type="button" data-species="Todos" role="tab" aria-selected="true" class="species-tab min-h-[40px] px-gutter-md py-gutter-xs rounded-full bg-light-primary text-light-on-primary font-body text-label-sm transition-colors duration-state-change ease-state-change">Todos</button>
+            <button type="button" data-species="Bovino" role="tab" aria-selected="false" class="species-tab min-h-[40px] px-gutter-md py-gutter-xs rounded-full bg-light-surface-container text-light-on-surface font-body text-label-sm transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-high">Bovinos</button>
+            <button type="button" data-species="Equino" role="tab" aria-selected="false" class="species-tab min-h-[40px] px-gutter-md py-gutter-xs rounded-full bg-light-surface-container text-light-on-surface font-body text-label-sm transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-high">Equinos</button>
+            <button type="button" data-species="Caprino" role="tab" aria-selected="false" class="species-tab min-h-[40px] px-gutter-md py-gutter-xs rounded-full bg-light-surface-container text-light-on-surface font-body text-label-sm transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-high">Caprinos</button>
+            <button type="button" data-species="Outro" role="tab" aria-selected="false" class="species-tab min-h-[40px] px-gutter-md py-gutter-xs rounded-full bg-light-surface-container text-light-on-surface font-body text-label-sm transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-high">Outros</button>
+          </div>
+
+          <!-- Search Bar -->
+          <form id="search-form" class="flex items-stretch gap-gutter-sm">
+            <div class="relative flex-1 flex items-center">
+              <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant absolute left-3 pointer-events-none" aria-hidden="true">search</span>
+              <input
+                id="search-input"
+                type="search"
+                placeholder="Buscar animal pelo nome..."
+                aria-label="Buscar animal pelo nome"
+                class="w-full min-h-[48px] pl-10 pr-gutter-md py-gutter-sm rounded border border-light-outline bg-light-surface-container-lowest text-light-on-surface font-body text-body-md placeholder:text-light-on-surface-variant focus:border-light-primary focus:ring-2 focus:ring-light-primary"
+              >
+            </div>
+            <button
+              type="submit"
+              class="inline-flex items-center justify-center min-h-[48px] px-gutter-lg rounded bg-light-secondary text-light-on-secondary font-body text-label-lg hover:opacity-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-secondary"
+            >
+              <span data-design-text-token="label-lg">Buscar</span>
+            </button>
+          </form>
+        </section>
+
+        <!-- Responsive Grid of Animal Cards (1 col mobile, 2 tablet, 3 desktop) -->
+        <section aria-label="Lista de animais" id="animals-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-gutter-lg items-stretch">
+          <!-- Card 1 -->
+          <!-- COMPONENT: card-action -->
+          <article
+            data-component-id="card-action"
+            data-component-type="card"
+            data-component-variant="action"
+            data-animal-species="Bovino"
+            data-animal-name="mimosa da serra"
+            class="animal-card h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-md"
+          >
+            <header class="flex items-start justify-between gap-gutter-sm">
+              <div>
+                <h2 class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">Mimosa da Serra</h2>
+                <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Girolando • 5 anos e 2 meses</p>
+              </div>
+              <span class="px-gutter-md py-gutter-xs rounded-full bg-info-container text-on-info-container font-body text-label-sm shrink-0" data-design-text-token="label-sm">Bovino</span>
+            </header>
+
+            <div class="flex items-center gap-gutter-lg">
+              <p class="font-body text-body-md text-light-on-surface tabular-nums" data-design-text-token="body-md">Peso: 540 kg</p>
+            </div>
+
+            <footer class="flex flex-wrap items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant">
+              <div class="flex flex-wrap items-center gap-gutter-xs">
+                <button type="button" class="min-h-[40px] px-gutter-md rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-label-sm hover:bg-light-surface-container-low">Histórico</button>
+                <button type="button" class="min-h-[40px] px-gutter-md rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-label-sm hover:bg-light-surface-container-low">Vacinas</button>
+                <button type="button" class="min-h-[40px] px-gutter-md rounded bg-light-secondary-container text-light-on-secondary-container font-body text-label-sm hover:opacity-90">Acessos</button>
+              </div>
+              <div class="flex items-center gap-gutter-xs">
+                <button type="button" aria-label="Editar Mimosa da Serra" class="w-10 h-10 inline-flex items-center justify-center rounded border border-light-outline-variant text-light-on-surface hover:bg-light-surface-container-low">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">edit</span>
+                </button>
+                <button type="button" aria-label="Excluir Mimosa da Serra" class="w-10 h-10 inline-flex items-center justify-center rounded bg-light-error-container text-light-on-error-container hover:opacity-90">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">delete</span>
+                </button>
+              </div>
+            </footer>
+          </article>
+
+          <!-- Card 2 -->
+          <article
+            data-component-id="card-action"
+            data-component-type="card"
+            data-component-variant="action"
+            data-animal-species="Equino"
+            data-animal-name="trovão negro"
+            class="animal-card h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-md"
+          >
+            <header class="flex items-start justify-between gap-gutter-sm">
+              <div>
+                <h2 class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">Trovão Negro</h2>
+                <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Mangalarga Marchador • 7 anos</p>
+              </div>
+              <span class="px-gutter-md py-gutter-xs rounded-full bg-info-container text-on-info-container font-body text-label-sm shrink-0" data-design-text-token="label-sm">Equino</span>
+            </header>
+
+            <div class="flex items-center gap-gutter-lg">
+              <p class="font-body text-body-md text-light-on-surface tabular-nums" data-design-text-token="body-md">Peso: 465 kg</p>
+            </div>
+
+            <footer class="flex flex-wrap items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant">
+              <div class="flex flex-wrap items-center gap-gutter-xs">
+                <button type="button" class="min-h-[40px] px-gutter-md rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-label-sm hover:bg-light-surface-container-low">Histórico</button>
+                <button type="button" class="min-h-[40px] px-gutter-md rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-label-sm hover:bg-light-surface-container-low">Vacinas</button>
+                <button type="button" class="min-h-[40px] px-gutter-md rounded bg-light-secondary-container text-light-on-secondary-container font-body text-label-sm hover:opacity-90">Acessos</button>
+              </div>
+              <div class="flex items-center gap-gutter-xs">
+                <button type="button" aria-label="Editar Trovão Negro" class="w-10 h-10 inline-flex items-center justify-center rounded border border-light-outline-variant text-light-on-surface hover:bg-light-surface-container-low">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">edit</span>
+                </button>
+                <button type="button" aria-label="Excluir Trovão Negro" class="w-10 h-10 inline-flex items-center justify-center rounded bg-light-error-container text-light-on-error-container hover:opacity-90">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">delete</span>
+                </button>
+              </div>
+            </footer>
+          </article>
+
+          <!-- Card 3 -->
+          <article
+            data-component-id="card-action"
+            data-component-type="card"
+            data-component-variant="action"
+            data-animal-species="Bovino"
+            data-animal-name="barão nelore"
+            class="animal-card h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-md"
+          >
+            <header class="flex items-start justify-between gap-gutter-sm">
+              <div>
+                <h2 class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">Barão Nelore</h2>
+                <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Nelore • 3 anos e 8 meses</p>
+              </div>
+              <span class="px-gutter-md py-gutter-xs rounded-full bg-info-container text-on-info-container font-body text-label-sm shrink-0" data-design-text-token="label-sm">Bovino</span>
+            </header>
+
+            <div class="flex items-center gap-gutter-lg">
+              <p class="font-body text-body-md text-light-on-surface tabular-nums" data-design-text-token="body-md">Peso: 710 kg</p>
+            </div>
+
+            <footer class="flex flex-wrap items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant">
+              <div class="flex flex-wrap items-center gap-gutter-xs">
+                <button type="button" class="min-h-[40px] px-gutter-md rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-label-sm hover:bg-light-surface-container-low">Histórico</button>
+                <button type="button" class="min-h-[40px] px-gutter-md rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-label-sm hover:bg-light-surface-container-low">Vacinas</button>
+                <button type="button" class="min-h-[40px] px-gutter-md rounded bg-light-secondary-container text-light-on-secondary-container font-body text-label-sm hover:opacity-90">Acessos</button>
+              </div>
+              <div class="flex items-center gap-gutter-xs">
+                <button type="button" aria-label="Editar Barão Nelore" class="w-10 h-10 inline-flex items-center justify-center rounded border border-light-outline-variant text-light-on-surface hover:bg-light-surface-container-low">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">edit</span>
+                </button>
+                <button type="button" aria-label="Excluir Barão Nelore" class="w-10 h-10 inline-flex items-center justify-center rounded bg-light-error-container text-light-on-error-container hover:opacity-90">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">delete</span>
+                </button>
+              </div>
+            </footer>
+          </article>
+
+          <!-- Card 4 -->
+          <article
+            data-component-id="card-action"
+            data-component-type="card"
+            data-component-variant="action"
+            data-animal-species="Caprino"
+            data-animal-name="cabrita aurora"
+            class="animal-card h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-md"
+          >
+            <header class="flex items-start justify-between gap-gutter-sm">
+              <div>
+                <h2 class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">Cabrita Aurora</h2>
+                <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Boer • 1 ano e 10 meses</p>
+              </div>
+              <span class="px-gutter-md py-gutter-xs rounded-full bg-info-container text-on-info-container font-body text-label-sm shrink-0" data-design-text-token="label-sm">Caprino</span>
+            </header>
+
+            <div class="flex items-center gap-gutter-lg">
+              <p class="font-body text-body-md text-light-on-surface tabular-nums" data-design-text-token="body-md">Peso: 58 kg</p>
+            </div>
+
+            <footer class="flex flex-wrap items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant">
+              <div class="flex flex-wrap items-center gap-gutter-xs">
+                <button type="button" class="min-h-[40px] px-gutter-md rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-label-sm hover:bg-light-surface-container-low">Histórico</button>
+                <button type="button" class="min-h-[40px] px-gutter-md rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-label-sm hover:bg-light-surface-container-low">Vacinas</button>
+                <button type="button" class="min-h-[40px] px-gutter-md rounded bg-light-secondary-container text-light-on-secondary-container font-body text-label-sm hover:opacity-90">Acessos</button>
+              </div>
+              <div class="flex items-center gap-gutter-xs">
+                <button type="button" aria-label="Editar Cabrita Aurora" class="w-10 h-10 inline-flex items-center justify-center rounded border border-light-outline-variant text-light-on-surface hover:bg-light-surface-container-low">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">edit</span>
+                </button>
+                <button type="button" aria-label="Excluir Cabrita Aurora" class="w-10 h-10 inline-flex items-center justify-center rounded bg-light-error-container text-light-on-error-container hover:opacity-90">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">delete</span>
+                </button>
+              </div>
+            </footer>
+          </article>
+        </section>
+
+        <!-- Empty State (shown when filter returns 0 items) -->
+        <div id="empty-state" class="hidden bg-light-surface-container-low border border-light-outline-variant rounded-md p-gutter-xl text-center flex flex-col items-center gap-gutter-sm">
+          <span class="material-symbols-outlined text-[32px] text-light-on-surface-variant" aria-hidden="true">search_off</span>
+          <p class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">Nenhum animal encontrado</p>
+          <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">Ajuste os filtros acima ou clique em "Novo Animal" para cadastrar.</p>
+        </div>
+      </main>
+    </div>
+
+    <!-- Fixed Mobile Bottom Navigation Bar -->
+    <nav aria-label="Menu inferior" class="fixed bottom-0 inset-x-0 z-30 lg:hidden bg-light-surface-container-lowest border-t border-light-outline-variant px-gutter-sm">
+      <div class="grid grid-cols-3 items-stretch max-w-md mx-auto">
+        <a href="#" class="flex flex-col items-center justify-center gap-gutter-xs min-h-[60px] py-gutter-xs text-light-on-surface-variant hover:text-light-primary">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">home</span>
+          <span class="font-body text-label-sm" data-design-text-token="label-sm">Início</span>
+        </a>
+        <a href="#" aria-current="page" class="flex flex-col items-center justify-center gap-gutter-xs min-h-[60px] py-gutter-xs text-light-primary">
+          <span class="material-symbols-outlined text-[22px]" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">pets</span>
+          <span class="font-body text-label-sm" data-design-text-token="label-sm">Meus Animais</span>
+        </a>
+        <a href="#" class="flex flex-col items-center justify-center gap-gutter-xs min-h-[60px] py-gutter-xs text-light-on-surface-variant hover:text-light-primary">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">add_circle</span>
+          <span class="font-body text-label-sm" data-design-text-token="label-sm">Novo Animal</span>
+        </a>
+      </div>
+    </nav>
+  </div>
+
+  <script>
+    (function () {
+
+      var activeSpecies = 'Todos';
+      var tabs = document.querySelectorAll('.species-tab');
+      var searchInput = document.getElementById('search-input');
+      var searchForm = document.getElementById('search-form');
+      var cards = document.querySelectorAll('.animal-card');
+      var emptyState = document.getElementById('empty-state');
+
+      function applyFilter() {
+        var query = (searchInput ? searchInput.value : '').trim().toLowerCase();
+        var visibleCount = 0;
+        cards.forEach(function (card) {
+          var species = card.getAttribute('data-animal-species');
+          var name = card.getAttribute('data-animal-name') || '';
+          var matchesSpecies = activeSpecies === 'Todos' || species === activeSpecies;
+          var matchesQuery = !query || name.indexOf(query) !== -1;
+          if (matchesSpecies && matchesQuery) {
+            card.classList.remove('hidden');
+            visibleCount++;
+          } else {
+            card.classList.add('hidden');
+          }
+        });
+        if (emptyState) {
+          emptyState.classList.toggle('hidden', visibleCount > 0);
+        }
+      }
+
+      tabs.forEach(function (tab) {
+        tab.addEventListener('click', function () {
+          activeSpecies = tab.getAttribute('data-species') || 'Todos';
+          tabs.forEach(function (t) {
+            var isSelected = t === tab;
+            t.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+            t.classList.toggle('bg-light-primary', isSelected);
+            t.classList.toggle('text-light-on-primary', isSelected);
+            t.classList.toggle('bg-light-surface-container', !isSelected);
+            t.classList.toggle('text-light-on-surface', !isSelected);
+          });
+          applyFilter();
+        });
+      });
+
+      if (searchForm) {
+        searchForm.addEventListener('submit', function (e) {
+          e.preventDefault();
+          applyFilter();
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

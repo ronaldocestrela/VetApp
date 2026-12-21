@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pacientes Autorizados — VetApp PWA</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" src="../../tailwind.config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Mono:wght@600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; } [hidden] { display: none !important; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-screen flex flex-col lg:flex-row">
+    <!-- Desktop Sidebar / Mobile Drawer -->
+    <aside id="nav-drawer" class="hidden lg:flex lg:w-64 lg:shrink-0 lg:min-h-screen flex-col justify-between bg-light-surface-container-lowest border-r border-light-outline-variant p-gutter-lg z-30">
+      <div class="flex flex-col gap-gutter-xl">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-gutter-sm">
+            <img src="../../uploads/logo-68f931.jpg" alt="VetApp" class="w-9 h-9 rounded object-cover border border-light-outline-variant">
+            <span class="font-headline text-headline-md text-light-primary" data-design-text-token="headline-md">VetApp</span>
+          </div>
+          <button id="close-drawer" type="button" aria-label="Fechar menu" class="lg:hidden w-11 h-11 inline-flex items-center justify-center rounded text-light-on-surface">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">close</span>
+          </button>
+        </div>
+
+        <nav aria-label="Menu principal" class="flex flex-col gap-gutter-xs">
+          <a href="#" class="flex items-center gap-gutter-md min-h-[44px] px-gutter-md rounded text-light-on-surface-variant hover:bg-light-surface-container-low font-body text-label-lg">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">home</span>
+            <span data-design-text-token="label-lg">Início</span>
+          </a>
+          <a href="#" aria-current="page" class="flex items-center gap-gutter-md min-h-[44px] px-gutter-md rounded bg-light-primary text-light-on-primary font-body text-label-lg">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">medical_services</span>
+            <span data-design-text-token="label-lg">Pacientes</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="pt-gutter-lg border-t border-light-outline-variant flex flex-col gap-gutter-sm">
+        <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Perfil: Veterinário</p>
+        <p class="font-body text-label-lg text-light-on-surface" data-design-text-token="label-lg">Dr. Rafael Mendes</p>
+      </div>
+    </aside>
+
+    <!-- Main Content Column -->
+    <div class="flex-1 flex flex-col min-w-0">
+      <!-- Global Top Header -->
+      <header class="sticky top-0 z-20 bg-light-surface-container-lowest border-b border-light-outline-variant px-page-margin py-gutter-sm flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-xs lg:hidden shrink-0">
+          <img src="../../uploads/logo-68f931.jpg" alt="VetApp" class="w-8 h-8 rounded object-cover border border-light-outline-variant">
+          <span class="font-headline text-title-md text-light-primary whitespace-nowrap" data-design-text-token="title-md">VetApp</span>
+        </div>
+
+        <div class="flex items-center gap-gutter-xs sm:gap-gutter-sm ml-auto shrink-0">
+          <!-- Conditional Sync Button (Veterinarian) -->
+          <button
+            type="button"
+            aria-label="Sincronizar 2 rascunhos pendentes"
+            class="inline-flex items-center gap-gutter-xs min-h-[40px] px-gutter-sm sm:px-gutter-md rounded bg-warning-container text-on-warning-container font-body text-label-sm whitespace-nowrap hover:opacity-90"
+          >
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">sync</span>
+            <span class="hidden sm:inline" data-design-text-token="label-sm">Sincronizar Rascunhos (2)</span>
+            <span class="sm:hidden tabular-nums" data-design-text-token="label-sm">Sincronizar (2)</span>
+          </button>
+
+          <!-- COMPONENT: badge-success -->
+          <span
+            data-component-id="badge-success"
+            data-component-type="badge"
+            data-component-variant="success"
+            role="status"
+            class="inline-flex items-center gap-gutter-xs px-gutter-sm sm:px-gutter-md py-gutter-xs rounded-full bg-success-container text-on-success-container font-body text-label-sm"
+          >
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">wifi</span>
+            <span class="hidden sm:inline" data-design-text-token="label-sm">Online</span>
+          </span>
+
+          <span class="hidden md:inline font-body text-label-lg text-light-on-surface" data-design-text-token="label-lg">Dr. Rafael</span>
+
+          <button
+            type="button"
+            class="inline-flex items-center gap-gutter-xs min-h-[40px] px-gutter-sm sm:px-gutter-md rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-label-lg hover:bg-light-surface-container-low"
+          >
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">logout</span>
+            <span class="hidden sm:inline" data-design-text-token="label-lg">Sair</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Page Body -->
+      <main class="flex-1 w-full max-w-[1200px] mx-auto px-page-margin pt-gutter-lg pb-24 lg:pb-gutter-lg flex flex-col gap-gutter-lg">
+        <!-- Page Header -->
+        <div class="flex flex-wrap items-center justify-between gap-gutter-md">
+          <h1 class="font-headline text-headline-lg text-light-on-surface" data-design-text-token="headline-lg">Pacientes Autorizados</h1>
+          <div class="flex flex-wrap items-center gap-gutter-sm">
+            <button
+              type="button"
+              class="inline-flex items-center justify-center gap-gutter-xs min-h-[44px] px-gutter-md rounded bg-warning-container text-on-warning-container font-body text-label-lg hover:opacity-90"
+            >
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">cloud_upload</span>
+              <span data-design-text-token="label-lg">Sincronizar Fila Offline</span>
+            </button>
+            <!-- COMPONENT: button-with-icon -->
+            <button
+              data-component-id="button-with-icon"
+              data-component-type="button"
+              data-component-variant="with-icon"
+              type="button"
+              class="inline-flex items-center justify-center gap-gutter-sm min-h-[44px] px-gutter-lg rounded bg-light-primary text-light-on-primary font-body text-label-lg hover:bg-light-primary-container"
+            >
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">add</span>
+              <span data-design-text-token="label-lg">Cadastrar Animal</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Veterinarian Profile Card -->
+        <!-- COMPONENT: card-elevated -->
+        <article
+          data-component-id="card-elevated"
+          data-component-type="card"
+          data-component-variant="elevated"
+          class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md"
+        >
+          <div class="flex flex-col gap-gutter-xs">
+            <div class="flex flex-wrap items-center gap-gutter-sm">
+              <span class="px-gutter-md py-gutter-xs rounded-full bg-info-container text-on-info-container font-body text-label-sm" data-design-text-token="label-sm">Médico Veterinário</span>
+              <span class="font-mono text-body-sm text-light-primary" data-design-text-token="body-sm">CRMV-MG 14.820</span>
+            </div>
+            <h2 class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">Dr. Rafael Mendes</h2>
+            <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">rafael.mendes@vetcampo.com.br • (31) 99842-1104</p>
+          </div>
+        </article>
+
+        <!-- Conditional Section: Offline Drafts & Queue (2) -->
+        <section aria-label="Rascunhos e Fila Offline" class="flex flex-col gap-gutter-md">
+          <div class="flex items-center justify-between">
+            <h2 class="font-headline text-headline-md text-light-on-surface flex items-center gap-gutter-sm" data-design-text-token="headline-md">
+              <span>Rascunhos e Fila Offline</span>
+              <span class="inline-flex items-center justify-center min-w-[24px] h-6 px-gutter-sm rounded-full bg-warning-container text-on-warning-container font-body text-label-sm tabular-nums">2</span>
+            </h2>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
+            <!-- Draft Card 1 (Pendente de Envio) -->
+            <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-md">
+              <header class="flex items-start justify-between gap-gutter-sm">
+                <div>
+                  <h3 class="font-headline text-title-md text-light-on-surface" data-design-text-token="title-md">Estrela da Serra</h3>
+                  <p class="font-body text-body-sm text-light-on-surface-variant text-balance" data-design-text-token="body-sm">Equino • Atualizado 21/12/2026 09:15</p>
+                </div>
+                <span class="px-gutter-md py-gutter-xs rounded-full bg-warning-container text-on-warning-container font-body text-label-sm shrink-0" data-design-text-token="label-sm">Pendente de Envio</span>
+              </header>
+              <p class="font-body text-body-sm text-light-on-surface" data-design-text-token="body-sm">Queixa: Claudicação em membro posterior direito após treino.</p>
+              <footer class="flex flex-wrap items-center gap-gutter-xs pt-gutter-sm border-t border-light-outline-variant">
+                <button type="button" class="min-h-[40px] px-gutter-md rounded bg-light-primary text-light-on-primary font-body text-label-sm">Sincronizar Agora</button>
+                <button type="button" class="min-h-[40px] px-gutter-md rounded border border-light-outline-variant text-light-on-surface font-body text-label-sm">Continuar / Editar</button>
+                <button type="button" aria-label="Excluir rascunho" class="w-10 h-10 inline-flex items-center justify-center rounded bg-light-error-container text-light-on-error-container">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">delete</span>
+                </button>
+              </footer>
+            </article>
+
+            <!-- Draft Card 2 (Rascunho) -->
+            <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-md">
+              <header class="flex items-start justify-between gap-gutter-sm">
+                <div>
+                  <h3 class="font-headline text-title-md text-light-on-surface" data-design-text-token="title-md">Mimosa da Serra</h3>
+                  <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Bovino • Atualizado 21/12/2026 08:40</p>
+                </div>
+                <span class="px-gutter-md py-gutter-xs rounded-full bg-light-surface-container text-light-on-surface font-body text-label-sm shrink-0" data-design-text-token="label-sm">Rascunho</span>
+              </header>
+              <p class="font-body text-body-sm text-light-on-surface" data-design-text-token="body-sm">Queixa: Redução na produção leiteira e apatia matinal.</p>
+              <footer class="flex flex-wrap items-center gap-gutter-xs pt-gutter-sm border-t border-light-outline-variant">
+                <button type="button" class="min-h-[40px] px-gutter-md rounded border border-light-outline-variant text-light-on-surface font-body text-label-sm">Continuar / Editar</button>
+                <button type="button" aria-label="Excluir rascunho" class="w-10 h-10 inline-flex items-center justify-center rounded bg-light-error-container text-light-on-error-container">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">delete</span>
+                </button>
+              </footer>
+            </article>
+          </div>
+        </section>
+
+        <!-- Link Animal by Access Code Card -->
+        <section aria-label="Vincular Animal por Código de Acesso" class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+          <div>
+            <h2 class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">Vincular Animal por Código de Acesso</h2>
+            <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Insira o código temporário de 8 caracteres gerado pelo proprietário.</p>
+          </div>
+          <form class="flex flex-col sm:flex-row items-stretch gap-gutter-sm">
+            <input
+              type="text"
+              maxlength="8"
+              placeholder="Ex.: AB34CD56"
+              aria-label="Código de acesso do animal"
+              class="flex-1 min-h-[48px] px-gutter-md py-gutter-sm rounded border border-light-outline bg-light-surface-container-lowest text-light-on-surface font-mono text-mono-code uppercase placeholder:text-light-on-surface-variant placeholder:normal-case placeholder:tracking-normal focus:border-light-primary focus:ring-2 focus:ring-light-primary"
+            >
+            <button
+              type="submit"
+              class="inline-flex items-center justify-center min-h-[48px] px-gutter-xl rounded bg-light-primary text-light-on-primary font-body text-label-lg hover:bg-light-primary-container"
+            >
+              <span data-design-text-token="label-lg">Vincular Animal</span>
+            </button>
+          </form>
+        </section>
+
+        <!-- Authorized Patients Grid -->
+        <section aria-label="Pacientes autorizados" class="flex flex-col gap-gutter-md">
+          <h2 class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">Meus Pacientes (2)</h2>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-gutter-lg items-stretch">
+            <!-- Patient 1 -->
+            <article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-md">
+              <header class="flex items-start justify-between gap-gutter-sm">
+                <div>
+                  <h3 class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">Mimosa da Serra</h3>
+                  <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Girolando • Autorizado em 15/12/2026</p>
+                </div>
+                <span class="px-gutter-md py-gutter-xs rounded-full bg-info-container text-on-info-container font-body text-label-sm shrink-0" data-design-text-token="label-sm">Bovino</span>
+              </header>
+
+              <div class="flex flex-col gap-gutter-xs">
+                <p class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Proprietário: Carlos Eduardo Silva</p>
+              </div>
+
+              <footer class="flex flex-wrap items-center gap-gutter-xs pt-gutter-sm border-t border-light-outline-variant">
+                <button type="button" class="min-h-[40px] px-gutter-md rounded bg-light-primary text-light-on-primary font-body text-label-sm">Novo Atendimento</button>
+                <button type="button" class="min-h-[40px] px-gutter-md rounded border border-light-outline-variant text-light-on-surface font-body text-label-sm">Histórico</button>
+                <button type="button" class="min-h-[40px] px-gutter-md rounded border border-light-outline-variant text-light-on-surface font-body text-label-sm">Vacinas</button>
+              </footer>
+            </article>
+
+            <!-- Patient 2 (Pending Owner Pre-registration) -->
+            <article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-md">
+              <header class="flex items-start justify-between gap-gutter-sm">
+                <div>
+                  <h3 class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">Relâmpago</h3>
+                  <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Quarto de Milha • Cadastrado em 19/12/2026</p>
+                </div>
+                <span class="px-gutter-md py-gutter-xs rounded-full bg-info-container text-on-info-container font-body text-label-sm shrink-0" data-design-text-token="label-sm">Equino</span>
+              </header>
+
+              <div class="flex flex-col gap-gutter-xs">
+                <p class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Proprietário: João Batista</p>
+                <span class="self-start px-gutter-sm py-gutter-xs rounded-full bg-warning-container text-on-warning-container font-body text-label-sm" data-design-text-token="label-sm">Cadastro pendente</span>
+              </div>
+
+              <footer class="flex flex-wrap items-center justify-between gap-gutter-xs pt-gutter-sm border-t border-light-outline-variant">
+                <div class="flex flex-wrap items-center gap-gutter-xs">
+                  <button type="button" class="min-h-[40px] px-gutter-md rounded bg-light-primary text-light-on-primary font-body text-label-sm">Novo Atendimento</button>
+                  <button type="button" class="min-h-[40px] px-gutter-md rounded border border-light-outline-variant text-light-on-surface font-body text-label-sm">Histórico</button>
+                  <button type="button" class="min-h-[40px] px-gutter-md rounded border border-light-outline-variant text-light-on-surface font-body text-label-sm">Vacinas</button>
+                </div>
+                <div class="flex items-center gap-gutter-xs">
+                  <button type="button" aria-label="Editar Relâmpago" class="w-10 h-10 inline-flex items-center justify-center rounded border border-light-outline-variant text-light-on-surface">
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">edit</span>
+                  </button>
+                  <button type="button" aria-label="Inativar Relâmpago" class="w-10 h-10 inline-flex items-center justify-center rounded bg-light-error-container text-light-on-error-container">
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">block</span>
+                  </button>
+                </div>
+              </footer>
+            </article>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- Fixed Mobile Bottom Navigation Bar -->
+    <nav aria-label="Menu inferior" class="fixed bottom-0 inset-x-0 z-30 lg:hidden bg-light-surface-container-lowest border-t border-light-outline-variant px-gutter-sm">
+      <div class="grid grid-cols-3 items-stretch max-w-md mx-auto">
+        <a href="#" class="flex flex-col items-center justify-center gap-gutter-xs min-h-[60px] py-gutter-xs text-light-on-surface-variant hover:text-light-primary">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">home</span>
+          <span class="font-body text-label-sm" data-design-text-token="label-sm">Início</span>
+        </a>
+        <a href="#" aria-current="page" class="flex flex-col items-center justify-center gap-gutter-xs min-h-[60px] py-gutter-xs text-light-primary">
+          <span class="material-symbols-outlined text-[22px]" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">medical_services</span>
+          <span class="font-body text-label-sm" data-design-text-token="label-sm">Pacientes</span>
+        </a>
+        <a href="#" class="flex flex-col items-center justify-center gap-gutter-xs min-h-[60px] py-gutter-xs text-light-on-surface-variant hover:text-light-primary">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">add_circle</span>
+          <span class="font-body text-label-sm" data-design-text-token="label-sm">Cadastrar</span>
+        </a>
+      </div>
+    </nav>
+  </div>
+</body>
+</html>
