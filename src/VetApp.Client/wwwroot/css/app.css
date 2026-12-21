@@ -641,7 +641,7 @@ a:hover {
 }
 
 .loading-progress-text:after {
-    content: var(--blazor-load-percentage-text, "Carregando VetApp...");
+    content: var(--blazor-load-percentage-text, "Carregando VetPorte...");
 }
 
 code {

@@ -385,7 +385,7 @@
                     const file = new File([blob], fileName, { type: 'application/pdf' });
                     if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
                         await navigator.share({
-                            title: title || 'Ficha de Atendimento Clínico — VetApp',
+                            title: title || 'Ficha de Atendimento Clínico — VetPorte',
                             files: [file]
                         });
                         return 'shared';

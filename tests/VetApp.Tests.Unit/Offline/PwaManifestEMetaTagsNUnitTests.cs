@@ -24,8 +24,8 @@ public sealed class PwaManifestEMetaTagsNUnitTests
         using var doc = JsonDocument.Parse(File.ReadAllText(manifestPath));
         var root = doc.RootElement;
 
-        Assert.That(root.GetProperty("name").GetString(), Is.EqualTo("VetApp"));
-        Assert.That(root.GetProperty("short_name").GetString(), Is.EqualTo("VetApp"));
+        Assert.That(root.GetProperty("name").GetString(), Is.EqualTo("VetPorte"));
+        Assert.That(root.GetProperty("short_name").GetString(), Is.EqualTo("VetPorte"));
         Assert.That(root.GetProperty("display").GetString(), Is.EqualTo("standalone"));
 
         var icons = root.GetProperty("icons").EnumerateArray().ToList();

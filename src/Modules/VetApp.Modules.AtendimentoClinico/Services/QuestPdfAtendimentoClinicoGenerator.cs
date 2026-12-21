@@ -65,7 +65,7 @@ public sealed class QuestPdfAtendimentoClinicoGenerator : IAtendimentoClinicoPdf
 
                         row.RelativeItem().AlignMiddle().Column(col =>
                         {
-                            col.Item().Text("VetApp")
+                            col.Item().Text("VetPorte")
                                 .FontSize(16)
                                 .Bold()
                                 .FontColor(CorPrimaria);
@@ -263,7 +263,7 @@ public sealed class QuestPdfAtendimentoClinicoGenerator : IAtendimentoClinicoPdf
                     footer.Item().LineHorizontal(0.5f).LineColor(CorBorda);
                     footer.Item().PaddingTop(4).Row(row =>
                     {
-                        row.RelativeItem().Text($"Documento gerado pelo VetApp em {DateTime.Now.ToString("dd/MM/yyyy HH:mm", cultura)}")
+                        row.RelativeItem().Text($"Documento gerado pelo VetPorte em {DateTime.Now.ToString("dd/MM/yyyy HH:mm", cultura)}")
                             .FontSize(7.5f)
                             .FontColor(CorTextoSuave);
 

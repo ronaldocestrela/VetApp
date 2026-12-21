@@ -63,7 +63,7 @@ public sealed class StitchDesignSystemNUnitTests
         var loginRazor = File.ReadAllText(Path.Combine(clientRoot, "Pages", "Login.razor"));
         Assert.That(loginRazor, Does.Contain("@layout AuthLayout"));
         Assert.That(loginRazor, Does.Contain("images/logo.jpg"));
-        Assert.That(loginRazor, Does.Contain("Acessar VetApp"));
+        Assert.That(loginRazor, Does.Contain("Acessar VetPorte"));
     }
 
     private static string ObterDiretorioClient(params string[] segmentos)
