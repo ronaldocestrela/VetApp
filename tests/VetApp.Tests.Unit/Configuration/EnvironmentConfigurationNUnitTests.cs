@@ -17,7 +17,12 @@ public sealed class EnvironmentConfigurationNUnitTests
         ["JWT_ISSUER"] = "VetApp.Api",
         ["JWT_AUDIENCE"] = "VetApp.Client",
         ["JWT_EXPIRATION_MINUTES"] = "60",
-        ["CORS_ALLOWED_ORIGINS"] = "https://localhost:5001, http://localhost:5000"
+        ["CORS_ALLOWED_ORIGINS"] = "https://localhost:5001, http://localhost:5000",
+        ["MINIO_ENDPOINT"] = "localhost:9000",
+        ["MINIO_ACCESS_KEY"] = "vetapp-minio-admin",
+        ["MINIO_SECRET_KEY"] = "TroqueEstaChaveMinio!2026",
+        ["MINIO_BUCKET_NAME"] = "vetapp-arquivos",
+        ["MINIO_USE_SSL"] = "false"
     };
 
     /// <summary>
@@ -38,6 +43,11 @@ public sealed class EnvironmentConfigurationNUnitTests
         Assert.That(settings.JwtAudience, Is.EqualTo("VetApp.Client"));
         Assert.That(settings.JwtExpirationMinutes, Is.EqualTo(60));
         Assert.That(settings.CorsAllowedOrigins, Is.EquivalentTo(new[] { "https://localhost:5001", "http://localhost:5000" }));
+        Assert.That(settings.MinioEndpoint, Is.EqualTo("localhost:9000"));
+        Assert.That(settings.MinioAccessKey, Is.EqualTo("vetapp-minio-admin"));
+        Assert.That(settings.MinioSecretKey, Is.EqualTo("TroqueEstaChaveMinio!2026"));
+        Assert.That(settings.MinioBucketName, Is.EqualTo("vetapp-arquivos"));
+        Assert.That(settings.MinioUseSsl, Is.False);
     }
 
     /// <summary>
@@ -49,6 +59,11 @@ public sealed class EnvironmentConfigurationNUnitTests
     [TestCase("JWT_AUDIENCE")]
     [TestCase("JWT_EXPIRATION_MINUTES")]
     [TestCase("CORS_ALLOWED_ORIGINS")]
+    [TestCase("MINIO_ENDPOINT")]
+    [TestCase("MINIO_ACCESS_KEY")]
+    [TestCase("MINIO_SECRET_KEY")]
+    [TestCase("MINIO_BUCKET_NAME")]
+    [TestCase("MINIO_USE_SSL")]
     public void ValidateAndBindEnvironmentSettings_VariavelObrigatoriaAusente_DeveLancarInvalidOperationException(
         string variavelAusente)
     {
@@ -104,5 +119,27 @@ public sealed class EnvironmentConfigurationNUnitTests
             configuration.ValidateAndBindEnvironmentSettings());
 
         Assert.That(ex!.Message, Does.Contain("JWT_EXPIRATION_MINUTES"));
+    }
+
+    /// <summary>
+    /// Garante falha fail-fast quando <c>MINIO_USE_SSL</c> não é um valor booleano válido.
+    /// </summary>
+    [TestCase("sim")]
+    [TestCase("1")]
+    [TestCase("invalido")]
+    public void ValidateAndBindEnvironmentSettings_MinioUseSslInvalido_DeveLancarInvalidOperationException(
+        string valorInvalido)
+    {
+        var dados = CriarConfiguracaoValida();
+        dados["MINIO_USE_SSL"] = valorInvalido;
+
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(dados)
+            .Build();
+
+        var ex = Assert.Throws<InvalidOperationException>(() =>
+            configuration.ValidateAndBindEnvironmentSettings());
+
+        Assert.That(ex!.Message, Does.Contain("MINIO_USE_SSL"));
     }
 }

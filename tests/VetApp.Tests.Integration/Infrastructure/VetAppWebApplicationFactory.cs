@@ -11,6 +11,7 @@ using VetApp.Modules.Animais.Data;
 using VetApp.Modules.AtendimentoClinico.Data;
 using VetApp.Modules.Identidade.Data;
 using VetApp.Modules.Vacinacao.Data;
+using VetApp.Shared.Storage;
 
 namespace VetApp.Tests.Integration.Infrastructure;
 
@@ -54,7 +55,12 @@ public sealed class VetAppWebApplicationFactory : WebApplicationFactory<Program>
                 ["JWT_ISSUER"] = "VetApp.Api.Tests",
                 ["JWT_AUDIENCE"] = "VetApp.Client.Tests",
                 ["JWT_EXPIRATION_MINUTES"] = "60",
-                ["CORS_ALLOWED_ORIGINS"] = "https://localhost:5001,http://localhost:5000"
+                ["CORS_ALLOWED_ORIGINS"] = "https://localhost:5001,http://localhost:5000",
+                ["MINIO_ENDPOINT"] = "localhost:9000",
+                ["MINIO_ACCESS_KEY"] = "vetapp-test-access",
+                ["MINIO_SECRET_KEY"] = "vetapp-test-secret",
+                ["MINIO_BUCKET_NAME"] = "vetapp-test-bucket",
+                ["MINIO_USE_SSL"] = "false"
             });
         });
 
@@ -65,6 +71,10 @@ public sealed class VetAppWebApplicationFactory : WebApplicationFactory<Program>
             SubstituirDbContextPorSqlite<VacinacaoDbContext>(services, _vacinacaoConnection);
             SubstituirDbContextPorSqlite<AcessoDbContext>(services, _acessoConnection);
             SubstituirDbContextPorSqlite<AtendimentoClinicoDbContext>(services, _clinicoConnection);
+
+            // Substitui o storage S3/MinIO por implementação em memória determinística nos testes de integração.
+            services.RemoveAll<IFileStorageService>();
+            services.AddSingleton<IFileStorageService, InMemoryFileStorageService>();
 
             using var scope = services.BuildServiceProvider().CreateScope();
             scope.ServiceProvider.GetRequiredService<VetAppIdentityDbContext>().Database.EnsureCreated();

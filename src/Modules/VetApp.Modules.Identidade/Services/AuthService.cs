@@ -370,7 +370,8 @@ public sealed class AuthService : IAuthService
                 ? null
                 : new VeterinarioPerfilDto(
                     user.VeterinarioPerfil.Crmv,
-                    user.VeterinarioPerfil.UfCrmv));
+                    user.VeterinarioPerfil.UfCrmv,
+                    !string.IsNullOrWhiteSpace(user.VeterinarioPerfil.AssinaturaStorageKey)));
 
         return Result.Success(dto);
     }

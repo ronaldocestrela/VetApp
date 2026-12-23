@@ -88,6 +88,82 @@ public sealed class PayloadExamplesSchemaTransformer : IOpenApiSchemaTransformer
                 Status: "Healthy",
                 Aplicacao: "VetApp.Api",
                 TimestampUtc: ExemploDataOffsetUtc),
+            [typeof(VeterinarioAssinaturaStatusDto)] = () => new VeterinarioAssinaturaStatusDto(
+                PossuiAssinaturaVisual: true,
+                TamanhoBytes: 18432,
+                ContentType: "image/png"),
+            [typeof(EmitirDocumentoClinicoRequest)] = () => new EmitirDocumentoClinicoRequest
+            {
+                AnimalId = ExemploAnimalId,
+                AtendimentoId = ExemploAtendimentoId,
+                Tipo = TipoDocumentoClinico.Receita,
+                Receita = new ConteudoReceitaDto
+                {
+                    Itens =
+                    [
+                        new ItemPrescricaoReceitaDto
+                        {
+                            Medicamento = "Oxitetraciclina LA 20%",
+                            Dosagem = "20 mL",
+                            ViaAdministracao = "Intramuscular profunda",
+                            Frequencia = "Dose única",
+                            Duracao = "1 dia",
+                            Observacoes = "Carência de 28 dias para abate."
+                        }
+                    ],
+                    OrientacoesGerais = "Manter o animal em piquete sombreado e observar evolução em 48h.",
+                    ValidadeDias = 30
+                }
+            },
+            [typeof(DocumentoClinicoResumoDto)] = () => new DocumentoClinicoResumoDto(
+                Id: ExemploRegistroId,
+                AnimalId: ExemploAnimalId,
+                AtendimentoId: ExemploAtendimentoId,
+                Tipo: TipoDocumentoClinico.Receita,
+                TituloResumo: "Oxitetraciclina LA 20%",
+                CodigoVerificacao: "ABCD-EFGH-2345",
+                DataEmissaoUtc: ExemploDataOffsetUtc,
+                NomeVeterinario: "Dra. Maria Oliveira",
+                CrmvVeterinario: "12345",
+                UfCrmvVeterinario: "MG"),
+            [typeof(DocumentoClinicoDetalheDto)] = () => new DocumentoClinicoDetalheDto(
+                Id: ExemploRegistroId,
+                AnimalId: ExemploAnimalId,
+                NomeAnimal: "Trovão",
+                EspecieAnimal: EspecieAnimal.Equino,
+                RacaAnimal: "Mangalarga Marchador",
+                NomeProprietario: "João da Silva",
+                AtendimentoId: ExemploAtendimentoId,
+                VeterinarioId: ExemploVeterinarioId,
+                NomeVeterinario: "Dra. Maria Oliveira",
+                CrmvVeterinario: "12345",
+                UfCrmvVeterinario: "MG",
+                Tipo: TipoDocumentoClinico.Receita,
+                CodigoVerificacao: "ABCD-EFGH-2345",
+                DataEmissaoUtc: ExemploDataOffsetUtc,
+                Receita: new ConteudoReceitaDto
+                {
+                    Itens =
+                    [
+                        new ItemPrescricaoReceitaDto
+                        {
+                            Medicamento = "Oxitetraciclina LA 20%",
+                            Dosagem = "20 mL",
+                            ViaAdministracao = "Intramuscular profunda"
+                        }
+                    ],
+                    ValidadeDias = 30
+                }),
+            [typeof(VerificacaoDocumentoPublicoDto)] = () => new VerificacaoDocumentoPublicoDto(
+                Valido: true,
+                CodigoVerificacao: "ABCD-EFGH-2345",
+                Tipo: TipoDocumentoClinico.Receita,
+                DataEmissaoUtc: ExemploDataOffsetUtc,
+                NomeVeterinario: "Dra. Maria Oliveira",
+                CrmvVeterinario: "12345",
+                UfCrmvVeterinario: "MG",
+                NomeAnimal: "Trovão",
+                EspecieAnimal: EspecieAnimal.Equino),
             [typeof(CriarAnimalRequest)] = () => new CriarAnimalRequest(
                 Nome: "Trovão",
                 Especie: EspecieAnimal.Equino,

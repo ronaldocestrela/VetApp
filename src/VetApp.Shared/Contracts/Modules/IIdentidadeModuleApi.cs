@@ -83,4 +83,14 @@ public interface IIdentidadeModuleApi
     Task<Result<UsuarioResumoDto>> ObterProprietarioPorEmailOuTelefoneAsync(
         string identificador,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Obtém a chave lógica da assinatura visual (rubrica PNG) cadastrada para o médico veterinário informado, caso exista.
+    /// </summary>
+    /// <param name="veterinarioId">Identificador único do médico veterinário.</param>
+    /// <param name="cancellationToken">Token de cancelamento da operação.</param>
+    /// <returns><see cref="Result{T}"/> com a chave lógica no storage ou <see langword="null"/> se não houver rubrica cadastrada.</returns>
+    Task<Result<string?>> ObterAssinaturaStorageKeyAsync(
+        Guid veterinarioId,
+        CancellationToken cancellationToken = default);
 }

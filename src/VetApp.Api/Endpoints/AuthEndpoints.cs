@@ -60,6 +60,37 @@ public static class AuthEndpoints
             .Produces(StatusCodes.Status401Unauthorized)
             .Produces<ProblemDetails>(StatusCodes.Status404NotFound);
 
+        group.MapPut("/veterinario/assinatura", SalvarAssinaturaVeterinarioAsync)
+            .RequireAuthorization(policy => policy.RequireRole(VetAppRoles.Veterinario))
+            .DisableAntiforgery()
+            .WithName("SalvarAssinaturaVeterinario")
+            .WithSummary("Cadastra ou substitui a assinatura visual (rubrica PNG) do médico veterinário.")
+            .WithDescription("Recebe um arquivo PNG (multipart/form-data, até 2 MB) e armazena no MinIO/S3 para uso em receitas, laudos, atestados e fichas clínicas em PDF.")
+            .Produces<VeterinarioAssinaturaStatusDto>(StatusCodes.Status200OK)
+            .Produces<ProblemDetails>(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status403Forbidden);
+
+        group.MapGet("/veterinario/assinatura", ObterAssinaturaVeterinarioAsync)
+            .RequireAuthorization(policy => policy.RequireRole(VetAppRoles.Veterinario))
+            .WithName("ObterAssinaturaVeterinario")
+            .WithSummary("Retorna a imagem PNG da assinatura visual cadastrada do médico veterinário.")
+            .WithDescription("Proxy autenticado para pré-visualização segura da rubrica no PWA sem expor o servidor MinIO publicamente.")
+            .Produces(StatusCodes.Status200OK, contentType: "image/png")
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status403Forbidden)
+            .Produces<ProblemDetails>(StatusCodes.Status404NotFound);
+
+        group.MapDelete("/veterinario/assinatura", RemoverAssinaturaVeterinarioAsync)
+            .RequireAuthorization(policy => policy.RequireRole(VetAppRoles.Veterinario))
+            .WithName("RemoverAssinaturaVeterinario")
+            .WithSummary("Remove a assinatura visual (rubrica) cadastrada do médico veterinário.")
+            .WithDescription("Exclui a imagem PNG do MinIO/S3 e limpa a referência no perfil do veterinário.")
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status403Forbidden)
+            .Produces<ProblemDetails>(StatusCodes.Status404NotFound);
+
         return app;
     }
 
@@ -107,5 +138,70 @@ public static class AuthEndpoints
 
         var result = await authService.ObterPerfilAtualAsync(userId, cancellationToken);
         return result.ToHttpResult();
+    }
+
+    private static async Task<IResult> SalvarAssinaturaVeterinarioAsync(
+        IFormFile? arquivo,
+        ClaimsPrincipal user,
+        IVeterinarioAssinaturaService assinaturaService,
+        CancellationToken cancellationToken)
+    {
+        var usuario = user.ExtrairUsuarioAutenticado();
+        if (usuario.IsFailure)
+        {
+            return usuario.ToHttpResult();
+        }
+
+        if (arquivo is null || arquivo.Length == 0)
+        {
+            return Result.Failure<VeterinarioAssinaturaStatusDto>(
+                Error.Validation("Identidade.AssinaturaObrigatoria", "Envie o arquivo PNG no campo 'arquivo'."))
+                .ToHttpResult();
+        }
+
+        await using var memoryStream = new MemoryStream();
+        await arquivo.CopyToAsync(memoryStream, cancellationToken);
+
+        var result = await assinaturaService.SalvarAssinaturaAsync(
+            usuario.Value.UserId,
+            memoryStream.ToArray(),
+            arquivo.ContentType ?? string.Empty,
+            cancellationToken);
+
+        return result.ToHttpResult();
+    }
+
+    private static async Task<IResult> ObterAssinaturaVeterinarioAsync(
+        ClaimsPrincipal user,
+        IVeterinarioAssinaturaService assinaturaService,
+        CancellationToken cancellationToken)
+    {
+        var usuario = user.ExtrairUsuarioAutenticado();
+        if (usuario.IsFailure)
+        {
+            return usuario.ToHttpResult();
+        }
+
+        var result = await assinaturaService.ObterAssinaturaAsync(usuario.Value.UserId, cancellationToken);
+        return result.IsSuccess
+            ? Results.File(result.Value.Conteudo, result.Value.ContentType)
+            : result.ToHttpResult();
+    }
+
+    private static async Task<IResult> RemoverAssinaturaVeterinarioAsync(
+        ClaimsPrincipal user,
+        IVeterinarioAssinaturaService assinaturaService,
+        CancellationToken cancellationToken)
+    {
+        var usuario = user.ExtrairUsuarioAutenticado();
+        if (usuario.IsFailure)
+        {
+            return usuario.ToHttpResult();
+        }
+
+        var result = await assinaturaService.RemoverAssinaturaAsync(usuario.Value.UserId, cancellationToken);
+        return result.IsSuccess
+            ? Results.NoContent()
+            : result.ToHttpResult();
     }
 }

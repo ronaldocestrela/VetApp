@@ -221,9 +221,22 @@ public sealed record ProprietarioPerfilDto(
 /// </summary>
 /// <param name="Crmv">Número de registro no CRMV.</param>
 /// <param name="UfCrmv">Unidade Federativa do CRMV.</param>
+/// <param name="PossuiAssinaturaVisual">Indica se o veterinário já possui uma assinatura visual (rubrica PNG) cadastrada.</param>
 public sealed record VeterinarioPerfilDto(
     string Crmv,
-    string UfCrmv);
+    string UfCrmv,
+    bool PossuiAssinaturaVisual = false);
+
+/// <summary>
+/// Estado atualizado da assinatura visual (rubrica) do médico veterinário após envio ou consulta.
+/// </summary>
+/// <param name="PossuiAssinaturaVisual">Indica se há uma assinatura visual ativa armazenada.</param>
+/// <param name="TamanhoBytes">Tamanho em bytes da imagem PNG armazenada.</param>
+/// <param name="ContentType">Tipo MIME do arquivo armazenado (sempre <c>image/png</c>).</param>
+public sealed record VeterinarioAssinaturaStatusDto(
+    bool PossuiAssinaturaVisual,
+    long TamanhoBytes,
+    string ContentType);
 
 /// <summary>
 /// Representa o perfil completo do usuário autenticado retornado pelo endpoint <c>GET /api/v1/auth/me</c>.

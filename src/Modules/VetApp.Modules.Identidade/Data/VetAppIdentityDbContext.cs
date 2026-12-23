@@ -115,6 +115,9 @@ public sealed class VetAppIdentityDbContext : IdentityDbContext<ApplicationUser,
                 .HasMaxLength(2)
                 .IsFixedLength();
 
+            entity.Property(v => v.AssinaturaStorageKey)
+                .HasMaxLength(500);
+
             // Regra de negócio: o número do CRMV é único por Unidade Federativa (CRMV + UF_CRMV).
             entity.HasIndex(v => new { v.Crmv, v.UfCrmv })
                 .IsUnique()

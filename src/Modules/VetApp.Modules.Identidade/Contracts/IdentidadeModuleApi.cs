@@ -454,6 +454,23 @@ public sealed class IdentidadeModuleApi : IIdentidadeModuleApi
             CadastroPendente: user.CadastroPendente));
     }
 
+    /// <inheritdoc />
+    public async Task<Result<string?>> ObterAssinaturaStorageKeyAsync(
+        Guid veterinarioId,
+        CancellationToken cancellationToken = default)
+    {
+        var perfil = await _dbContext.VeterinariosPerfis
+            .AsNoTracking()
+            .FirstOrDefaultAsync(v => v.UserId == veterinarioId, cancellationToken);
+
+        if (perfil is null)
+        {
+            return Result.Success<string?>(null);
+        }
+
+        return Result.Success<string?>(perfil.AssinaturaStorageKey);
+    }
+
     private static ProprietarioPendenteDto MapearProprietarioPendente(ApplicationUser user) =>
         new(
             Id: user.Id,

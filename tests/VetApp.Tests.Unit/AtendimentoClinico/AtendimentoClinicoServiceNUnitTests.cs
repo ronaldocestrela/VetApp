@@ -433,6 +433,9 @@ public sealed class AtendimentoClinicoServiceNUnitTests
 
         public Task<Result<IReadOnlyList<ProprietarioPendenteDto>>> ListarProprietariosPendentesPorVeterinarioAsync(Guid veterinarioId, CancellationToken cancellationToken = default)
             => Task.FromResult(Result.Success<IReadOnlyList<ProprietarioPendenteDto>>([]));
+
+        public Task<Result<string?>> ObterAssinaturaStorageKeyAsync(Guid veterinarioId, CancellationToken cancellationToken = default)
+            => Task.FromResult(Result.Success<string?>(null));
     }
 
     private sealed class FakeTimeProvider(DateTimeOffset agora) : TimeProvider

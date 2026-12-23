@@ -175,7 +175,7 @@ public sealed class AtendimentoClinicoPdfServiceNUnitTests
 
     private sealed class FakePdfGenerator : IAtendimentoClinicoPdfGenerator
     {
-        public byte[] GerarPdf(AtendimentoClinicoDetalheDto atendimento) => "%PDF-1.4\nFAKE"u8.ToArray();
+        public byte[] GerarPdf(AtendimentoClinicoDetalheDto atendimento, byte[]? assinaturaRubricaPng = null) => "%PDF-1.4\nFAKE"u8.ToArray();
     }
 
     private sealed class FakeAnimaisModuleApi : IAnimaisModuleApi
@@ -271,6 +271,9 @@ public sealed class AtendimentoClinicoPdfServiceNUnitTests
 
         public Task<Result<UsuarioResumoDto>> ObterProprietarioPorEmailOuTelefoneAsync(string identificador, CancellationToken cancellationToken = default)
             => Task.FromResult(Result.Failure<UsuarioResumoDto>(Error.NotFound("Identidade.NaoEncontrado", "Não encontrado.")));
+
+        public Task<Result<string?>> ObterAssinaturaStorageKeyAsync(Guid veterinarioId, CancellationToken cancellationToken = default)
+            => Task.FromResult(Result.Success<string?>(null));
     }
 
     private sealed class FakeTimeProvider(DateTimeOffset agora) : TimeProvider

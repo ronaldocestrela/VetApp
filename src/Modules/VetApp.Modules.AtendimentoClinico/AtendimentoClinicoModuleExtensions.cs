@@ -34,7 +34,9 @@ public static class AtendimentoClinicoModuleExtensions
 
         services.TryAddSingleton<IClassificadorFuncoesVitais, ClassificadorFuncoesVitais>();
         services.TryAddSingleton<IAtendimentoClinicoPdfGenerator, QuestPdfAtendimentoClinicoGenerator>();
+        services.TryAddSingleton<IDocumentoClinicoPdfGenerator, QuestPdfDocumentoClinicoGenerator>();
         services.AddScoped<IAtendimentoClinicoService, AtendimentoClinicoService>();
+        services.AddScoped<IDocumentoClinicoService, DocumentoClinicoService>();
         services.AddScoped<IModuleDatabaseMigrator, AtendimentoClinicoDatabaseMigrator>();
 
         return services;

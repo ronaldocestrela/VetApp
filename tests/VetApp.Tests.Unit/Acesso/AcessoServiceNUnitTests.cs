@@ -501,6 +501,11 @@ public sealed class AcessoServiceNUnitTests
                 ? Result.Success(prop)
                 : Result.Failure<UsuarioResumoDto>(Error.NotFound("Identidade.ProprietarioNaoEncontrado", "Não encontrado.")));
         }
+
+        public Task<Result<string?>> ObterAssinaturaStorageKeyAsync(
+            Guid veterinarioId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success<string?>(null));
     }
 
     private sealed class MutableTimeProvider(DateTimeOffset initialUtcNow) : TimeProvider

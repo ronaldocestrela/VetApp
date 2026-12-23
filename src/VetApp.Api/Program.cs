@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Scalar.AspNetCore;
 using VetApp.Api.Configuration;
 using VetApp.Api.Endpoints;
+using VetApp.Api.Infrastructure.Storage;
 using VetApp.Api.OpenApi;
 using VetApp.Modules.Acesso;
 using VetApp.Modules.Animais;
@@ -15,6 +16,7 @@ EnvironmentConfigurationExtensions.LoadDotEnvIfPresent();
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddVetAppEnvironmentConfiguration();
+builder.Services.AddVetAppFileStorage();
 
 // Permite que a API reconheça o esquema HTTPS e o IP real encaminhados pelo Caddy/Cloudflare
 // na rede interna do Docker, evitando redirecionamentos HTTP->HTTPS indevidos em produção.
@@ -89,6 +91,7 @@ app.MapAnimaisEndpoints();
 app.MapVacinacaoEndpoints();
 app.MapAcessoEndpoints();
 app.MapAtendimentoClinicoEndpoints();
+app.MapDocumentoClinicoEndpoints();
 
 app.Run();
 

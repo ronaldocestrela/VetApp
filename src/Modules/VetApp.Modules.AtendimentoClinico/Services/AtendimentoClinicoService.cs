@@ -7,6 +7,7 @@ using VetApp.Shared.Contracts.AtendimentoClinico;
 using VetApp.Shared.Contracts.Identidade;
 using VetApp.Shared.Contracts.Modules;
 using VetApp.Shared.Results;
+using VetApp.Shared.Storage;
 
 namespace VetApp.Modules.AtendimentoClinico.Services;
 
@@ -24,6 +25,7 @@ public sealed class AtendimentoClinicoService : IAtendimentoClinicoService
     private readonly TimeProvider _timeProvider;
     private readonly IAtendimentoClinicoPdfGenerator _pdfGenerator;
     private readonly IClassificadorFuncoesVitais _classificadorFuncoesVitais;
+    private readonly IFileStorageService? _fileStorageService;
 
     /// <summary>
     /// Inicializa uma nova instância de <see cref="AtendimentoClinicoService"/>.
@@ -35,6 +37,7 @@ public sealed class AtendimentoClinicoService : IAtendimentoClinicoService
     /// <param name="timeProvider">Provedor determinístico de data/hora UTC.</param>
     /// <param name="pdfGenerator">Gerador de PDF da ficha clínica (opcional em testes unitários que não exercitam PDF).</param>
     /// <param name="classificadorFuncoesVitais">Serviço de classificação automática de funções vitais por espécie.</param>
+    /// <param name="fileStorageService">Serviço de storage (MinIO/S3) opcional para carregar a rubrica PNG do veterinário no PDF.</param>
     public AtendimentoClinicoService(
         AtendimentoClinicoDbContext dbContext,
         IAnimaisModuleApi animaisModuleApi,
@@ -42,7 +45,8 @@ public sealed class AtendimentoClinicoService : IAtendimentoClinicoService
         IIdentidadeModuleApi identidadeModuleApi,
         TimeProvider timeProvider,
         IAtendimentoClinicoPdfGenerator? pdfGenerator = null,
-        IClassificadorFuncoesVitais? classificadorFuncoesVitais = null)
+        IClassificadorFuncoesVitais? classificadorFuncoesVitais = null,
+        IFileStorageService? fileStorageService = null)
     {
         _dbContext = dbContext;
         _animaisModuleApi = animaisModuleApi;
@@ -51,6 +55,7 @@ public sealed class AtendimentoClinicoService : IAtendimentoClinicoService
         _timeProvider = timeProvider;
         _pdfGenerator = pdfGenerator ?? new QuestPdfAtendimentoClinicoGenerator();
         _classificadorFuncoesVitais = classificadorFuncoesVitais ?? new ClassificadorFuncoesVitais();
+        _fileStorageService = fileStorageService;
     }
 
     /// <inheritdoc />
@@ -300,7 +305,22 @@ public sealed class AtendimentoClinicoService : IAtendimentoClinicoService
         }
 
         var detalhe = detalheResult.Value;
-        var bytes = _pdfGenerator.GerarPdf(detalhe);
+
+        byte[]? rubricaBytes = null;
+        if (_fileStorageService is not null)
+        {
+            var keyResult = await _identidadeModuleApi.ObterAssinaturaStorageKeyAsync(detalhe.VeterinarioId, cancellationToken);
+            if (keyResult.IsSuccess && !string.IsNullOrWhiteSpace(keyResult.Value))
+            {
+                var downloadResult = await _fileStorageService.DownloadAsync(keyResult.Value, cancellationToken);
+                if (downloadResult.IsSuccess)
+                {
+                    rubricaBytes = downloadResult.Value.Conteudo;
+                }
+            }
+        }
+
+        var bytes = _pdfGenerator.GerarPdf(detalhe, rubricaBytes);
         var nomeArquivo = PdfArquivoHelper.GerarNomeArquivo(detalhe.NomeAnimal, detalhe.DataAtendimentoUtc);
 
         return Result.Success(new DocumentoPdfResult(bytes, nomeArquivo));

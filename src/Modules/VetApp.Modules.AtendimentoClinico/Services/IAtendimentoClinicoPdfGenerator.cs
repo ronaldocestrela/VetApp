@@ -3,14 +3,15 @@ using VetApp.Shared.Contracts.AtendimentoClinico;
 namespace VetApp.Modules.AtendimentoClinico.Services;
 
 /// <summary>
-/// Contrato responsável por renderizar uma <see cref="AtendimentoClinicoDetalheDto"/> em formato PDF.
+/// Contrato responsável pela renderização binária de uma Ficha de Atendimento Clínico em PDF.
 /// </summary>
 public interface IAtendimentoClinicoPdfGenerator
 {
     /// <summary>
-    /// Gera os bytes de um documento PDF formatado contendo todas as seções preenchidas da ficha clínica.
+    /// Gera o documento PDF completo a partir dos dados detalhados de um atendimento clínico.
     /// </summary>
-    /// <param name="atendimento">Dados completos da ficha de atendimento clínico.</param>
-    /// <returns>Array de bytes representando o documento PDF.</returns>
-    byte[] GerarPdf(AtendimentoClinicoDetalheDto atendimento);
+    /// <param name="atendimento">Dados consolidados da ficha clínica.</param>
+    /// <param name="assinaturaRubricaPng">Bytes opcionais da assinatura visual (rubrica PNG) do veterinário.</param>
+    /// <returns>Bytes do documento PDF pronto para download ou compartilhamento.</returns>
+    byte[] GerarPdf(AtendimentoClinicoDetalheDto atendimento, byte[]? assinaturaRubricaPng = null);
 }

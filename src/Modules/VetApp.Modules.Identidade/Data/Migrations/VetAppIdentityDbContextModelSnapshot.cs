@@ -294,6 +294,10 @@ namespace VetApp.Modules.Identidade.Data.Migrations
                     b.Property<Guid>("UserId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("AssinaturaStorageKey")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<string>("Crmv")
                         .IsRequired()
                         .HasMaxLength(30)

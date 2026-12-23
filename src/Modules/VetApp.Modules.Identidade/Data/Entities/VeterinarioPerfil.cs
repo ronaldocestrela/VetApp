@@ -21,6 +21,11 @@ public sealed class VeterinarioPerfil
     public string UfCrmv { get; set; } = string.Empty;
 
     /// <summary>
+    /// Chave lógica do arquivo PNG da assinatura visual (rubrica) do veterinário no storage (MinIO/S3), quando cadastrada.
+    /// </summary>
+    public string? AssinaturaStorageKey { get; set; }
+
+    /// <summary>
     /// Navegação para a conta de usuário veterinária deste perfil.
     /// </summary>
     public ApplicationUser Usuario { get; set; } = null!;

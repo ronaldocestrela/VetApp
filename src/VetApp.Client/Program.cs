@@ -39,6 +39,7 @@ builder.Services.AddScoped<VacinacaoApiClient>();
 builder.Services.AddScoped<AcessoApiClient>();
 builder.Services.AddScoped<AtendimentoClinicoApiClient>();
 builder.Services.AddScoped<IAtendimentoClinicoApiClient>(sp => sp.GetRequiredService<AtendimentoClinicoApiClient>());
+builder.Services.AddScoped<DocumentoClinicoApiClient>();
 builder.Services.AddScoped<IOfflineSyncService, OfflineSyncService>();
 builder.Services.AddScoped<PdfDownloadService>();
 builder.Services.AddSingleton<IClassificadorFuncoesVitais, ClassificadorFuncoesVitais>();

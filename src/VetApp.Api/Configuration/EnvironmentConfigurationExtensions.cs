@@ -47,6 +47,11 @@ public static class EnvironmentConfigurationExtensions
         var jwtAudience = LerObrigatoria(configuration, "JWT_AUDIENCE", erros);
         var jwtExpirationRaw = LerObrigatoria(configuration, "JWT_EXPIRATION_MINUTES", erros);
         var corsAllowedOriginsRaw = LerObrigatoria(configuration, "CORS_ALLOWED_ORIGINS", erros);
+        var minioEndpoint = LerObrigatoria(configuration, "MINIO_ENDPOINT", erros);
+        var minioAccessKey = LerObrigatoria(configuration, "MINIO_ACCESS_KEY", erros);
+        var minioSecretKey = LerObrigatoria(configuration, "MINIO_SECRET_KEY", erros);
+        var minioBucketName = LerObrigatoria(configuration, "MINIO_BUCKET_NAME", erros);
+        var minioUseSslRaw = LerObrigatoria(configuration, "MINIO_USE_SSL", erros);
 
         // Chave HMAC-SHA256 exige no mínimo 256 bits (32 bytes em UTF-8).
         if (!string.IsNullOrWhiteSpace(jwtSecretKey) && Encoding.UTF8.GetByteCount(jwtSecretKey) < MinimumJwtSecretBytes)
@@ -71,6 +76,12 @@ public static class EnvironmentConfigurationExtensions
             erros.Add("CORS_ALLOWED_ORIGINS deve conter ao menos uma origem válida.");
         }
 
+        var minioUseSsl = false;
+        if (!string.IsNullOrWhiteSpace(minioUseSslRaw) && !bool.TryParse(minioUseSslRaw, out minioUseSsl))
+        {
+            erros.Add("MINIO_USE_SSL deve ser 'true' ou 'false'.");
+        }
+
         if (erros.Count > 0)
         {
             var detalhes = string.Join(" ", erros);
@@ -84,7 +95,12 @@ public static class EnvironmentConfigurationExtensions
             JwtIssuer: jwtIssuer,
             JwtAudience: jwtAudience,
             JwtExpirationMinutes: jwtExpirationMinutes,
-            CorsAllowedOrigins: corsOrigins);
+            CorsAllowedOrigins: corsOrigins,
+            MinioEndpoint: minioEndpoint,
+            MinioAccessKey: minioAccessKey,
+            MinioSecretKey: minioSecretKey,
+            MinioBucketName: minioBucketName,
+            MinioUseSsl: minioUseSsl);
     }
 
     /// <summary>

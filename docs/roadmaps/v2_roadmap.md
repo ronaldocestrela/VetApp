@@ -59,20 +59,20 @@ Este documento especifica em profundidade cada fase, tarefa macro e subtarefa pa
   * Testes unitários das faixas fisiológicas por espécie (limites inferiores, normais e superiores) e preservação de classificação manual.
 
 ### 1.3. Infraestrutura de Storage (MinIO) e Documentos PDF com Assinatura Visual
-* [ ] **1.3.1. Integração MinIO e Abstração `IFileStorageService`**
+* [x] **1.3.1. Integração MinIO e Abstração `IFileStorageService`**
   * **Especificação:** Adicionar serviço **MinIO** no `docker-compose.yml` com volume persistente e bucket padrão.
   * **Variáveis obrigatórias no `.env.example`:** `MINIO_ENDPOINT`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `MINIO_BUCKET_NAME`, `MINIO_USE_SSL`.
   * **Contrato:** Criar `IFileStorageService` (`UploadAsync`, `DownloadAsync`, `DeleteAsync`, `GetPresignedUrlAsync`) implementado com cliente compatível com S3, com validação de tipo MIME e tamanho máximo.
-* [ ] **1.3.2. Cadastro de Assinatura Visual (Rubrica) do Veterinário**
+* [x] **1.3.2. Cadastro de Assinatura Visual (Rubrica) do Veterinário**
   * **Especificação:** Adicionar `AssinaturaStorageKey` (string?, caminho do PNG no MinIO) em `VeterinarioPerfil` (`Identidade`).
   * **Interface:** Tela de perfil do veterinário com componente de desenho livre em `<canvas>` (JS interop) ou upload de imagem PNG transparente + pré-visualização.
   * **Endpoint:** `PUT /api/v1/auth/veterinario/assinatura` (multipart/form-data) e `DELETE /api/v1/auth/veterinario/assinatura`.
-* [ ] **1.3.3. Emissão de Receitas, Laudos e Atestados em PDF (QuestPDF)**
+* [x] **1.3.3. Emissão de Receitas, Laudos e Atestados em PDF (QuestPDF)**
   * **Especificação:** Criar entidade `DocumentoClinico` (`Id`, `AtendimentoId?`, `AnimalId`, `VeterinarioId`, `Tipo`: `Receita | Laudo | Atestado`, `ConteudoEstruturadoJson`, `CodigoVerificacao` [hash curto único], `DataEmissaoUtc`) no schema `clinico`.
   * **Layout PDF (QuestPDF):** Cabeçalho com dados do animal/proprietário, corpo específico do documento, imagem da rubrica do veterinário (carregada via `IFileStorageService`), bloco de identificação (**Nome, CRMV/UF, data/hora UTC**) e **QR Code / código de verificação**.
   * **Endpoints:** `POST /api/v1/documentos-clinicos`, `GET /api/v1/documentos-clinicos/{id}/pdf`, `GET /api/v1/documentos-clinicos/verificar/{codigo}` (endpoint público somente-leitura para confirmar autenticidade do documento emitido).
   * **Compartilhamento WhatsApp:** Botão "Compartilhar via WhatsApp" no Blazor WASM usando *Web Share API* (`navigator.share` com arquivo PDF no mobile) e fallback de download + link `wa.me`.
-* [ ] **1.3.4. Testes (TDD)**
+* [x] **1.3.4. Testes (TDD)**
   * Upload/validação de assinatura (rejeitar arquivos inválidos ou maiores que o limite).
   * Geração de PDF de receita, laudo e atestado com retorno `application/pdf` válido e validação do `CodigoVerificacao`.
 

@@ -1,0 +1,327 @@
+@page "/perfil"
+@attribute [Authorize(Roles = VetAppRoles.Veterinario)]
+@implements IAsyncDisposable
+@inject AuthApiClient AuthApiClient
+@inject IJSRuntime JSRuntime
+@inject NotificationService NotificationService
+
+<PageTitle>Meu Perfil e Assinatura — VetPorte</PageTitle>
+
+<RadzenStack Gap="1.25rem">
+    <RadzenStack Gap="0.2rem">
+        <RadzenText TextStyle="TextStyle.H4" TagName="TagName.H1" class="rz-mb-0">
+            Perfil Profissional e Assinatura Visual
+        </RadzenText>
+        <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">
+            Cadastre sua rubrica em PNG transparente para assinar automaticamente receitas, laudos, atestados e fichas clínicas em PDF.
+        </RadzenText>
+    </RadzenStack>
+
+    @if (_carregando)
+    {
+        <RadzenStack AlignItems="AlignItems.Center" class="rz-p-4">
+            <RadzenProgressBarCircular ShowValue="false" Mode="ProgressBarMode.Indeterminate" />
+        </RadzenStack>
+    }
+    else if (_perfil is not null)
+    {
+        <RadzenCard>
+            <RadzenStack Gap="0.5rem">
+                <RadzenText TextStyle="TextStyle.H6" class="rz-mb-0">Dados do Médico Veterinário</RadzenText>
+                <RadzenRow Gap="1rem">
+                    <RadzenColumn Size="12" SizeMD="6">
+                        <RadzenText TextStyle="TextStyle.Caption" class="rz-mb-0">Nome Completo</RadzenText>
+                        <RadzenText TextStyle="TextStyle.Body1" class="rz-mb-0"><strong>@_perfil.NomeCompleto</strong></RadzenText>
+                    </RadzenColumn>
+                    <RadzenColumn Size="12" SizeMD="6">
+                        <RadzenText TextStyle="TextStyle.Caption" class="rz-mb-0">Registro Profissional</RadzenText>
+                        <RadzenText TextStyle="TextStyle.Body1" class="rz-mb-0">
+                            <strong>CRMV @_perfil.Veterinario?.Crmv/@_perfil.Veterinario?.UfCrmv</strong>
+                        </RadzenText>
+                    </RadzenColumn>
+                    <RadzenColumn Size="12" SizeMD="6">
+                        <RadzenText TextStyle="TextStyle.Caption" class="rz-mb-0">E-mail</RadzenText>
+                        <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">@_perfil.Email</RadzenText>
+                    </RadzenColumn>
+                    <RadzenColumn Size="12" SizeMD="6">
+                        <RadzenText TextStyle="TextStyle.Caption" class="rz-mb-0">Telefone</RadzenText>
+                        <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">@_perfil.Telefone</RadzenText>
+                    </RadzenColumn>
+                </RadzenRow>
+            </RadzenStack>
+        </RadzenCard>
+
+        <RadzenCard>
+            <RadzenStack Gap="1rem">
+                <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap">
+                    <RadzenText TextStyle="TextStyle.H6" class="rz-mb-0">Assinatura Visual (Rubrica)</RadzenText>
+                    @if (!string.IsNullOrWhiteSpace(_previewAssinaturaDataUrl))
+                    {
+                        <RadzenBadge BadgeStyle="BadgeStyle.Success" Text="Rubrica cadastrada" />
+                    }
+                    else
+                    {
+                        <RadzenBadge BadgeStyle="BadgeStyle.Light" Text="Não cadastrada" />
+                    }
+                </RadzenStack>
+
+                @if (!string.IsNullOrWhiteSpace(_previewAssinaturaDataUrl))
+                {
+                    <div style="border: 1px dashed #cbd5e1; border-radius: 8px; padding: 1rem; background: #ffffff; text-align: center;">
+                        <img src="@_previewAssinaturaDataUrl"
+                             alt="Pré-visualização da rubrica cadastrada"
+                             style="max-width: 320px; max-height: 120px; object-fit: contain;" />
+                    </div>
+
+                    <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem">
+                        <RadzenButton Text="Remover Rubrica"
+                                      Icon="delete"
+                                      ButtonStyle="ButtonStyle.Danger"
+                                      Variant="Variant.Outlined"
+                                      Size="ButtonSize.Small"
+                                      IsBusy="@_salvando"
+                                      Click="@RemoverAssinaturaAsync" />
+                    </RadzenStack>
+                }
+
+                <RadzenTabs @bind-SelectedIndex="_abaSelecionada" Change="@AoTrocarAbaAsync">
+                    <Tabs>
+                        <RadzenTabsItem Text="Desenhar na Tela" Icon="draw">
+                            <RadzenStack Gap="0.75rem" class="rz-pt-2">
+                                <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">
+                                    Use o dedo, caneta ou mouse no quadro abaixo para desenhar sua rubrica (fundo transparente).
+                                </RadzenText>
+
+                                <div style="border: 1.5px solid #94a3b8; border-radius: 8px; background: #ffffff; max-width: 520px; overflow: hidden;">
+                                    <canvas id="@CanvasId"
+                                            width="520"
+                                            height="180"
+                                            style="width: 100%; height: 180px; touch-action: none; display: block; cursor: crosshair;">
+                                    </canvas>
+                                </div>
+
+                                <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem" Wrap="FlexWrap.Wrap">
+                                    <RadzenButton Text="Limpar Quadro"
+                                                  Icon="ink_eraser"
+                                                  ButtonStyle="ButtonStyle.Light"
+                                                  Size="ButtonSize.Small"
+                                                  Click="@LimparCanvasAsync" />
+
+                                    <RadzenButton Text="Salvar Rubrica Desenhada"
+                                                  Icon="save"
+                                                  ButtonStyle="ButtonStyle.Primary"
+                                                  Size="ButtonSize.Small"
+                                                  IsBusy="@_salvando"
+                                                  Click="@SalvarCanvasAsync" />
+                                </RadzenStack>
+                            </RadzenStack>
+                        </RadzenTabsItem>
+
+                        <RadzenTabsItem Text="Enviar Imagem PNG" Icon="upload_file">
+                            <RadzenStack Gap="0.75rem" class="rz-pt-2">
+                                <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">
+                                    Envie um arquivo <strong>PNG</strong> (preferencialmente com fundo transparente) de até <strong>2 MB</strong>.
+                                </RadzenText>
+
+                                <InputFile OnChange="@AoSelecionarArquivoPngAsync" accept="image/png" class="form-control" style="max-width: 420px;" />
+
+                                @if (!string.IsNullOrWhiteSpace(_erroUpload))
+                                {
+                                    <RadzenAlert AlertStyle="AlertStyle.Danger" Variant="Variant.Flat" Shade="Shade.Lighter" AllowClose="false">
+                                        @_erroUpload
+                                    </RadzenAlert>
+                                }
+                            </RadzenStack>
+                        </RadzenTabsItem>
+                    </Tabs>
+                </RadzenTabs>
+            </RadzenStack>
+        </RadzenCard>
+    }
+</RadzenStack>
+
+@code {
+    private const string CanvasId = "vetapp-signature-canvas";
+
+    private bool _carregando = true;
+    private bool _salvando;
+    private int _abaSelecionada;
+    private bool _canvasInicializado;
+    private UsuarioMeDto? _perfil;
+    private string? _previewAssinaturaDataUrl;
+    private string? _erroUpload;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CarregarPerfilEAssinaturaAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_carregando && _abaSelecionada == 0 && !_canvasInicializado)
+        {
+            _canvasInicializado = await JSRuntime.InvokeAsync<bool>("vetAppSignaturePad.inicializar", CanvasId);
+        }
+    }
+
+    private async Task CarregarPerfilEAssinaturaAsync()
+    {
+        _carregando = true;
+        var perfilResult = await AuthApiClient.ObterPerfilAtualAsync();
+        if (perfilResult.IsSuccess)
+        {
+            _perfil = perfilResult.Value;
+            if (_perfil.Veterinario?.PossuiAssinaturaVisual == true)
+            {
+                await CarregarPreviewAssinaturaAsync();
+            }
+            else
+            {
+                _previewAssinaturaDataUrl = null;
+            }
+        }
+        else
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Erro ao carregar perfil", perfilResult.Error.Message);
+        }
+
+        _carregando = false;
+    }
+
+    private async Task CarregarPreviewAssinaturaAsync()
+    {
+        var bytesResult = await AuthApiClient.ObterAssinaturaVeterinarioAsync();
+        _previewAssinaturaDataUrl = bytesResult.IsSuccess && bytesResult.Value.Length > 0
+            ? $"data:image/png;base64,{Convert.ToBase64String(bytesResult.Value)}"
+            : null;
+    }
+
+    private Task AoTrocarAbaAsync(int indice)
+    {
+        _abaSelecionada = indice;
+        if (indice == 0)
+        {
+            _canvasInicializado = false;
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private async Task LimparCanvasAsync()
+    {
+        await JSRuntime.InvokeVoidAsync("vetAppSignaturePad.limpar", CanvasId);
+    }
+
+    private async Task SalvarCanvasAsync()
+    {
+        var temDesenho = await JSRuntime.InvokeAsync<bool>("vetAppSignaturePad.temDesenho", CanvasId);
+        if (!temDesenho)
+        {
+            NotificationService.Notify(NotificationSeverity.Warning, "Quadro vazio", "Desenhe sua rubrica antes de salvar.");
+            return;
+        }
+
+        _salvando = true;
+        try
+        {
+            var pngBytes = await JSRuntime.InvokeAsync<byte[]>("vetAppSignaturePad.exportarPngBytes", CanvasId);
+            var result = await AuthApiClient.SalvarAssinaturaVeterinarioAsync(pngBytes, "rubrica-canvas.png");
+            if (result.IsSuccess)
+            {
+                _previewAssinaturaDataUrl = $"data:image/png;base64,{Convert.ToBase64String(pngBytes)}";
+                NotificationService.Notify(NotificationSeverity.Success, "Rubrica salva", "Sua assinatura visual será incluída nos PDFs emitidos.");
+            }
+            else
+            {
+                NotificationService.Notify(NotificationSeverity.Error, "Falha ao salvar rubrica", result.Error.Message);
+            }
+        }
+        finally
+        {
+            _salvando = false;
+        }
+    }
+
+    private async Task AoSelecionarArquivoPngAsync(InputFileChangeEventArgs e)
+    {
+        _erroUpload = null;
+        var arquivo = e.File;
+        if (arquivo is null)
+        {
+            return;
+        }
+
+        if (!string.Equals(arquivo.ContentType, "image/png", StringComparison.OrdinalIgnoreCase))
+        {
+            _erroUpload = "Selecione um arquivo no formato PNG (image/png).";
+            return;
+        }
+
+        if (arquivo.Size > 2 * 1024 * 1024)
+        {
+            _erroUpload = "A imagem excede o limite máximo de 2 MB.";
+            return;
+        }
+
+        _salvando = true;
+        try
+        {
+            await using var stream = arquivo.OpenReadStream(maxAllowedSize: 2 * 1024 * 1024);
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms);
+            var bytes = ms.ToArray();
+
+            var result = await AuthApiClient.SalvarAssinaturaVeterinarioAsync(bytes, arquivo.Name);
+            if (result.IsSuccess)
+            {
+                _previewAssinaturaDataUrl = $"data:image/png;base64,{Convert.ToBase64String(bytes)}";
+                NotificationService.Notify(NotificationSeverity.Success, "Rubrica enviada", "Sua assinatura visual PNG foi salva com sucesso.");
+            }
+            else
+            {
+                _erroUpload = result.Error.Message;
+            }
+        }
+        finally
+        {
+            _salvando = false;
+        }
+    }
+
+    private async Task RemoverAssinaturaAsync()
+    {
+        _salvando = true;
+        try
+        {
+            var result = await AuthApiClient.RemoverAssinaturaVeterinarioAsync();
+            if (result.IsSuccess)
+            {
+                _previewAssinaturaDataUrl = null;
+                NotificationService.Notify(NotificationSeverity.Info, "Rubrica removida", "Sua assinatura visual foi excluída.");
+            }
+            else
+            {
+                NotificationService.Notify(NotificationSeverity.Error, "Erro ao remover", result.Error.Message);
+            }
+        }
+        finally
+        {
+            _salvando = false;
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_canvasInicializado)
+        {
+            try
+            {
+                await JSRuntime.InvokeVoidAsync("vetAppSignaturePad.destruir", CanvasId);
+            }
+            catch (JSDisconnectedException)
+            {
+                // Circuito desconectado durante navegação.
+            }
+        }
+    }
+}

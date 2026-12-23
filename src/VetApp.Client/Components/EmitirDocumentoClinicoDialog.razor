@@ -1,0 +1,192 @@
+@inject DocumentoClinicoApiClient DocumentoClinicoApiClient
+@inject DialogService DialogService
+@inject NotificationService NotificationService
+
+<RadzenStack Gap="1rem">
+    <RadzenFormField Text="Tipo de Documento" Variant="Variant.Outlined">
+        <RadzenDropDown @bind-Value="_tipo"
+                        Data="@_tiposDisponiveis"
+                        TextProperty="Rotulo"
+                        ValueProperty="Valor"
+                        Style="width: 100%;" />
+    </RadzenFormField>
+
+    @if (_tipo == TipoDocumentoClinico.Receita)
+    {
+        <RadzenStack Gap="0.75rem">
+            <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" AlignItems="AlignItems.Center">
+                <RadzenText TextStyle="TextStyle.Subtitle2" class="rz-mb-0">Itens Prescritos</RadzenText>
+                <RadzenButton Text="Adicionar Item" Icon="add" Size="ButtonSize.ExtraSmall" ButtonStyle="ButtonStyle.Secondary" Click="@AdicionarItemReceita" />
+            </RadzenStack>
+
+            @for (var i = 0; i < _receita.Itens.Count; i++)
+            {
+                var indice = i;
+                var item = _receita.Itens[indice];
+                <RadzenCard Variant="Variant.Outlined" class="rz-p-3">
+                    <RadzenStack Gap="0.5rem">
+                        <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" AlignItems="AlignItems.Center">
+                            <RadzenText TextStyle="TextStyle.Caption" class="rz-mb-0"><strong>Item @(indice + 1)</strong></RadzenText>
+                            @if (_receita.Itens.Count > 1)
+                            {
+                                <RadzenButton Icon="delete" Size="ButtonSize.ExtraSmall" ButtonStyle="ButtonStyle.Danger" Variant="Variant.Text" Click="@(() => _receita.Itens.RemoveAt(indice))" />
+                            }
+                        </RadzenStack>
+                        <RadzenRow Gap="0.5rem">
+                            <RadzenColumn Size="12" SizeMD="6">
+                                <RadzenFormField Text="Medicamento *" Variant="Variant.Outlined" Style="width: 100%;">
+                                    <RadzenTextBox @bind-Value="item.Medicamento" MaxLength="180" />
+                                </RadzenFormField>
+                            </RadzenColumn>
+                            <RadzenColumn Size="12" SizeMD="6">
+                                <RadzenFormField Text="Dosagem / Posologia *" Variant="Variant.Outlined" Style="width: 100%;">
+                                    <RadzenTextBox @bind-Value="item.Dosagem" MaxLength="150" />
+                                </RadzenFormField>
+                            </RadzenColumn>
+                            <RadzenColumn Size="12" SizeMD="4">
+                                <RadzenFormField Text="Via" Variant="Variant.Outlined" Style="width: 100%;">
+                                    <RadzenTextBox @bind-Value="item.ViaAdministracao" MaxLength="80" />
+                                </RadzenFormField>
+                            </RadzenColumn>
+                            <RadzenColumn Size="12" SizeMD="4">
+                                <RadzenFormField Text="Frequência" Variant="Variant.Outlined" Style="width: 100%;">
+                                    <RadzenTextBox @bind-Value="item.Frequencia" MaxLength="100" />
+                                </RadzenFormField>
+                            </RadzenColumn>
+                            <RadzenColumn Size="12" SizeMD="4">
+                                <RadzenFormField Text="Duração" Variant="Variant.Outlined" Style="width: 100%;">
+                                    <RadzenTextBox @bind-Value="item.Duracao" MaxLength="100" />
+                                </RadzenFormField>
+                            </RadzenColumn>
+                        </RadzenRow>
+                        <RadzenFormField Text="Observações / Carência" Variant="Variant.Outlined" Style="width: 100%;">
+                            <RadzenTextBox @bind-Value="item.Observacoes" MaxLength="500" />
+                        </RadzenFormField>
+                    </RadzenStack>
+                </RadzenCard>
+            }
+
+            <RadzenFormField Text="Orientações Gerais" Variant="Variant.Outlined" Style="width: 100%;">
+                <RadzenTextArea @bind-Value="_receita.OrientacoesGerais" Rows="2" MaxLength="2000" />
+            </RadzenFormField>
+
+            <RadzenFormField Text="Validade (dias)" Variant="Variant.Outlined" Style="max-width: 180px;">
+                <RadzenNumeric TValue="int?" @bind-Value="_receita.ValidadeDias" Min="1" Max="365" />
+            </RadzenFormField>
+        </RadzenStack>
+    }
+    else if (_tipo == TipoDocumentoClinico.Laudo)
+    {
+        <RadzenStack Gap="0.75rem">
+            <RadzenFormField Text="Título do Laudo *" Variant="Variant.Outlined" Style="width: 100%;">
+                <RadzenTextBox @bind-Value="_laudo.Titulo" MaxLength="200" />
+            </RadzenFormField>
+            <RadzenFormField Text="Histórico e Achados Clínicos *" Variant="Variant.Outlined" Style="width: 100%;">
+                <RadzenTextArea @bind-Value="_laudo.HistoricoAchados" Rows="3" MaxLength="3000" />
+            </RadzenFormField>
+            <RadzenFormField Text="Exames Realizados" Variant="Variant.Outlined" Style="width: 100%;">
+                <RadzenTextArea @bind-Value="_laudo.ExamesRealizados" Rows="2" MaxLength="2000" />
+            </RadzenFormField>
+            <RadzenFormField Text="Conclusão Técnica *" Variant="Variant.Outlined" Style="width: 100%;">
+                <RadzenTextArea @bind-Value="_laudo.ConclusaoTecnica" Rows="3" MaxLength="2000" />
+            </RadzenFormField>
+            <RadzenFormField Text="Recomendações" Variant="Variant.Outlined" Style="width: 100%;">
+                <RadzenTextArea @bind-Value="_laudo.Recomendacoes" Rows="2" MaxLength="2000" />
+            </RadzenFormField>
+        </RadzenStack>
+    }
+    else
+    {
+        <RadzenStack Gap="0.75rem">
+            <RadzenFormField Text="Finalidade do Atestado *" Variant="Variant.Outlined" Style="width: 100%;">
+                <RadzenTextBox @bind-Value="_atestado.Finalidade" MaxLength="200" Placeholder="Ex.: Atestado de Sanidade" />
+            </RadzenFormField>
+            <RadzenFormField Text="Texto Declaratório *" Variant="Variant.Outlined" Style="width: 100%;">
+                <RadzenTextArea @bind-Value="_atestado.TextoDeclaratorio" Rows="4" MaxLength="3000" />
+            </RadzenFormField>
+            <RadzenFormField Text="Válido até (opcional)" Variant="Variant.Outlined" Style="max-width: 220px;">
+                <RadzenDatePicker TValue="DateOnly?" @bind-Value="_atestado.ValidadeAte" DateFormat="dd/MM/yyyy" />
+            </RadzenFormField>
+            <RadzenFormField Text="Observações" Variant="Variant.Outlined" Style="width: 100%;">
+                <RadzenTextArea @bind-Value="_atestado.Observacoes" Rows="2" MaxLength="1000" />
+            </RadzenFormField>
+        </RadzenStack>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(_erro))
+    {
+        <RadzenAlert AlertStyle="AlertStyle.Danger" Variant="Variant.Flat" Shade="Shade.Lighter" AllowClose="false">
+            @_erro
+        </RadzenAlert>
+    }
+
+    <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End" Gap="0.5rem">
+        <RadzenButton Text="Cancelar" ButtonStyle="ButtonStyle.Light" Click="@(() => DialogService.Close(null))" />
+        <RadzenButton Text="Emitir Documento" Icon="verified" ButtonStyle="ButtonStyle.Primary" IsBusy="@_enviando" Click="@EmitirAsync" />
+    </RadzenStack>
+</RadzenStack>
+
+@code {
+    /// <summary>
+    /// Identificador do animal para o qual o documento será emitido.
+    /// </summary>
+    [Parameter]
+    public Guid AnimalId { get; set; }
+
+    /// <summary>
+    /// Identificador opcional de um atendimento clínico associado.
+    /// </summary>
+    [Parameter]
+    public Guid? AtendimentoId { get; set; }
+
+    private sealed record OpcaoTipo(TipoDocumentoClinico Valor, string Rotulo);
+
+    private readonly List<OpcaoTipo> _tiposDisponiveis =
+    [
+        new(TipoDocumentoClinico.Receita, "Receituário Veterinário"),
+        new(TipoDocumentoClinico.Laudo, "Laudo Clínico"),
+        new(TipoDocumentoClinico.Atestado, "Atestado Veterinário")
+    ];
+
+    private TipoDocumentoClinico _tipo = TipoDocumentoClinico.Receita;
+    private readonly ConteudoReceitaDto _receita = new() { Itens = [new ItemPrescricaoReceitaDto()], ValidadeDias = 30 };
+    private readonly ConteudoLaudoDto _laudo = new();
+    private readonly ConteudoAtestadoDto _atestado = new();
+    private bool _enviando;
+    private string? _erro;
+
+    private void AdicionarItemReceita() => _receita.Itens.Add(new ItemPrescricaoReceitaDto());
+
+    private async Task EmitirAsync()
+    {
+        _erro = null;
+        _enviando = true;
+        try
+        {
+            var request = new EmitirDocumentoClinicoRequest
+            {
+                AnimalId = AnimalId,
+                AtendimentoId = AtendimentoId,
+                Tipo = _tipo,
+                Receita = _tipo == TipoDocumentoClinico.Receita ? _receita : null,
+                Laudo = _tipo == TipoDocumentoClinico.Laudo ? _laudo : null,
+                Atestado = _tipo == TipoDocumentoClinico.Atestado ? _atestado : null
+            };
+
+            var result = await DocumentoClinicoApiClient.EmitirAsync(request);
+            if (result.IsSuccess)
+            {
+                NotificationService.Notify(NotificationSeverity.Success, "Documento emitido", $"Código de verificação: {result.Value.CodigoVerificacao}");
+                DialogService.Close(result.Value);
+            }
+            else
+            {
+                _erro = result.Error.Message;
+            }
+        }
+        finally
+        {
+            _enviando = false;
+        }
+    }
+}

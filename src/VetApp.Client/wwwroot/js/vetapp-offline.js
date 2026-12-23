@@ -411,6 +411,49 @@
                 setTimeout(() => URL.revokeObjectURL(url), 1000);
             }
             return 'downloaded';
+        },
+
+        async compartilharPdfWhatsApp(bytes, fileName, title, textoWhatsapp) {
+            const uint8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+            const blob = new Blob([uint8], { type: 'application/pdf' });
+
+            // Em mobile, tenta compartilhar diretamente o arquivo PDF via Web Share API (inclui WhatsApp nativo).
+            try {
+                if (typeof navigator.share === 'function' && typeof File === 'function') {
+                    const file = new File([blob], fileName, { type: 'application/pdf' });
+                    if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
+                        await navigator.share({
+                            title: title || 'Documento Clínico — VetPorte',
+                            text: textoWhatsapp || '',
+                            files: [file]
+                        });
+                        return 'shared';
+                    }
+                }
+            } catch (err) {
+                if (err && err.name === 'AbortError') {
+                    return 'cancelled';
+                }
+                console.warn('VetApp WhatsApp: Web Share indisponível, usando fallback download + wa.me.', err);
+            }
+
+            // Fallback: baixa o PDF localmente e abre link wa.me com resumo pronto para envio.
+            const url = URL.createObjectURL(blob);
+            try {
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = fileName;
+                a.style.display = 'none';
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+            } finally {
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+            }
+
+            const mensagem = encodeURIComponent(textoWhatsapp || `Documento clínico VetPorte (${fileName})`);
+            window.open(`https://wa.me/?text=${mensagem}`, '_blank', 'noopener,noreferrer');
+            return 'whatsapp-fallback';
         }
     };
 })();

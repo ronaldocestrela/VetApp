@@ -1,3 +1,4 @@
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using VetApp.Client.Auth;
 using VetApp.Shared.Contracts.Identidade;
@@ -83,6 +84,68 @@ public sealed class AuthApiClient
         return dto is null
             ? Result.Failure<UsuarioMeDto>(Error.Failure("Auth.RespostaVazia", "Não foi possível ler os dados do perfil."))
             : Result.Success(dto);
+    }
+
+    /// <summary>
+    /// Envia (ou substitui) a assinatura visual PNG do médico veterinário autenticado.
+    /// </summary>
+    /// <param name="pngBytes">Bytes da imagem PNG.</param>
+    /// <param name="nomeArquivo">Nome sugerido do arquivo (padrão: <c>assinatura.png</c>).</param>
+    /// <param name="cancellationToken">Token de cancelamento.</param>
+    /// <returns><see cref="Result{T}"/> com o estado atualizado da assinatura.</returns>
+    public async Task<Result<VeterinarioAssinaturaStatusDto>> SalvarAssinaturaVeterinarioAsync(
+        byte[] pngBytes,
+        string nomeArquivo = "assinatura.png",
+        CancellationToken cancellationToken = default)
+    {
+        using var content = new MultipartFormDataContent();
+        using var fileContent = new ByteArrayContent(pngBytes);
+        fileContent.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+        content.Add(fileContent, "arquivo", nomeArquivo);
+
+        var response = await _httpClient.PutAsync("api/v1/auth/veterinario/assinatura", content, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return Result.Failure<VeterinarioAssinaturaStatusDto>(await ApiErrorReader.LerErroHttpAsync(response, cancellationToken));
+        }
+
+        var dto = await response.Content.ReadFromJsonAsync<VeterinarioAssinaturaStatusDto>(cancellationToken: cancellationToken);
+        return dto is null
+            ? Result.Failure<VeterinarioAssinaturaStatusDto>(Error.Failure("Auth.RespostaVazia", "Não foi possível ler a confirmação da assinatura."))
+            : Result.Success(dto);
+    }
+
+    /// <summary>
+    /// Baixa os bytes PNG da assinatura visual do médico veterinário para pré-visualização autenticada.
+    /// </summary>
+    /// <param name="cancellationToken">Token de cancelamento.</param>
+    /// <returns><see cref="Result{T}"/> com os bytes PNG ou <see cref="ErrorType.NotFound"/>.</returns>
+    public async Task<Result<byte[]>> ObterAssinaturaVeterinarioAsync(CancellationToken cancellationToken = default)
+    {
+        var response = await _httpClient.GetAsync("api/v1/auth/veterinario/assinatura", cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return Result.Failure<byte[]>(await ApiErrorReader.LerErroHttpAsync(response, cancellationToken));
+        }
+
+        var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken);
+        return Result.Success(bytes);
+    }
+
+    /// <summary>
+    /// Remove a assinatura visual cadastrada do médico veterinário autenticado.
+    /// </summary>
+    /// <param name="cancellationToken">Token de cancelamento.</param>
+    /// <returns><see cref="Result"/> indicando sucesso ou falha.</returns>
+    public async Task<Result> RemoverAssinaturaVeterinarioAsync(CancellationToken cancellationToken = default)
+    {
+        var response = await _httpClient.DeleteAsync("api/v1/auth/veterinario/assinatura", cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return Result.Failure(await ApiErrorReader.LerErroHttpAsync(response, cancellationToken));
+        }
+
+        return Result.Success();
     }
 
     /// <summary>

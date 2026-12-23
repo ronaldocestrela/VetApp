@@ -31,7 +31,7 @@ public sealed class QuestPdfAtendimentoClinicoGenerator : IAtendimentoClinicoPdf
     }
 
     /// <inheritdoc />
-    public byte[] GerarPdf(AtendimentoClinicoDetalheDto atendimento)
+    public byte[] GerarPdf(AtendimentoClinicoDetalheDto atendimento, byte[]? assinaturaRubricaPng = null)
     {
         ArgumentNullException.ThrowIfNull(atendimento);
 
@@ -235,10 +235,21 @@ public sealed class QuestPdfAtendimentoClinicoGenerator : IAtendimentoClinicoPdf
                         });
                     }
 
-                    // Bloco de Assinatura / CRMV do Veterinário
+                    // Bloco de Assinatura / CRMV do Veterinário (com rubrica visual quando cadastrada)
                     col.Item().PaddingTop(18).AlignCenter().Column(assinatura =>
                     {
                         assinatura.Spacing(3);
+
+                        if (assinaturaRubricaPng is { Length: > 0 })
+                        {
+                            assinatura.Item()
+                                .AlignCenter()
+                                .MaxWidth(180)
+                                .MaxHeight(64)
+                                .Image(assinaturaRubricaPng)
+                                .FitArea();
+                        }
+
                         assinatura.Item().Width(240).LineHorizontal(0.8f).LineColor(CorTexto);
                         assinatura.Item().AlignCenter().Text(atendimento.NomeVeterinario).Bold().FontSize(9.5f);
 

@@ -29,7 +29,12 @@ public sealed class EnvironmentFailFastIntegrationTests
                         ["JWT_ISSUER"] = string.Empty,
                         ["JWT_AUDIENCE"] = string.Empty,
                         ["JWT_EXPIRATION_MINUTES"] = string.Empty,
-                        ["CORS_ALLOWED_ORIGINS"] = string.Empty
+                        ["CORS_ALLOWED_ORIGINS"] = string.Empty,
+                        ["MINIO_ENDPOINT"] = string.Empty,
+                        ["MINIO_ACCESS_KEY"] = string.Empty,
+                        ["MINIO_SECRET_KEY"] = string.Empty,
+                        ["MINIO_BUCKET_NAME"] = string.Empty,
+                        ["MINIO_USE_SSL"] = string.Empty
                     });
                 });
             });
@@ -38,5 +43,6 @@ public sealed class EnvironmentFailFastIntegrationTests
 
         Assert.Contains("DB_CONNECTION_STRING", exception.Message);
         Assert.Contains("JWT_SECRET_KEY", exception.Message);
+        Assert.Contains("MINIO_ENDPOINT", exception.Message);
     }
 }

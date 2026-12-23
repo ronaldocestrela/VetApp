@@ -2,7 +2,9 @@
 @attribute [Authorize(Roles = $"{VetAppRoles.Proprietario},{VetAppRoles.Veterinario}")]
 @inject AnimaisApiClient AnimaisApiClient
 @inject IAtendimentoClinicoApiClient AtendimentoClinicoApiClient
+@inject DocumentoClinicoApiClient DocumentoClinicoApiClient
 @inject PdfDownloadService PdfDownloadService
+@inject DialogService DialogService
 @inject NavigationManager NavigationManager
 @inject NotificationService NotificationService
 
@@ -34,6 +36,12 @@
                                   ButtonStyle="ButtonStyle.Primary"
                                   Size="ButtonSize.Small"
                                   Click="@(() => NavigationManager.NavigateTo($"/pacientes/{AnimalId}/novo-atendimento"))" />
+
+                    <RadzenButton Text="Emitir Receita / Laudo / Atestado"
+                                  Icon="description"
+                                  ButtonStyle="ButtonStyle.Secondary"
+                                  Size="ButtonSize.Small"
+                                  Click="@AbrirModalEmitirDocumentoAsync" />
                 </Authorized>
             </AuthorizeView>
 
@@ -255,6 +263,65 @@
             </RadzenStack>
         </RadzenCard>
     }
+
+    <RadzenStack Gap="0.75rem" class="rz-mt-2">
+        <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap">
+            <RadzenText TextStyle="TextStyle.H5" class="rz-mb-0">
+                Receitas, Laudos e Atestados (PDF)
+            </RadzenText>
+            <RadzenBadge BadgeStyle="BadgeStyle.Secondary" Text="@($"{_documentos.Count} documento(s)")" />
+        </RadzenStack>
+
+        @if (_documentos.Count == 0)
+        {
+            <RadzenAlert AlertStyle="AlertStyle.Light" Variant="Variant.Flat" AllowClose="false">
+                Nenhum documento clínico (receita, laudo ou atestado) emitido para este animal até o momento.
+            </RadzenAlert>
+        }
+        else
+        {
+            @foreach (var doc in _documentos)
+            {
+                <RadzenCard>
+                    <RadzenStack Gap="0.5rem">
+                        <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap" Gap="0.5rem">
+                            <RadzenStack Gap="0.1rem">
+                                <RadzenText TextStyle="TextStyle.Subtitle1" class="rz-mb-0">
+                                    <strong>@ObterRotuloTipoDocumento(doc.Tipo)</strong> — @doc.TituloResumo
+                                </RadzenText>
+                                <RadzenText TextStyle="TextStyle.Caption" class="rz-mb-0">
+                                    @doc.DataEmissaoUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm") · @doc.NomeVeterinario
+                                    @if (!string.IsNullOrWhiteSpace(doc.CrmvVeterinario))
+                                    {
+                                        <span> · CRMV @doc.CrmvVeterinario/@doc.UfCrmvVeterinario</span>
+                                    }
+                                </RadzenText>
+                            </RadzenStack>
+
+                            <RadzenBadge BadgeStyle="BadgeStyle.Info" Text="@($"Código: {doc.CodigoVerificacao}")" />
+                        </RadzenStack>
+
+                        <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem" Wrap="FlexWrap.Wrap">
+                            <RadzenButton Text="Baixar PDF"
+                                          Icon="picture_as_pdf"
+                                          Size="ButtonSize.Small"
+                                          ButtonStyle="ButtonStyle.Primary"
+                                          Variant="Variant.Outlined"
+                                          IsBusy="@(_baixandoDocId == doc.Id)"
+                                          Click="@(() => BaixarDocumentoPdfAsync(doc))" />
+
+                            <RadzenButton Text="Compartilhar via WhatsApp"
+                                          Icon="share"
+                                          Size="ButtonSize.Small"
+                                          ButtonStyle="ButtonStyle.Success"
+                                          IsBusy="@(_compartilhandoDocId == doc.Id)"
+                                          Click="@(() => CompartilharDocumentoWhatsAppAsync(doc))" />
+                        </RadzenStack>
+                    </RadzenStack>
+                </RadzenCard>
+            }
+        }
+    </RadzenStack>
 </RadzenStack>
 
 @code {
@@ -266,18 +333,22 @@
 
     private AnimalDto? _animal;
     private List<AtendimentoClinicoResumoDto> _atendimentos = [];
+    private List<DocumentoClinicoResumoDto> _documentos = [];
     private AtendimentoClinicoDetalheDto? _detalheSelecionado;
     private bool _carregando = true;
     private Guid? _carregandoDetalheId;
     private Guid? _baixandoPdfId;
+    private Guid? _baixandoDocId;
+    private Guid? _compartilhandoDocId;
 
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
     {
         var animalTask = AnimaisApiClient.ObterPorIdAsync(AnimalId);
         var historicoTask = AtendimentoClinicoApiClient.ListarPorAnimalAsync(AnimalId);
+        var documentosTask = DocumentoClinicoApiClient.ListarPorAnimalAsync(AnimalId);
 
-        await Task.WhenAll(animalTask, historicoTask);
+        await Task.WhenAll(animalTask, historicoTask, documentosTask);
 
         if (animalTask.Result.IsSuccess)
         {
@@ -293,8 +364,81 @@
             NotificationService.Notify(NotificationSeverity.Error, "Erro ao carregar histórico", historicoTask.Result.Error.Message);
         }
 
+        if (documentosTask.Result.IsSuccess)
+        {
+            _documentos = documentosTask.Result.Value.ToList();
+        }
+
         _carregando = false;
     }
+
+    private async Task AbrirModalEmitirDocumentoAsync()
+    {
+        var emitido = await DialogService.OpenAsync<EmitirDocumentoClinicoDialog>(
+            "Emitir Documento Clínico",
+            new Dictionary<string, object?>
+            {
+                [nameof(EmitirDocumentoClinicoDialog.AnimalId)] = AnimalId,
+                [nameof(EmitirDocumentoClinicoDialog.AtendimentoId)] = _detalheSelecionado?.Id
+            },
+            new DialogOptions { Width = "720px", Resizable = true, Draggable = true });
+
+        if (emitido is DocumentoClinicoDetalheDto)
+        {
+            var docsResult = await DocumentoClinicoApiClient.ListarPorAnimalAsync(AnimalId);
+            if (docsResult.IsSuccess)
+            {
+                _documentos = docsResult.Value.ToList();
+            }
+        }
+    }
+
+    private async Task BaixarDocumentoPdfAsync(DocumentoClinicoResumoDto doc)
+    {
+        _baixandoDocId = doc.Id;
+        var result = await PdfDownloadService.BaixarDocumentoClinicoAsync(
+            doc.Id,
+            $"{ObterRotuloTipoDocumento(doc.Tipo)} — {_animal?.Nome}");
+
+        if (result.IsFailure)
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Erro ao gerar PDF", result.Error.Message);
+        }
+        else if (result.Value == "downloaded")
+        {
+            NotificationService.Notify(NotificationSeverity.Success, "PDF gerado", "Download do documento iniciado.");
+        }
+
+        _baixandoDocId = null;
+    }
+
+    private async Task CompartilharDocumentoWhatsAppAsync(DocumentoClinicoResumoDto doc)
+    {
+        _compartilhandoDocId = doc.Id;
+        var titulo = $"{ObterRotuloTipoDocumento(doc.Tipo)} — {_animal?.Nome}";
+        var linkVerificacao = $"{NavigationManager.BaseUri.TrimEnd('/')}/verificar/{doc.CodigoVerificacao}";
+        var texto = $"{titulo} (Código de verificação: {doc.CodigoVerificacao}). Verifique a autenticidade em: {linkVerificacao}";
+
+        var result = await PdfDownloadService.CompartilharDocumentoWhatsAppAsync(doc.Id, titulo, texto);
+        if (result.IsFailure)
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Erro ao compartilhar", result.Error.Message);
+        }
+        else if (result.Value == "whatsapp-fallback")
+        {
+            NotificationService.Notify(NotificationSeverity.Info, "WhatsApp aberto", "O PDF foi baixado; anexe-o na conversa do WhatsApp.");
+        }
+
+        _compartilhandoDocId = null;
+    }
+
+    private static string ObterRotuloTipoDocumento(TipoDocumentoClinico tipo) => tipo switch
+    {
+        TipoDocumentoClinico.Receita => "Receita",
+        TipoDocumentoClinico.Laudo => "Laudo",
+        TipoDocumentoClinico.Atestado => "Atestado",
+        _ => tipo.ToString()
+    };
 
     private async Task CarregarDetalheAsync(Guid atendimentoId)
     {

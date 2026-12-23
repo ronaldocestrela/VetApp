@@ -28,6 +28,11 @@ public sealed class AtendimentoClinicoDbContext : DbContext
     /// </summary>
     public DbSet<ExameSistema> ExamesSistemas => Set<ExameSistema>();
 
+    /// <summary>
+    /// Conjunto de documentos clínicos oficiais (receitas, laudos e atestados) emitidos pelos veterinários.
+    /// </summary>
+    public DbSet<DocumentoClinico> DocumentosClinicos => Set<DocumentoClinico>();
+
     /// <inheritdoc />
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -97,6 +102,36 @@ public sealed class AtendimentoClinicoDbContext : DbContext
             entity.HasIndex(e => new { e.AtendimentoClinicoId, e.Sistema })
                 .IsUnique()
                 .HasDatabaseName("UX_ExamesSistemas_AtendimentoClinicoId_Sistema");
+        });
+
+        modelBuilder.Entity<DocumentoClinico>(entity =>
+        {
+            entity.ToTable("DocumentosClinicos");
+            entity.HasKey(d => d.Id);
+
+            entity.Property(d => d.AnimalId).IsRequired();
+            entity.Property(d => d.VeterinarioId).IsRequired();
+            entity.Property(d => d.Tipo).IsRequired();
+            entity.Property(d => d.ConteudoEstruturadoJson).IsRequired();
+            entity.Property(d => d.CodigoVerificacao)
+                .IsRequired()
+                .HasMaxLength(32);
+            entity.Property(d => d.DataEmissaoUtc).IsRequired();
+
+            entity.HasOne(d => d.AtendimentoClinico)
+                .WithMany()
+                .HasForeignKey(d => d.AtendimentoId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            entity.HasIndex(d => d.CodigoVerificacao)
+                .IsUnique()
+                .HasDatabaseName("UX_DocumentosClinicos_CodigoVerificacao");
+
+            entity.HasIndex(d => new { d.AnimalId, d.DataEmissaoUtc })
+                .HasDatabaseName("IX_DocumentosClinicos_AnimalId_DataEmissaoUtc");
+
+            entity.HasIndex(d => d.VeterinarioId)
+                .HasDatabaseName("IX_DocumentosClinicos_VeterinarioId");
         });
     }
 }
