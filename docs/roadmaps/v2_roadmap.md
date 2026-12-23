@@ -125,11 +125,11 @@ Este documento especifica em profundidade cada fase, tarefa macro e subtarefa pa
 ### 2.4. Calculadora de Dosagem
 * [x] **2.4.1. Serviço de Cálculo (`VetApp.Shared`) e Tela/Modal Rápido**
   * **Especificação:** Implementar `CalculadoraDosagemService` em `VetApp.Shared` (para funcionar **100% offline** no Blazor WASM e reutilizável no backend):
-    * **Entradas:** `PesoKg`, `DoseRecomendadaMgPorKg`, `ConcentracaoProdutoMgPorMl` (com opção de conversão `%` → `mg/mL`, onde `1% = 10 mg/mL`).
-    * **Saída:** `Result<ResultadoDosagemDto>` com volume exato em `mL` (arredondamento configurável) e dose total em `mg`.
-  * **UI (Radzen Blazor):** Ferramenta acessível tanto no menu principal (`/calculadora-dosagem`) quanto em modal rápido dentro da Ficha Clínica e do registro de vacina/vermífugo, pré-preenchendo automaticamente o peso do animal selecionado.
+    * **Modo Concentração (`Calcular`):** `PesoKg`, `DoseRecomendadaMgPorKg` com `UnidadeDoseDosagem` (`mg/kg` ou `mcg/kg`, onde `1 mg = 1000 mcg`) e `ConcentracaoProduto` (`mg/mL` ou `%`, onde `1% = 10 mg/mL`) → `Result<ResultadoDosagemDto>` com volume exato/arredondado em `mL` e dose total em `mg`.
+    * **Modo Regra de Bula (`CalcularPorProporcaoBula`):** `PesoKg`, `VolumeReferenciaMl` e `PesoReferenciaKg` (`mL por X kg`, ex.: `1 mL / 50 kg`) → `Result<ResultadoDosagemProporcionalDto>` com volume por kg, volume exato e arredondado em `mL`.
+  * **UI (Radzen Blazor):** Ferramenta acessível tanto no menu principal (`/calculadora-dosagem`) quanto em modal rápido dentro da Ficha Clínica e do registro de vacina/vermífugo, pré-preenchendo automaticamente o peso do animal selecionado e permitindo alternar entre modo concentração e regra direta de bula.
 * [x] **2.4.2. Testes (TDD)**
-  * Validação de entradas nulas/negativas/zero (`ErrorType.Validation`), precisão de cálculo em `mg/mL` e conversão percentual.
+  * Validação de entradas nulas/negativas/zero (`ErrorType.Validation`), precisão de cálculo em `mg/kg`, `mcg/kg`, `mg/mL`, conversão percentual (`%`) e regra direta de bula (`mL por X kg`).
 
 ---
 
