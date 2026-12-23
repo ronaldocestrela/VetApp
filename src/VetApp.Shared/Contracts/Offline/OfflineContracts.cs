@@ -1,5 +1,6 @@
 using VetApp.Shared.Contracts.Animais;
 using VetApp.Shared.Contracts.AtendimentoClinico;
+using VetApp.Shared.Contracts.Vacinacao;
 
 namespace VetApp.Shared.Contracts.Offline;
 
@@ -26,7 +27,12 @@ public enum StatusSincronizacao
     /// <summary>
     /// Item pausado por conflito de negócio no servidor (ex.: proprietário já possui conta ativa), aguardando revisão do veterinário sem perda de dados.
     /// </summary>
-    Conflito = 4
+    Conflito = 4,
+
+    /// <summary>
+    /// Item que falhou ao sincronizar por erro de validação ou regra de negócio no servidor, aguardando correção ou nova tentativa.
+    /// </summary>
+    Erro = 5
 }
 
 /// <summary>
@@ -127,6 +133,60 @@ public sealed record ResultadoSincronizacaoDto(
     bool RequerReautenticacao,
     IReadOnlyList<string> MensagensErro,
     int Conflitos = 0);
+
+/// <summary>
+/// Representa um registro de vacina ou vermífugo salvo offline em SQLite WASM aguardando sincronização idempotente via <c>ClientRequestId</c>.
+/// </summary>
+/// <param name="LocalId">Identificador único local do registro na fila offline.</param>
+/// <param name="ClientRequestId">Identificador idempotente enviado à API para evitar duplicidade em retentativas.</param>
+/// <param name="UsuarioId">Identificador do usuário (veterinário ou proprietário) autor do registro.</param>
+/// <param name="AnimalId">Identificador do animal (pode ser um <c>LocalAnimalId</c> temporário remapeado após sync).</param>
+/// <param name="NomeAnimal">Nome do animal para exibição contextual na fila offline.</param>
+/// <param name="DadosVacina">Payload completo do registro sanitário a enviar para a API.</param>
+/// <param name="Status">Status atual na fila de sincronização (<see cref="StatusSincronizacao.PendenteEnvio"/>, <see cref="StatusSincronizacao.Sincronizado"/> ou <see cref="StatusSincronizacao.Erro"/>).</param>
+/// <param name="AtualizadoEmUtc">Data/hora UTC da última alteração local.</param>
+/// <param name="UltimoErroSincronizacao">Mensagem de erro retornada na última tentativa de envio, quando houver.</param>
+/// <param name="VacinaRemotaId">Identificador definitivo retornado pela API após sincronização bem-sucedida.</param>
+public sealed record VacinaPendenteOfflineDto(
+    Guid LocalId,
+    Guid ClientRequestId,
+    Guid UsuarioId,
+    Guid AnimalId,
+    string NomeAnimal,
+    CriarRegistroVacinaRequest DadosVacina,
+    StatusSincronizacao Status,
+    DateTime AtualizadoEmUtc,
+    string? UltimoErroSincronizacao = null,
+    Guid? VacinaRemotaId = null);
+
+/// <summary>
+/// Representa um registro de pesagem salvo offline em SQLite WASM aguardando sincronização idempotente via <c>ClientRequestId</c>.
+/// </summary>
+/// <param name="LocalId">Identificador único local da pesagem na fila offline.</param>
+/// <param name="ClientRequestId">Identificador idempotente enviado à API para evitar duplicidade em retentativas.</param>
+/// <param name="UsuarioId">Identificador do usuário (veterinário ou proprietário) autor do registro.</param>
+/// <param name="AnimalId">Identificador do animal (pode ser um <c>LocalAnimalId</c> temporário remapeado após sync).</param>
+/// <param name="NomeAnimal">Nome do animal para exibição contextual na fila offline.</param>
+/// <param name="PesoKg">Peso aferido em quilogramas (maior que zero).</param>
+/// <param name="DataPesagem">Data da pesagem.</param>
+/// <param name="Observacoes">Observações opcionais da pesagem.</param>
+/// <param name="Status">Status atual na fila de sincronização (<see cref="StatusSincronizacao.PendenteEnvio"/>, <see cref="StatusSincronizacao.Sincronizado"/> ou <see cref="StatusSincronizacao.Erro"/>).</param>
+/// <param name="AtualizadoEmUtc">Data/hora UTC da última alteração local.</param>
+/// <param name="UltimoErroSincronizacao">Mensagem de erro retornada na última tentativa de envio, quando houver.</param>
+/// <param name="PesagemRemotaId">Identificador definitivo retornado pela API após sincronização bem-sucedida.</param>
+public sealed record PesagemPendenteOfflineDto(
+    Guid LocalId,
+    Guid ClientRequestId,
+    Guid UsuarioId,
+    Guid AnimalId,
+    string NomeAnimal,
+    decimal PesoKg,
+    DateOnly DataPesagem,
+    string? Observacoes,
+    StatusSincronizacao Status,
+    DateTime AtualizadoEmUtc,
+    string? UltimoErroSincronizacao = null,
+    Guid? PesagemRemotaId = null);
 
 /// <summary>
 /// Preferências leves e metadados de sessão armazenados no <c>LocalStorage</c> do navegador.

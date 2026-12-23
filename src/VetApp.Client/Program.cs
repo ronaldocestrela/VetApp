@@ -36,6 +36,7 @@ builder.Services.AddScoped<AuthApiClient>();
 builder.Services.AddScoped<AnimaisApiClient>();
 builder.Services.AddScoped<IAnimaisApiClient>(sp => sp.GetRequiredService<AnimaisApiClient>());
 builder.Services.AddScoped<VacinacaoApiClient>();
+builder.Services.AddScoped<IVacinacaoApiClient>(sp => sp.GetRequiredService<VacinacaoApiClient>());
 builder.Services.AddScoped<AcessoApiClient>();
 builder.Services.AddScoped<AtendimentoClinicoApiClient>();
 builder.Services.AddScoped<IAtendimentoClinicoApiClient>(sp => sp.GetRequiredService<AtendimentoClinicoApiClient>());

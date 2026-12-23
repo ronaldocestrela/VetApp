@@ -8,12 +8,14 @@ namespace VetApp.Shared.Contracts.Vacinacao;
 /// <param name="DataAplicacao">Data em que a dose foi aplicada (não pode ser futura).</param>
 /// <param name="ProximaDose">Data prevista para a próxima dose ou reforço (opcional, maior ou igual à data de aplicação).</param>
 /// <param name="Observacoes">Observações adicionais sobre lote, dose ou reação (opcional, máximo de 500 caracteres).</param>
+/// <param name="ClientRequestId">Identificador opcional gerado no cliente para garantir idempotência na sincronização offline.</param>
 public sealed record CriarRegistroVacinaRequest(
     TipoAplicacaoSanitaria Tipo,
     string NomeProduto,
     DateOnly DataAplicacao,
     DateOnly? ProximaDose,
-    string? Observacoes);
+    string? Observacoes,
+    Guid? ClientRequestId = null);
 
 /// <summary>
 /// Requisição para atualização de um registro de vacina ou vermífugo existente.

@@ -3,6 +3,7 @@ using VetApp.Shared.Contracts.Animais;
 using VetApp.Shared.Contracts.AtendimentoClinico;
 using VetApp.Shared.Contracts.Identidade;
 using VetApp.Shared.Contracts.Offline;
+using VetApp.Shared.Contracts.Vacinacao;
 using VetApp.Shared.Results;
 using Xunit;
 
@@ -357,12 +358,108 @@ public sealed class OfflineSyncServiceXUnitTests
             Prognostico: null,
             PrescricaoTratamentos: null);
 
+    /// <summary>
+    /// Garante que vacinas e pesagens pendentes na fila offline são sincronizadas com <c>ClientRequestId</c>
+    /// e que falhas de negócio marcam o item como <see cref="StatusSincronizacao.Erro"/>.
+    /// </summary>
+    [Fact]
+    public async Task SincronizarPendentesAsync_VacinasEPesagensOffline_DeveSincronizarComClientRequestIdEMarcarErros()
+    {
+        var userId = Guid.NewGuid();
+        var animalId = Guid.NewGuid();
+        var vacinaOkId = Guid.NewGuid();
+        var vacinaClientReqId = Guid.NewGuid();
+        var pesagemOkId = Guid.NewGuid();
+        var pesagemClientReqId = Guid.NewGuid();
+
+        var db = new InMemoryOfflineDatabaseService();
+        var vacinaOk = new VacinaPendenteOfflineDto(
+            LocalId: Guid.NewGuid(),
+            ClientRequestId: vacinaClientReqId,
+            UsuarioId: userId,
+            AnimalId: animalId,
+            NomeAnimal: "Trovão",
+            DadosVacina: new CriarRegistroVacinaRequest(TipoAplicacaoSanitaria.Vacina, "Raiva", new DateOnly(2026, 12, 20), null, null),
+            Status: StatusSincronizacao.PendenteEnvio,
+            AtualizadoEmUtc: DateTime.UtcNow);
+        var vacinaErro = new VacinaPendenteOfflineDto(
+            LocalId: Guid.NewGuid(),
+            ClientRequestId: Guid.NewGuid(),
+            UsuarioId: userId,
+            AnimalId: animalId,
+            NomeAnimal: "Trovão",
+            DadosVacina: new CriarRegistroVacinaRequest(TipoAplicacaoSanitaria.Vermifugo, "Inválido", new DateOnly(2026, 12, 20), null, null),
+            Status: StatusSincronizacao.PendenteEnvio,
+            AtualizadoEmUtc: DateTime.UtcNow.AddSeconds(1));
+        var pesagemOk = new PesagemPendenteOfflineDto(
+            LocalId: Guid.NewGuid(),
+            ClientRequestId: pesagemClientReqId,
+            UsuarioId: userId,
+            AnimalId: animalId,
+            NomeAnimal: "Trovão",
+            PesoKg: 485.5m,
+            DataPesagem: new DateOnly(2026, 12, 20),
+            Observacoes: "Balança curral",
+            Status: StatusSincronizacao.PendenteEnvio,
+            AtualizadoEmUtc: DateTime.UtcNow);
+
+        await db.SalvarVacinaPendenteAsync(vacinaOk);
+        await db.SalvarVacinaPendenteAsync(vacinaErro);
+        await db.SalvarPesagemPendenteAsync(pesagemOk);
+
+        Guid? capturedVacinaClientReqId = null;
+        Guid? capturedPesagemClientReqId = null;
+
+        var vacinaApi = new FakeVacinacaoApiClient((_, req) =>
+        {
+            if (req.NomeProduto == "Raiva")
+            {
+                capturedVacinaClientReqId = req.ClientRequestId;
+                return Result.Success(new RegistroVacinaDto(
+                    vacinaOkId, animalId, req.Tipo, req.NomeProduto, req.DataAplicacao, req.ProximaDose, req.Observacoes, userId, false, false, StatusSanitario.EmDia));
+            }
+
+            return Result.Failure<RegistroVacinaDto>(Error.Validation("Vacinacao.Erro", "Produto inválido."));
+        });
+
+        var pesagemApi = new FakePesagemOfflineSyncClient(p =>
+        {
+            capturedPesagemClientReqId = p.ClientRequestId;
+            return Result.Success(pesagemOkId);
+        });
+
+        var api = new FakeAtendimentoClinicoApiClient(_ => throw new InvalidOperationException());
+        var connectivity = new FakeConnectivityService(isOnline: true);
+        var prefs = new PreferenciasLocalStorageService(new InMemoryLocalStorageService());
+
+        var sync = new OfflineSyncService(db, api, connectivity, prefs, vacinacaoApiClient: vacinaApi, pesagemSyncClient: pesagemApi);
+        var result = await sync.SincronizarPendentesAsync(userId);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(3, result.Value.TotalProcessados);
+        Assert.Equal(2, result.Value.Sincronizados);
+        Assert.Equal(1, result.Value.Falhas);
+        Assert.Equal(vacinaClientReqId, capturedVacinaClientReqId);
+        Assert.Equal(pesagemClientReqId, capturedPesagemClientReqId);
+
+        var vacinasSalvas = await db.ListarVacinasPendentesAsync(userId);
+        Assert.Equal(StatusSincronizacao.Sincronizado, vacinasSalvas.Single(v => v.LocalId == vacinaOk.LocalId).Status);
+        Assert.Equal(vacinaOkId, vacinasSalvas.Single(v => v.LocalId == vacinaOk.LocalId).VacinaRemotaId);
+        Assert.Equal(StatusSincronizacao.Erro, vacinasSalvas.Single(v => v.LocalId == vacinaErro.LocalId).Status);
+
+        var pesagensSalvas = await db.ListarPesagensPendentesAsync(userId);
+        Assert.Equal(StatusSincronizacao.Sincronizado, pesagensSalvas.Single().Status);
+        Assert.Equal(pesagemOkId, pesagensSalvas.Single().PesagemRemotaId);
+    }
+
     private sealed class InMemoryOfflineDatabaseService : IOfflineDatabaseService
     {
         private readonly Dictionary<Guid, RascunhoAtendimentoOfflineDto> _rascunhos = [];
         private readonly Dictionary<Guid, List<PacienteCacheOfflineDto>> _pacientes = [];
         private readonly Dictionary<Guid, AnimalPendenteOfflineDto> _animaisPendentes = [];
         private readonly Dictionary<Guid, List<ProprietarioPendenteDto>> _proprietariosPendentes = [];
+        private readonly Dictionary<Guid, VacinaPendenteOfflineDto> _vacinasPendentes = [];
+        private readonly Dictionary<Guid, PesagemPendenteOfflineDto> _pesagensPendentes = [];
 
         public Task SalvarCachePacientesAsync(Guid veterinarioId, IReadOnlyList<PacienteCacheOfflineDto> pacientes, CancellationToken cancellationToken = default)
         {
@@ -440,6 +537,58 @@ public sealed class OfflineSyncServiceXUnitTests
         public Task<IReadOnlyList<ProprietarioPendenteDto>> ListarCacheProprietariosPendentesAsync(Guid veterinarioId, CancellationToken cancellationToken = default)
             => Task.FromResult<IReadOnlyList<ProprietarioPendenteDto>>(_proprietariosPendentes.TryGetValue(veterinarioId, out var l) ? l : []);
 
+        public Task SalvarVacinaPendenteAsync(VacinaPendenteOfflineDto vacina, CancellationToken cancellationToken = default)
+        {
+            _vacinasPendentes[vacina.LocalId] = vacina;
+            return Task.CompletedTask;
+        }
+
+        public Task<IReadOnlyList<VacinaPendenteOfflineDto>> ListarVacinasPendentesAsync(Guid usuarioId, StatusSincronizacao? filtroStatus = null, CancellationToken cancellationToken = default)
+        {
+            var query = _vacinasPendentes.Values.Where(v => v.UsuarioId == usuarioId);
+            if (filtroStatus.HasValue)
+            {
+                query = query.Where(v => v.Status == filtroStatus.Value);
+            }
+
+            return Task.FromResult<IReadOnlyList<VacinaPendenteOfflineDto>>(query.ToList());
+        }
+
+        public Task RemoverVacinaPendenteAsync(Guid localId, CancellationToken cancellationToken = default)
+        {
+            _vacinasPendentes.Remove(localId);
+            return Task.CompletedTask;
+        }
+
+        public Task<int> ContarVacinasPorStatusAsync(Guid usuarioId, StatusSincronizacao status, CancellationToken cancellationToken = default)
+            => Task.FromResult(_vacinasPendentes.Values.Count(v => v.UsuarioId == usuarioId && v.Status == status));
+
+        public Task SalvarPesagemPendenteAsync(PesagemPendenteOfflineDto pesagem, CancellationToken cancellationToken = default)
+        {
+            _pesagensPendentes[pesagem.LocalId] = pesagem;
+            return Task.CompletedTask;
+        }
+
+        public Task<IReadOnlyList<PesagemPendenteOfflineDto>> ListarPesagensPendentesAsync(Guid usuarioId, StatusSincronizacao? filtroStatus = null, CancellationToken cancellationToken = default)
+        {
+            var query = _pesagensPendentes.Values.Where(p => p.UsuarioId == usuarioId);
+            if (filtroStatus.HasValue)
+            {
+                query = query.Where(p => p.Status == filtroStatus.Value);
+            }
+
+            return Task.FromResult<IReadOnlyList<PesagemPendenteOfflineDto>>(query.ToList());
+        }
+
+        public Task RemoverPesagemPendenteAsync(Guid localId, CancellationToken cancellationToken = default)
+        {
+            _pesagensPendentes.Remove(localId);
+            return Task.CompletedTask;
+        }
+
+        public Task<int> ContarPesagensPorStatusAsync(Guid usuarioId, StatusSincronizacao status, CancellationToken cancellationToken = default)
+            => Task.FromResult(_pesagensPendentes.Values.Count(p => p.UsuarioId == usuarioId && p.Status == status));
+
         public Task LimparDadosVeterinarioAsync(Guid veterinarioId, bool incluirRascunhosNaoSincronizados, CancellationToken cancellationToken = default)
         {
             _pacientes.Remove(veterinarioId);
@@ -456,8 +605,43 @@ public sealed class OfflineSyncServiceXUnitTests
                 _animaisPendentes.Remove(key);
             }
 
+            foreach (var key in _vacinasPendentes.Where(kv => kv.Value.UsuarioId == veterinarioId
+                && (incluirRascunhosNaoSincronizados || kv.Value.Status == StatusSincronizacao.Sincronizado)).Select(kv => kv.Key).ToList())
+            {
+                _vacinasPendentes.Remove(key);
+            }
+
+            foreach (var key in _pesagensPendentes.Where(kv => kv.Value.UsuarioId == veterinarioId
+                && (incluirRascunhosNaoSincronizados || kv.Value.Status == StatusSincronizacao.Sincronizado)).Select(kv => kv.Key).ToList())
+            {
+                _pesagensPendentes.Remove(key);
+            }
+
             return Task.CompletedTask;
         }
+    }
+
+    private sealed class FakeVacinacaoApiClient(Func<Guid, CriarRegistroVacinaRequest, Result<RegistroVacinaDto>> onRegistrar)
+        : IVacinacaoApiClient
+    {
+        public Task<Result<IReadOnlyList<RegistroVacinaDto>>> ListarPorAnimalAsync(Guid animalId, CancellationToken cancellationToken = default)
+            => throw new NotImplementedException();
+
+        public Task<Result<RegistroVacinaDto>> RegistrarAsync(Guid animalId, CriarRegistroVacinaRequest request, CancellationToken cancellationToken = default)
+            => Task.FromResult(onRegistrar(animalId, request));
+
+        public Task<Result<RegistroVacinaDto>> AtualizarAsync(Guid animalId, Guid registroId, AtualizarRegistroVacinaRequest request, CancellationToken cancellationToken = default)
+            => throw new NotImplementedException();
+
+        public Task<Result> ExcluirAsync(Guid animalId, Guid registroId, CancellationToken cancellationToken = default)
+            => throw new NotImplementedException();
+    }
+
+    private sealed class FakePesagemOfflineSyncClient(Func<PesagemPendenteOfflineDto, Result<Guid>> onSync)
+        : IPesagemOfflineSyncClient
+    {
+        public Task<Result<Guid>> SincronizarPesagemAsync(PesagemPendenteOfflineDto pesagem, CancellationToken cancellationToken = default)
+            => Task.FromResult(onSync(pesagem));
     }
 
     private sealed class FakeAnimaisApiClient(Func<CriarAnimalPeloVeterinarioRequest, Result<AnimalDto>> onCriar)

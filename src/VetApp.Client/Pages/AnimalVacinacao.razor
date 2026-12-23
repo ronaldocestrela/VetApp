@@ -1,7 +1,11 @@
 @page "/animais/{AnimalId:guid}/vacinacao"
+@using System.Security.Claims
 @attribute [Authorize(Roles = $"{VetAppRoles.Proprietario},{VetAppRoles.Veterinario}")]
 @inject AnimaisApiClient AnimaisApiClient
 @inject VacinacaoApiClient VacinacaoApiClient
+@inject IOfflineDatabaseService OfflineDb
+@inject IConnectivityService ConnectivityService
+@inject IOfflineSyncService OfflineSyncService
 @inject AuthenticationStateProvider AuthenticationStateProvider
 @inject NavigationManager NavigationManager
 @inject NotificationService NotificationService
@@ -19,6 +23,49 @@
             Vacinação e Vermifugação @(_animal is not null ? $"— {_animal.Nome}" : string.Empty)
         </RadzenText>
     </RadzenStack>
+
+    @if (!ConnectivityService.IsOnline)
+    {
+        <RadzenAlert AlertStyle="AlertStyle.Warning" Variant="Variant.Flat" Shade="Shade.Lighter" AllowClose="false">
+            Modo offline ativo — novos registros de vacinas ou vermífugos serão salvos no SQLite local e sincronizados automaticamente quando a conexão retornar.
+        </RadzenAlert>
+    }
+
+    @if (_vacinasOffline.Count > 0)
+    {
+        <RadzenCard>
+            <RadzenStack Gap="0.5rem">
+                <RadzenText TextStyle="TextStyle.Subtitle1" class="rz-m-0">
+                    Fila Offline de Vacinas/Vermífugos (@_vacinasOffline.Count)
+                </RadzenText>
+                @foreach (var item in _vacinasOffline)
+                {
+                    <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem; padding: 0.5rem 0; border-bottom: 1px solid var(--vet-outline-variant, #e5e7eb);">
+                        <div>
+                            <strong>@item.DadosVacina.NomeProduto</strong>
+                            <span style="font-size: 0.85rem; color: var(--vet-on-surface-variant);">
+                                &bull; @item.DadosVacina.DataAplicacao.ToString("dd/MM/yyyy")
+                            </span>
+                            @if (!string.IsNullOrWhiteSpace(item.UltimoErroSincronizacao))
+                            {
+                                <div style="font-size: 0.8rem; color: var(--vet-error);">@item.UltimoErroSincronizacao</div>
+                            }
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 0.5rem;">
+                            <span class="vet-pill @(item.Status == StatusSincronizacao.Erro ? "vet-pill-error" : "vet-pill-warning")">
+                                @(item.Status == StatusSincronizacao.Erro ? "Erro" : "Pendente de Envio")
+                            </span>
+                            <RadzenButton Icon="delete"
+                                          ButtonStyle="ButtonStyle.Danger"
+                                          Variant="Variant.Text"
+                                          Size="ButtonSize.Small"
+                                          Click="@(() => RemoverVacinaOfflineAsync(item))" />
+                        </div>
+                    </div>
+                }
+            </RadzenStack>
+        </RadzenCard>
+    }
 
     <RadzenCard>
         <RadzenText TextStyle="TextStyle.H6" class="rz-mb-3">
@@ -146,8 +193,10 @@
 
     private AnimalDto? _animal;
     private List<RegistroVacinaDto> _registros = [];
+    private List<VacinaPendenteOfflineDto> _vacinasOffline = [];
     private VacinaFormModel _modelo = new();
     private Guid? _registroEditandoId;
+    private Guid? _usuarioId;
     private string _rotaVoltar = "/meus-animais";
     private bool _carregando = true;
     private bool _salvando;
@@ -157,12 +206,25 @@
     {
         var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
         _rotaVoltar = authState.User.IsInRole(VetAppRoles.Veterinario) ? "/pacientes" : "/meus-animais";
+        var sub = authState.User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? authState.User.FindFirst("sub")?.Value;
+        if (Guid.TryParse(sub, out var userId))
+        {
+            _usuarioId = userId;
+        }
+
         await CarregarDadosAsync();
     }
 
     private async Task CarregarDadosAsync()
     {
         _carregando = true;
+        await CarregarFilaOfflineAsync();
+
+        if (!ConnectivityService.IsOnline)
+        {
+            _carregando = false;
+            return;
+        }
 
         var animalResult = await AnimaisApiClient.ObterPorIdAsync(AnimalId);
         if (animalResult.IsFailure)
@@ -185,6 +247,34 @@
         }
 
         _carregando = false;
+    }
+
+    private async Task CarregarFilaOfflineAsync()
+    {
+        if (!_usuarioId.HasValue)
+        {
+            _vacinasOffline = [];
+            return;
+        }
+
+        try
+        {
+            var todas = await OfflineDb.ListarVacinasPendentesAsync(_usuarioId.Value);
+            _vacinasOffline = todas
+                .Where(v => v.AnimalId == AnimalId && v.Status != StatusSincronizacao.Sincronizado)
+                .ToList();
+        }
+        catch
+        {
+            _vacinasOffline = [];
+        }
+    }
+
+    private async Task RemoverVacinaOfflineAsync(VacinaPendenteOfflineDto item)
+    {
+        await OfflineDb.RemoverVacinaPendenteAsync(item.LocalId);
+        await OfflineSyncService.NotificarAlteracaoAsync();
+        await CarregarFilaOfflineAsync();
     }
 
     private async Task SalvarRegistroAsync(VacinaFormModel modelo)
@@ -223,12 +313,21 @@
         }
         else
         {
+            var clientRequestId = Guid.NewGuid();
             var req = new CriarRegistroVacinaRequest(
                 modelo.Tipo,
                 modelo.NomeProduto,
                 dataAplicacao,
                 proximaDose,
-                modelo.Observacoes);
+                modelo.Observacoes,
+                ClientRequestId: clientRequestId);
+
+            if (!ConnectivityService.IsOnline && _usuarioId.HasValue)
+            {
+                await SalvarVacinaNaFilaOfflineAsync(clientRequestId, req);
+                _salvando = false;
+                return;
+            }
 
             var res = await VacinacaoApiClient.RegistrarAsync(AnimalId, req);
             if (res.IsSuccess)
@@ -237,6 +336,11 @@
                 _modelo = new VacinaFormModel();
                 await CarregarDadosAsync();
             }
+            else if (string.Equals(res.Error.Code, AtendimentoClinicoApiClient.CodigoErroRedeOffline, StringComparison.Ordinal)
+                     && _usuarioId.HasValue)
+            {
+                await SalvarVacinaNaFilaOfflineAsync(clientRequestId, req);
+            }
             else
             {
                 NotificationService.Notify(NotificationSeverity.Error, "Erro ao registrar", res.Error.Message);
@@ -244,6 +348,28 @@
         }
 
         _salvando = false;
+    }
+
+    private async Task SalvarVacinaNaFilaOfflineAsync(Guid clientRequestId, CriarRegistroVacinaRequest req)
+    {
+        var item = new VacinaPendenteOfflineDto(
+            LocalId: Guid.NewGuid(),
+            ClientRequestId: clientRequestId,
+            UsuarioId: _usuarioId!.Value,
+            AnimalId: AnimalId,
+            NomeAnimal: _animal?.Nome ?? "Animal",
+            DadosVacina: req,
+            Status: StatusSincronizacao.PendenteEnvio,
+            AtualizadoEmUtc: DateTime.UtcNow);
+
+        await OfflineDb.SalvarVacinaPendenteAsync(item);
+        await OfflineSyncService.NotificarAlteracaoAsync();
+        _modelo = new VacinaFormModel();
+        await CarregarFilaOfflineAsync();
+        NotificationService.Notify(
+            NotificationSeverity.Info,
+            "Salvo na fila offline",
+            $"{req.NomeProduto} salvo localmente e será sincronizado automaticamente ao retornar a conexão.");
     }
 
     private void IniciarEdicao(RegistroVacinaDto registro)

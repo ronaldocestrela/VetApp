@@ -66,6 +66,11 @@ public sealed class VacinacaoDbContext : DbContext
 
             entity.HasIndex(r => new { r.AnimalId, r.DataAplicacao })
                 .HasDatabaseName("IX_RegistrosVacinasVermifugos_AnimalId_DataAplicacao");
+
+            entity.HasIndex(r => new { r.AnimalId, r.ClientRequestId })
+                .IsUnique()
+                .HasFilter("[ClientRequestId] IS NOT NULL")
+                .HasDatabaseName("UX_RegistrosVacinasVermifugos_AnimalId_ClientRequestId");
         });
     }
 }

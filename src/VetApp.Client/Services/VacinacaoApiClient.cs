@@ -7,7 +7,7 @@ namespace VetApp.Client.Services;
 /// <summary>
 /// Cliente HTTP tipado para consumir os endpoints do módulo <c>Vacinacao</c> (<c>/api/v1/animais/{animalId}/vacinas</c>).
 /// </summary>
-public sealed class VacinacaoApiClient
+public sealed class VacinacaoApiClient : IVacinacaoApiClient
 {
     private readonly HttpClient _httpClient;
 
@@ -52,16 +52,25 @@ public sealed class VacinacaoApiClient
         CriarRegistroVacinaRequest request,
         CancellationToken cancellationToken = default)
     {
-        var response = await _httpClient.PostAsJsonAsync($"api/v1/animais/{animalId}/vacinas", request, cancellationToken);
-        if (!response.IsSuccessStatusCode)
+        try
         {
-            return Result.Failure<RegistroVacinaDto>(await ApiErrorReader.LerErroHttpAsync(response, cancellationToken));
-        }
+            var response = await _httpClient.PostAsJsonAsync($"api/v1/animais/{animalId}/vacinas", request, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                return Result.Failure<RegistroVacinaDto>(await ApiErrorReader.LerErroHttpAsync(response, cancellationToken));
+            }
 
-        var dto = await response.Content.ReadFromJsonAsync<RegistroVacinaDto>(cancellationToken: cancellationToken);
-        return dto is null
-            ? Result.Failure<RegistroVacinaDto>(Error.Failure("Vacinacao.RespostaVazia", "Resposta inválida ao registrar aplicação."))
-            : Result.Success(dto);
+            var dto = await response.Content.ReadFromJsonAsync<RegistroVacinaDto>(cancellationToken: cancellationToken);
+            return dto is null
+                ? Result.Failure<RegistroVacinaDto>(Error.Failure("Vacinacao.RespostaVazia", "Resposta inválida ao registrar aplicação."))
+                : Result.Success(dto);
+        }
+        catch (HttpRequestException)
+        {
+            return Result.Failure<RegistroVacinaDto>(Error.Failure(
+                AtendimentoClinicoApiClient.CodigoErroRedeOffline,
+                "Sem conexão com o servidor. O registro sanitário permanecerá salvo localmente para sincronização posterior."));
+        }
     }
 
     /// <summary>

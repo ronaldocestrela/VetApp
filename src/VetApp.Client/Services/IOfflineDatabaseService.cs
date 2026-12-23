@@ -154,6 +154,90 @@ public interface IOfflineDatabaseService
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Insere ou atualiza um registro de vacina ou vermífugo pendente de sincronização no SQLite WASM.
+    /// </summary>
+    /// <param name="vacina">Dados da vacina/vermífugo pendente.</param>
+    /// <param name="cancellationToken">Token de cancelamento.</param>
+    Task SalvarVacinaPendenteAsync(
+        VacinaPendenteOfflineDto vacina,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Lista os registros de vacinas/vermífugos offline de um usuário, opcionalmente filtrados por status.
+    /// </summary>
+    /// <param name="usuarioId">Identificador do usuário.</param>
+    /// <param name="filtroStatus">Status opcional para filtragem.</param>
+    /// <param name="cancellationToken">Token de cancelamento.</param>
+    /// <returns>Lista de registros sanitários offline.</returns>
+    Task<IReadOnlyList<VacinaPendenteOfflineDto>> ListarVacinasPendentesAsync(
+        Guid usuarioId,
+        StatusSincronizacao? filtroStatus = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Remove definitivamente um registro sanitário offline pelo seu identificador local.
+    /// </summary>
+    /// <param name="localId">Identificador local do registro.</param>
+    /// <param name="cancellationToken">Token de cancelamento.</param>
+    Task RemoverVacinaPendenteAsync(
+        Guid localId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Conta quantos registros de vacinas/vermífugos offline de um usuário estão em um determinado status.
+    /// </summary>
+    /// <param name="usuarioId">Identificador do usuário.</param>
+    /// <param name="status">Status desejado.</param>
+    /// <param name="cancellationToken">Token de cancelamento.</param>
+    /// <returns>Quantidade de registros no status informado.</returns>
+    Task<int> ContarVacinasPorStatusAsync(
+        Guid usuarioId,
+        StatusSincronizacao status,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Insere ou atualiza um registro de pesagem pendente de sincronização no SQLite WASM.
+    /// </summary>
+    /// <param name="pesagem">Dados da pesagem pendente.</param>
+    /// <param name="cancellationToken">Token de cancelamento.</param>
+    Task SalvarPesagemPendenteAsync(
+        PesagemPendenteOfflineDto pesagem,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Lista os registros de pesagens offline de um usuário, opcionalmente filtrados por status.
+    /// </summary>
+    /// <param name="usuarioId">Identificador do usuário.</param>
+    /// <param name="filtroStatus">Status opcional para filtragem.</param>
+    /// <param name="cancellationToken">Token de cancelamento.</param>
+    /// <returns>Lista de pesagens offline.</returns>
+    Task<IReadOnlyList<PesagemPendenteOfflineDto>> ListarPesagensPendentesAsync(
+        Guid usuarioId,
+        StatusSincronizacao? filtroStatus = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Remove definitivamente um registro de pesagem offline pelo seu identificador local.
+    /// </summary>
+    /// <param name="localId">Identificador local da pesagem.</param>
+    /// <param name="cancellationToken">Token de cancelamento.</param>
+    Task RemoverPesagemPendenteAsync(
+        Guid localId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Conta quantos registros de pesagens offline de um usuário estão em um determinado status.
+    /// </summary>
+    /// <param name="usuarioId">Identificador do usuário.</param>
+    /// <param name="status">Status desejado.</param>
+    /// <param name="cancellationToken">Token de cancelamento.</param>
+    /// <returns>Quantidade de registros no status informado.</returns>
+    Task<int> ContarPesagensPorStatusAsync(
+        Guid usuarioId,
+        StatusSincronizacao status,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Limpa o cache de pacientes do veterinário e, opcionalmente, também os rascunhos não sincronizados (uso no logout).
     /// </summary>
     /// <param name="veterinarioId">Identificador do médico veterinário.</param>

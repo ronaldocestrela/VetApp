@@ -103,6 +103,48 @@ public sealed class VacinacaoEndpointsIntegrationTests
         Assert.Equal(HttpStatusCode.NoContent, deleteResp.StatusCode);
     }
 
+    /// <summary>
+    /// Garante idempotência no endpoint de registro de vacinas via <c>ClientRequestId</c>,
+    /// evitando duplicação em retentativas de sincronização offline.
+    /// </summary>
+    [Fact]
+    public async Task RegistrarVacina_ComMesmoClientRequestId_DeveSerIdempotenteSemDuplicar()
+    {
+        await using var factory = new VetAppWebApplicationFactory();
+        using var client = factory.CreateClient();
+
+        var token = await RegistrarProprietarioAsync(client, "prop.idempotencia@vetapp.com");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var animalResp = await client.PostAsJsonAsync("/api/v1/animais", new CriarAnimalRequest(
+            "Estrela", EspecieAnimal.Bovino, "Nelore", 36, 140m, 410m, "Pasto", "Piquete"));
+        animalResp.EnsureSuccessStatusCode();
+        var animal = (await animalResp.Content.ReadFromJsonAsync<AnimalDto>())!;
+
+        var clientRequestId = Guid.NewGuid();
+        var payload = new CriarRegistroVacinaRequest(
+            TipoAplicacaoSanitaria.Vacina,
+            "Raiva Bovina",
+            DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-1),
+            DateOnly.FromDateTime(DateTime.UtcNow).AddDays(180),
+            "Sincronizado offline",
+            ClientRequestId: clientRequestId);
+
+        var resp1 = await client.PostAsJsonAsync($"/api/v1/animais/{animal.Id}/vacinas", payload);
+        Assert.Equal(HttpStatusCode.Created, resp1.StatusCode);
+        var vacina1 = (await resp1.Content.ReadFromJsonAsync<RegistroVacinaDto>())!;
+
+        var resp2 = await client.PostAsJsonAsync($"/api/v1/animais/{animal.Id}/vacinas", payload);
+        Assert.Equal(HttpStatusCode.Created, resp2.StatusCode);
+        var vacina2 = (await resp2.Content.ReadFromJsonAsync<RegistroVacinaDto>())!;
+
+        Assert.Equal(vacina1.Id, vacina2.Id);
+
+        var lista = await client.GetFromJsonAsync<List<RegistroVacinaDto>>($"/api/v1/animais/{animal.Id}/vacinas");
+        Assert.NotNull(lista);
+        Assert.Single(lista!);
+    }
+
     private static async Task<string> RegistrarProprietarioAsync(HttpClient client, string email)
     {
         var response = await client.PostAsJsonAsync(

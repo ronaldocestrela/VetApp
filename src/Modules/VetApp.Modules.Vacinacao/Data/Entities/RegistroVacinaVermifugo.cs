@@ -51,4 +51,9 @@ public sealed class RegistroVacinaVermifugo
     /// Data e hora UTC de criação do registro.
     /// </summary>
     public DateTime DataCadastroUtc { get; set; }
+
+    /// <summary>
+    /// Identificador opcional de idempotência gerado no cliente PWA para evitar duplicidade em retentativas de sincronização offline.
+    /// </summary>
+    public Guid? ClientRequestId { get; set; }
 }

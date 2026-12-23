@@ -26,17 +26,17 @@
             </a>
 
             <div class="vet-topbar-actions">
-                <AuthorizeView Roles="@VetAppRoles.Veterinario">
+                <AuthorizeView>
                     <Authorized>
                         @if (_pendentesEnvio > 0)
                         {
                             <button type="button"
                                     class="vet-btn vet-btn-sm vet-btn-warning-soft vet-sync-btn"
                                     disabled="@(!ConnectivityService.IsOnline || OfflineSyncService.Sincronizando)"
-                                    aria-label="@($"Sincronizar {_pendentesEnvio} rascunhos pendentes")"
+                                    aria-label="@($"Sincronizar {_pendentesEnvio} itens pendentes")"
                                     @onclick="SincronizarManualAsync">
                                 <span class="material-symbols-outlined" style="font-size: 16px;" aria-hidden="true">sync</span>
-                                <span class="vet-sync-label-full">Sincronizar Rascunhos (@_pendentesEnvio)</span>
+                                <span class="vet-sync-label-full">Sincronizar Fila (@_pendentesEnvio)</span>
                                 <span class="vet-sync-label-short vet-tabular">Sincronizar (@_pendentesEnvio)</span>
                             </button>
                         }
@@ -188,15 +188,18 @@
     {
         var authState = await AuthStateProvider.GetAuthenticationStateAsync();
         var user = authState.User;
-        if (user.Identity?.IsAuthenticated == true && user.IsInRole(VetAppRoles.Veterinario))
+        if (user.Identity?.IsAuthenticated == true)
         {
             var sub = user.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? user.FindFirst("sub")?.Value;
-            if (Guid.TryParse(sub, out var vetId))
+            if (Guid.TryParse(sub, out var userId))
             {
-                _veterinarioIdAtual = vetId;
+                _veterinarioIdAtual = userId;
                 try
                 {
-                    _pendentesEnvio = await OfflineDb.ContarRascunhosPorStatusAsync(vetId, StatusSincronizacao.PendenteEnvio);
+                    var rascunhos = await OfflineDb.ContarRascunhosPorStatusAsync(userId, StatusSincronizacao.PendenteEnvio);
+                    var vacinas = await OfflineDb.ContarVacinasPorStatusAsync(userId, StatusSincronizacao.PendenteEnvio);
+                    var pesagens = await OfflineDb.ContarPesagensPorStatusAsync(userId, StatusSincronizacao.PendenteEnvio);
+                    _pendentesEnvio = rascunhos + vacinas + pesagens;
                 }
                 catch
                 {

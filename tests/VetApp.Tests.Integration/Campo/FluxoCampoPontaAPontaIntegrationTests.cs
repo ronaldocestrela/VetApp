@@ -399,6 +399,30 @@ public sealed class FluxoCampoPontaAPontaIntegrationTests
         public Task<IReadOnlyList<ProprietarioPendenteDto>> ListarCacheProprietariosPendentesAsync(Guid veterinarioId, CancellationToken cancellationToken = default)
             => Task.FromResult<IReadOnlyList<ProprietarioPendenteDto>>([]);
 
+        public Task SalvarVacinaPendenteAsync(VacinaPendenteOfflineDto vacina, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+
+        public Task<IReadOnlyList<VacinaPendenteOfflineDto>> ListarVacinasPendentesAsync(Guid usuarioId, StatusSincronizacao? filtroStatus = null, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<VacinaPendenteOfflineDto>>([]);
+
+        public Task RemoverVacinaPendenteAsync(Guid localId, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+
+        public Task<int> ContarVacinasPorStatusAsync(Guid usuarioId, StatusSincronizacao status, CancellationToken cancellationToken = default)
+            => Task.FromResult(0);
+
+        public Task SalvarPesagemPendenteAsync(PesagemPendenteOfflineDto pesagem, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+
+        public Task<IReadOnlyList<PesagemPendenteOfflineDto>> ListarPesagensPendentesAsync(Guid usuarioId, StatusSincronizacao? filtroStatus = null, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<PesagemPendenteOfflineDto>>([]);
+
+        public Task RemoverPesagemPendenteAsync(Guid localId, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+
+        public Task<int> ContarPesagensPorStatusAsync(Guid usuarioId, StatusSincronizacao status, CancellationToken cancellationToken = default)
+            => Task.FromResult(0);
+
         public Task LimparDadosVeterinarioAsync(Guid veterinarioId, bool incluirRascunhosNaoSincronizados, CancellationToken cancellationToken = default)
         {
             _pacientes.Remove(veterinarioId);

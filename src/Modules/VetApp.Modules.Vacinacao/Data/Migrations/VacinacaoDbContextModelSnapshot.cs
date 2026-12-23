@@ -32,6 +32,9 @@ namespace VetApp.Modules.Vacinacao.Data.Migrations
                     b.Property<Guid>("AnimalId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("ClientRequestId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateOnly>("DataAplicacao")
                         .HasColumnType("date");
 
@@ -60,6 +63,11 @@ namespace VetApp.Modules.Vacinacao.Data.Migrations
 
                     b.HasIndex("AnimalId")
                         .HasDatabaseName("IX_RegistrosVacinasVermifugos_AnimalId");
+
+                    b.HasIndex("AnimalId", "ClientRequestId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_RegistrosVacinasVermifugos_AnimalId_ClientRequestId")
+                        .HasFilter("[ClientRequestId] IS NOT NULL");
 
                     b.HasIndex("AnimalId", "DataAplicacao")
                         .HasDatabaseName("IX_RegistrosVacinasVermifugos_AnimalId_DataAplicacao");

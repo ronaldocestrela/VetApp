@@ -55,6 +55,22 @@ public sealed class VacinacaoService : IVacinacaoService
         }
 
         var hoje = ObterDataHojeUtc();
+
+        // Resolução idempotente para sincronização offline: se o mesmo ClientRequestId já foi gravado para este animal, retorna o registro existente.
+        if (request.ClientRequestId.HasValue && request.ClientRequestId.Value != Guid.Empty)
+        {
+            var existente = await _dbContext.RegistrosVacinasVermifugos
+                .AsNoTracking()
+                .FirstOrDefaultAsync(
+                    r => r.AnimalId == animalId && r.ClientRequestId == request.ClientRequestId.Value,
+                    cancellationToken);
+
+            if (existente is not null)
+            {
+                return Result.Success(MapearDto(existente, hoje));
+            }
+        }
+
         var validacao = VacinacaoValidacoes.ValidarRegistro(
             request.Tipo,
             request.NomeProduto,
@@ -78,7 +94,8 @@ public sealed class VacinacaoService : IVacinacaoService
             ProximaDose = request.ProximaDose,
             Observacoes = string.IsNullOrWhiteSpace(request.Observacoes) ? null : request.Observacoes.Trim(),
             RegistradoPorUserId = usuarioId,
-            DataCadastroUtc = _timeProvider.GetUtcNow().UtcDateTime
+            DataCadastroUtc = _timeProvider.GetUtcNow().UtcDateTime,
+            ClientRequestId = request.ClientRequestId is { } cid && cid != Guid.Empty ? cid : null
         };
 
         _dbContext.RegistrosVacinasVermifugos.Add(registro);

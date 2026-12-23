@@ -80,12 +80,12 @@ Este documento especifica em profundidade cada fase, tarefa macro e subtarefa pa
 * [x] **1.4.1. Painel Multi-Propriedades do Veterinário (`/propriedades`)**
   * **Especificação:** Endpoint `GET /api/v1/acessos/meus-pacientes/por-propriedade` agrupando animais autorizados por `ProprietarioId` / `NomePropriedade` / cidade-UF, com contadores de animais, pendências sanitárias e último atendimento.
   * **Interface (Radzen Blazor):** Tela central com cards/abas por fazenda, busca rápida e filtro por propriedade para transitar entre clientes com um toque.
-* [ ] **1.4.2. Modo Offline Estendido (SQLite WASM para Vacinas e Pesagens)**
+* [x] **1.4.2. Modo Offline Estendido (SQLite WASM para Vacinas e Pesagens)**
   * **Especificação:** Expandir o banco local SQLite WASM em `VetApp.Client` com tabelas de fila offline para registros de **vacinas/vermífugos** e **pesagens** (`StatusSincronizacao`: `PendenteEnvio | Sincronizado | Erro`).
   * **Sincronização:** Integrar à fila existente de rascunhos clínicos, sincronizando automaticamente ao detectar retorno de conexão (`navigator.onLine`) com resolução idempotente via `ClientRequestId` (`Guid`).
-* [ ] **1.4.3. ADRs da Fase 1 (`docs/adr/`)**
-  * `0011-storage-arquivos-minio-ifilestorageservice.md`
-  * `0012-permissoes-granulares-e-assinatura-visual-pdf.md`
+* [x] **1.4.3. ADRs da Fase 1 (`docs/adr/`)**
+  * `0011-evolucao-modulo-acesso-permissoes-e-solicitacoes.md`
+  * `0012-storage-minio-assinatura-visual-e-documentos-pdf.md`
 
 ---
 
