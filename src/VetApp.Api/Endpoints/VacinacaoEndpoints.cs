@@ -128,6 +128,14 @@ public static class VacinacaoEndpoints
             .Produces(StatusCodes.Status401Unauthorized)
             .Produces<ProblemDetails>(StatusCodes.Status403Forbidden);
 
+        calendarioGroup.MapGet("/principios-ativos", ListarPrincipiosAtivosAsync)
+            .WithName("ListarPrincipiosAtivosAntiparasitarios")
+            .WithSummary("Lista o catálogo de princípios ativos antiparasitários vinculados aos seus grupos químicos.")
+            .WithDescription("Suporta busca parcial tolerante a acentos por termo e filtragem opcional por grupo químico para autocomplete e rodízio.")
+            .Produces<IReadOnlyList<PrincipioAtivoCatalogoDto>>(StatusCodes.Status200OK)
+            .Produces<ProblemDetails>(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status401Unauthorized);
+
         return app;
     }
 
@@ -358,6 +366,16 @@ public static class VacinacaoEndpoints
             proprietarioId,
             cancellationToken);
 
+        return result.ToHttpResult();
+    }
+
+    private static async Task<IResult> ListarPrincipiosAtivosAsync(
+        [FromQuery] string? termo,
+        [FromQuery] GrupoQuimicoAntiparasitario? grupoQuimico,
+        IVacinacaoService vacinacaoService,
+        CancellationToken cancellationToken)
+    {
+        var result = await vacinacaoService.ListarPrincipiosAtivosAsync(termo, grupoQuimico, cancellationToken);
         return result.ToHttpResult();
     }
 }

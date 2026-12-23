@@ -14,7 +14,10 @@ public sealed class SugestorRodizioAntiparasitario : ISugestorRodizioAntiparasit
         GrupoQuimicoAntiparasitario.Imidazotiazois,
         GrupoQuimicoAntiparasitario.Organofosforados,
         GrupoQuimicoAntiparasitario.Piretroides,
-        GrupoQuimicoAntiparasitario.Salicilanilidas
+        GrupoQuimicoAntiparasitario.Salicilanilidas,
+        GrupoQuimicoAntiparasitario.Formamidinas,
+        GrupoQuimicoAntiparasitario.Fenilpirazois,
+        GrupoQuimicoAntiparasitario.Benzoilfenilureias
     ];
 
     /// <inheritdoc />
@@ -69,8 +72,8 @@ public sealed class SugestorRodizioAntiparasitario : ISugestorRodizioAntiparasit
 
         var alertaResistencia = consecutivas >= 2;
         var mensagem = alertaResistencia
-            ? $"Atenção: o grupo químico {ObterRotuloGrupo(grupoMaisRecente)} foi utilizado {consecutivas} vezes consecutivas. Recomenda-se alternar para outro grupo químico para reduzir o risco de resistência parasitária."
-            : $"Rodízio em conformidade. Último grupo utilizado: {ObterRotuloGrupo(grupoMaisRecente)}. Para a próxima aplicação, considere alternar o grupo químico.";
+            ? $"Atenção: o grupo químico {CatalogoAntiparasitariosPadrao.ObterRotuloGrupo(grupoMaisRecente)} foi utilizado {consecutivas} vezes consecutivas. Recomenda-se alternar para outro grupo químico para reduzir o risco de resistência parasitária."
+            : $"Rodízio em conformidade. Último grupo utilizado: {CatalogoAntiparasitariosPadrao.ObterRotuloGrupo(grupoMaisRecente)}. Para a próxima aplicação, considere alternar o grupo químico.";
 
         return new RodizioAntiparasitarioDto(
             AnimalId: animalId,
@@ -81,15 +84,4 @@ public sealed class SugestorRodizioAntiparasitario : ISugestorRodizioAntiparasit
             GruposSugeridos: gruposSugeridos,
             UltimasAplicacoes: ultimas);
     }
-
-    private static string ObterRotuloGrupo(GrupoQuimicoAntiparasitario grupo) => grupo switch
-    {
-        GrupoQuimicoAntiparasitario.Avermectinas => "Avermectinas",
-        GrupoQuimicoAntiparasitario.Benzimidazois => "Benzimidazóis",
-        GrupoQuimicoAntiparasitario.Imidazotiazois => "Imidazotiazóis",
-        GrupoQuimicoAntiparasitario.Organofosforados => "Organofosforados",
-        GrupoQuimicoAntiparasitario.Piretroides => "Piretroides",
-        GrupoQuimicoAntiparasitario.Salicilanilidas => "Salicilanilidas",
-        _ => "Outro"
-    };
 }

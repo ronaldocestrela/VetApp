@@ -36,6 +36,21 @@ public enum GrupoQuimicoAntiparasitario
     Salicilanilidas = 6,
 
     /// <summary>
+    /// Formamidinas (ex.: amitraz), amplamente utilizadas no controle de carrapatos.
+    /// </summary>
+    Formamidinas = 7,
+
+    /// <summary>
+    /// Fenilpirazóis (ex.: fipronil), ectoparasiticidas de ação prolongada.
+    /// </summary>
+    Fenilpirazois = 8,
+
+    /// <summary>
+    /// Benzoilfenilureias / inibidores de síntese de quitina (ex.: fluazuron, diflubenzuron).
+    /// </summary>
+    Benzoilfenilureias = 9,
+
+    /// <summary>
     /// Outro grupo químico antiparasitário não listado acima.
     /// </summary>
     Outro = 99

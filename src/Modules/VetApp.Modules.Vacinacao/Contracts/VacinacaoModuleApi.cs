@@ -190,6 +190,11 @@ public sealed class VacinacaoModuleApi : IVacinacaoModuleApi
         var carenciaCarneAtiva = VacinacaoValidacoes.CalcularDiasRestantesCarencia(dataLiberacaoCarne, hoje) > 0;
         var carenciaLeiteAtiva = VacinacaoValidacoes.CalcularDiasRestantesCarencia(dataLiberacaoLeite, hoje) > 0;
 
+        var principioAtivoNormalizado = string.IsNullOrWhiteSpace(request.PrincipioAtivo) ? null : request.PrincipioAtivo.Trim();
+        var grupoQuimicoResolvido = request.Tipo is TipoAplicacaoSanitaria.Vermifugo or TipoAplicacaoSanitaria.Carrapaticida
+            ? await VacinacaoService.ResolverGrupoQuimicoInternoAsync(_dbContext, principioAtivoNormalizado, request.GrupoQuimico, cancellationToken)
+            : request.GrupoQuimico;
+
         var entidades = new List<Data.Entities.RegistroVacinaVermifugo>(idsDistintos.Length);
         foreach (var animalId in idsDistintos)
         {
@@ -199,8 +204,8 @@ public sealed class VacinacaoModuleApi : IVacinacaoModuleApi
                 AnimalId = animalId,
                 Tipo = request.Tipo,
                 NomeProduto = request.NomeProduto.Trim(),
-                PrincipioAtivo = string.IsNullOrWhiteSpace(request.PrincipioAtivo) ? null : request.PrincipioAtivo.Trim(),
-                GrupoQuimico = request.GrupoQuimico,
+                PrincipioAtivo = principioAtivoNormalizado,
+                GrupoQuimico = grupoQuimicoResolvido,
                 DataAplicacao = request.DataAplicacao,
                 ProximaDose = request.ProximaDose,
                 CarenciaCarneDias = request.CarenciaCarneDias,

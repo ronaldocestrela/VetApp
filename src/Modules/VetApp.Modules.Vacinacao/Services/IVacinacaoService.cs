@@ -148,6 +148,18 @@ public interface IVacinacaoService
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Lista os princípios ativos antiparasitários ativos do catálogo de referência, com filtro opcional por termo e grupo químico.
+    /// </summary>
+    /// <param name="termo">Termo opcional para busca parcial (tolerante a acentos) no nome ou descrição.</param>
+    /// <param name="grupoQuimico">Filtro opcional por <see cref="GrupoQuimicoAntiparasitario"/>.</param>
+    /// <param name="cancellationToken">Token de cancelamento.</param>
+    /// <returns><see cref="Result{T}"/> com a lista ordenada de <see cref="PrincipioAtivoCatalogoDto"/>.</returns>
+    Task<Result<IReadOnlyList<PrincipioAtivoCatalogoDto>>> ListarPrincipiosAtivosAsync(
+        string? termo = null,
+        GrupoQuimicoAntiparasitario? grupoQuimico = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Cruzamento do calendário profilático regional com a UF da propriedade, espécies/idades do rebanho e vacinas aplicadas.
     /// </summary>
     /// <param name="usuarioId">Identificador do usuário autenticado.</param>

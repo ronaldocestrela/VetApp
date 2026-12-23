@@ -361,6 +361,145 @@ public sealed class VacinacaoServiceNUnitTests
         Assert.That(bruceloseDepois.AnimaisPendentes, Is.Empty);
     }
 
+    /// <summary>
+    /// Garante listagem do catálogo de princípios ativos a partir do seed do banco com filtros por termo e grupo químico.
+    /// </summary>
+    [Test]
+    public async Task ListarPrincipiosAtivosAsync_DeveRetornarSeedEFiltrarPorTermoEGrupo()
+    {
+        var todos = await _service.ListarPrincipiosAtivosAsync();
+        Assert.That(todos.IsSuccess, Is.True);
+        Assert.That(todos.Value.Count, Is.EqualTo(CatalogoAntiparasitariosPadrao.ObterCatalogoPadrao().Count));
+
+        var porTermo = await _service.ListarPrincipiosAtivosAsync(termo: "clorpirifos");
+        Assert.That(porTermo.IsSuccess, Is.True);
+        Assert.That(porTermo.Value.Count, Is.EqualTo(1));
+        Assert.That(porTermo.Value[0].Nome, Is.EqualTo("Clorpirifós"));
+        Assert.That(porTermo.Value[0].GrupoQuimico, Is.EqualTo(GrupoQuimicoAntiparasitario.Organofosforados));
+
+        var porGrupo = await _service.ListarPrincipiosAtivosAsync(grupoQuimico: GrupoQuimicoAntiparasitario.Formamidinas);
+        Assert.That(porGrupo.IsSuccess, Is.True);
+        Assert.That(porGrupo.Value.Count, Is.EqualTo(1));
+        Assert.That(porGrupo.Value[0].Nome, Is.EqualTo("Amitraz"));
+    }
+
+    /// <summary>
+    /// Garante inferência automática do grupo químico em registros de vermífugo, carrapaticida, medicamento e lote,
+    /// preservando seleção explícita do usuário e não inferindo para vacinas.
+    /// </summary>
+    [Test]
+    public async Task InferenciaAutomaticaGrupoQuimico_DeveInferirQuandoNuloPreservarExplicitoEIgnorarVacina()
+    {
+        var donoId = Guid.NewGuid();
+        var animalId = Guid.NewGuid();
+        _animaisApi.Animal = new AnimalResumoDto(animalId, donoId, "Touro Bravo", EspecieAnimal.Bovino, "Nelore", true, IdadeMeses: 40, PesoKg: 680m);
+
+        // 1. Carrapaticida sem GrupoQuimico -> deve inferir Formamidinas a partir de "Amitraz 12,5%"
+        var carrapaticida = await _service.RegistrarAsync(
+            animalId,
+            donoId,
+            VetAppRoles.Proprietario,
+            new CriarRegistroVacinaRequest(
+                TipoAplicacaoSanitaria.Carrapaticida,
+                "Triatox",
+                new DateOnly(2026, 12, 10),
+                null,
+                null,
+                PrincipioAtivo: "Amitraz 12,5%",
+                GrupoQuimico: null));
+
+        Assert.That(carrapaticida.IsSuccess, Is.True);
+        Assert.That(carrapaticida.Value.GrupoQuimico, Is.EqualTo(GrupoQuimicoAntiparasitario.Formamidinas));
+
+        // 2. Atualização trocando PrincipioAtivo para Fipronil sem GrupoQuimico -> deve inferir Fenilpirazois
+        var atualizado = await _service.AtualizarAsync(
+            animalId,
+            carrapaticida.Value.Id,
+            donoId,
+            VetAppRoles.Proprietario,
+            new AtualizarRegistroVacinaRequest(
+                TipoAplicacaoSanitaria.Carrapaticida,
+                "TopLine Pour-On",
+                new DateOnly(2026, 12, 10),
+                null,
+                null,
+                PrincipioAtivo: "Fipronil Pour-On",
+                GrupoQuimico: null));
+
+        Assert.That(atualizado.IsSuccess, Is.True);
+        Assert.That(atualizado.Value.GrupoQuimico, Is.EqualTo(GrupoQuimicoAntiparasitario.Fenilpirazois));
+
+        // 3. Medicamento com PrincipioAtivo "Fluazuron" sem GrupoQuimico -> deve inferir Benzoilfenilureias
+        var med = await _service.RegistrarMedicamentoAsync(
+            animalId,
+            donoId,
+            VetAppRoles.Proprietario,
+            new CriarAplicacaoMedicamentoRequest(
+                "Acatak",
+                "Fluazuron 2,5%",
+                null,
+                new DateOnly(2026, 12, 12),
+                "20 mL pour-on",
+                42,
+                null,
+                null));
+
+        Assert.That(med.IsSuccess, Is.True);
+        Assert.That(med.Value.GrupoQuimico, Is.EqualTo(GrupoQuimicoAntiparasitario.Benzoilfenilureias));
+
+        // 4. Seleção explícita do usuário deve ser sempre preservada (ex.: Outro)
+        var explicito = await _service.RegistrarAsync(
+            animalId,
+            donoId,
+            VetAppRoles.Proprietario,
+            new CriarRegistroVacinaRequest(
+                TipoAplicacaoSanitaria.Vermifugo,
+                "Associação Especial",
+                new DateOnly(2026, 12, 14),
+                null,
+                null,
+                PrincipioAtivo: "Ivermectina",
+                GrupoQuimico: GrupoQuimicoAntiparasitario.Outro));
+
+        Assert.That(explicito.IsSuccess, Is.True);
+        Assert.That(explicito.Value.GrupoQuimico, Is.EqualTo(GrupoQuimicoAntiparasitario.Outro));
+
+        // 5. Vacina não deve inferir grupo químico antiparasitário
+        var vacina = await _service.RegistrarAsync(
+            animalId,
+            donoId,
+            VetAppRoles.Proprietario,
+            new CriarRegistroVacinaRequest(
+                TipoAplicacaoSanitaria.Vacina,
+                "Vacina Raiva",
+                new DateOnly(2026, 12, 15),
+                null,
+                null,
+                PrincipioAtivo: "Ivermectina",
+                GrupoQuimico: null));
+
+        Assert.That(vacina.IsSuccess, Is.True);
+        Assert.That(vacina.Value.GrupoQuimico, Is.Null);
+
+        // 6. Aplicação em lote via VacinacaoModuleApi também deve inferir automaticamente
+        var moduleApi = new VetApp.Modules.Vacinacao.Contracts.VacinacaoModuleApi(_dbContext, _timeProvider);
+        var loteResult = await moduleApi.RegistrarEmLoteAsync(
+            [animalId],
+            donoId,
+            new CriarRegistroVacinaRequest(
+                TipoAplicacaoSanitaria.Vermifugo,
+                "Albendazol Oral",
+                new DateOnly(2026, 12, 16),
+                null,
+                null,
+                PrincipioAtivo: "Albendazol 10%",
+                GrupoQuimico: null));
+
+        Assert.That(loteResult.IsSuccess, Is.True);
+        Assert.That(loteResult.Value.Count, Is.EqualTo(1));
+        Assert.That(loteResult.Value[0].GrupoQuimico, Is.EqualTo(GrupoQuimicoAntiparasitario.Benzimidazois));
+    }
+
     private sealed class StubAnimaisModuleApi : IAnimaisModuleApi
     {
         public AnimalResumoDto? Animal { get; set; }

@@ -138,7 +138,22 @@
 
                     <RadzenColumn Size="12" SizeMD="4">
                         <RadzenFormField Text="Princípio Ativo (opcional)" Variant="Variant.Outlined" Style="width: 100%;">
-                            <RadzenTextBox Name="PrincipioAtivo" @bind-Value="_modelo.PrincipioAtivo" MaxLength="150" Style="width: 100%;" />
+                            @if (_modelo.Tipo is TipoAplicacaoSanitaria.Vermifugo or TipoAplicacaoSanitaria.Carrapaticida)
+                            {
+                                <RadzenAutoComplete Name="PrincipioAtivo"
+                                                    @bind-Value="_modelo.PrincipioAtivo"
+                                                    Data="@_catalogoPrincipiosAtivos"
+                                                    TextProperty="Nome"
+                                                    FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive"
+                                                    FilterOperator="StringFilterOperator.Contains"
+                                                    Change="@OnPrincipioAtivoVacinaAlterado"
+                                                    Placeholder="Ex.: Ivermectina, Amitraz, Albendazol"
+                                                    Style="width: 100%;" />
+                            }
+                            else
+                            {
+                                <RadzenTextBox Name="PrincipioAtivo" @bind-Value="_modelo.PrincipioAtivo" MaxLength="150" Style="width: 100%;" />
+                            }
                         </RadzenFormField>
                     </RadzenColumn>
 
@@ -148,7 +163,7 @@
                             <RadzenFormField Text="Grupo Químico (Rodízio)" Variant="Variant.Outlined" Style="width: 100%;">
                                 <RadzenDropDown TValue="GrupoQuimicoAntiparasitario?"
                                                 Data="@GruposQuimicosOpcoes"
-                                                TextProperty="Texto"
+                                                TextProperty="Rotulo"
                                                 ValueProperty="Valor"
                                                 AllowClear="true"
                                                 @bind-Value="_modelo.GrupoQuimico"
@@ -311,14 +326,21 @@
                                 </RadzenColumn>
                                 <RadzenColumn Size="12" SizeMD="4">
                                     <RadzenFormField Text="Princípio Ativo" Variant="Variant.Outlined" Style="width: 100%;">
-                                        <RadzenTextBox @bind-Value="_modeloMed.PrincipioAtivo" MaxLength="150" Style="width: 100%;" />
+                                        <RadzenAutoComplete @bind-Value="_modeloMed.PrincipioAtivo"
+                                                            Data="@_catalogoPrincipiosAtivos"
+                                                            TextProperty="Nome"
+                                                            FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive"
+                                                            FilterOperator="StringFilterOperator.Contains"
+                                                            Change="@OnPrincipioAtivoMedicamentoAlterado"
+                                                            Placeholder="Ex.: Doramectina, Oxitetraciclina"
+                                                            Style="width: 100%;" />
                                     </RadzenFormField>
                                 </RadzenColumn>
                                 <RadzenColumn Size="12" SizeMD="4">
                                     <RadzenFormField Text="Grupo Químico (se antiparasitário)" Variant="Variant.Outlined" Style="width: 100%;">
                                         <RadzenDropDown TValue="GrupoQuimicoAntiparasitario?"
                                                         Data="@GruposQuimicosOpcoes"
-                                                        TextProperty="Texto"
+                                                        TextProperty="Rotulo"
                                                         ValueProperty="Valor"
                                                         AllowClear="true"
                                                         @bind-Value="_modeloMed.GrupoQuimico"
@@ -405,16 +427,11 @@
     [Parameter]
     public Guid AnimalId { get; set; }
 
-    private static readonly List<GrupoQuimicoOpcao> GruposQuimicosOpcoes =
-    [
-        new(GrupoQuimicoAntiparasitario.Avermectinas, "Avermectinas"),
-        new(GrupoQuimicoAntiparasitario.Benzimidazois, "Benzimidazóis"),
-        new(GrupoQuimicoAntiparasitario.Imidazotiazois, "Imidazotiazóis"),
-        new(GrupoQuimicoAntiparasitario.Organofosforados, "Organofosforados"),
-        new(GrupoQuimicoAntiparasitario.Piretroides, "Piretroides"),
-        new(GrupoQuimicoAntiparasitario.Salicilanilidas, "Salicilanilidas"),
-        new(GrupoQuimicoAntiparasitario.Outro, "Outro")
-    ];
+    private static readonly IReadOnlyList<GrupoQuimicoOpcaoDto> GruposQuimicosOpcoes =
+        CatalogoAntiparasitariosPadrao.ObterOpcoesGruposQuimicos();
+
+    private IReadOnlyList<PrincipioAtivoCatalogoDto> _catalogoPrincipiosAtivos =
+        CatalogoAntiparasitariosPadrao.ObterCatalogoPadrao();
 
     private AnimalDto? _animal;
     private List<RegistroVacinaDto> _registros = [];
@@ -470,8 +487,14 @@
         var medsTask = VacinacaoApiClient.ListarMedicamentosPorAnimalAsync(AnimalId);
         var carenciasTask = VacinacaoApiClient.ObterCarenciasAtivasAsync(AnimalId);
         var rodizioTask = VacinacaoApiClient.ObterRodizioAntiparasitariosAsync(AnimalId);
+        var catalogoTask = VacinacaoApiClient.ListarPrincipiosAtivosAsync();
 
-        await Task.WhenAll(vacinasTask, medsTask, carenciasTask, rodizioTask);
+        await Task.WhenAll(vacinasTask, medsTask, carenciasTask, rodizioTask, catalogoTask);
+
+        if (catalogoTask.Result.IsSuccess && catalogoTask.Result.Value.Count > 0)
+        {
+            _catalogoPrincipiosAtivos = catalogoTask.Result.Value;
+        }
 
         if (vacinasTask.Result.IsSuccess)
         {
@@ -765,16 +788,28 @@
         _ => "Vermífugo"
     };
 
-    private static string ObterRotuloGrupoQuimico(GrupoQuimicoAntiparasitario grupo) => grupo switch
+    private void OnPrincipioAtivoVacinaAlterado(object? valor)
     {
-        GrupoQuimicoAntiparasitario.Avermectinas => "Avermectinas",
-        GrupoQuimicoAntiparasitario.Benzimidazois => "Benzimidazóis",
-        GrupoQuimicoAntiparasitario.Imidazotiazois => "Imidazotiazóis",
-        GrupoQuimicoAntiparasitario.Organofosforados => "Organofosforados",
-        GrupoQuimicoAntiparasitario.Piretroides => "Piretroides",
-        GrupoQuimicoAntiparasitario.Salicilanilidas => "Salicilanilidas",
-        _ => "Outro"
-    };
+        var texto = valor?.ToString() ?? _modelo.PrincipioAtivo;
+        var inferido = CatalogoAntiparasitariosPadrao.InferirGrupoQuimico(texto, _catalogoPrincipiosAtivos);
+        if (inferido.HasValue)
+        {
+            _modelo.GrupoQuimico = inferido;
+        }
+    }
+
+    private void OnPrincipioAtivoMedicamentoAlterado(object? valor)
+    {
+        var texto = valor?.ToString() ?? _modeloMed.PrincipioAtivo;
+        var inferido = CatalogoAntiparasitariosPadrao.InferirGrupoQuimico(texto, _catalogoPrincipiosAtivos);
+        if (inferido.HasValue)
+        {
+            _modeloMed.GrupoQuimico = inferido;
+        }
+    }
+
+    private static string ObterRotuloGrupoQuimico(GrupoQuimicoAntiparasitario grupo) =>
+        CatalogoAntiparasitariosPadrao.ObterRotuloGrupo(grupo);
 
     private static BadgeStyle ObterEstiloStatus(StatusSanitario status) => status switch
     {
@@ -789,8 +824,6 @@
         StatusSanitario.ProximaDoVencimento => "Próx. do vencimento",
         _ => "Em dia"
     };
-
-    private sealed record GrupoQuimicoOpcao(GrupoQuimicoAntiparasitario Valor, string Texto);
 
     private sealed class VacinaFormModel
     {

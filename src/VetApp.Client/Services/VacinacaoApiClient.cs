@@ -272,4 +272,48 @@ public sealed class VacinacaoApiClient : IVacinacaoApiClient
             ? Result.Failure<CalendarioRegionalResponseDto>(Error.Failure("Vacinacao.RespostaVazia", "Resposta inválida ao carregar o calendário profilático regional."))
             : Result.Success(dto);
     }
+
+    /// <inheritdoc />
+    public async Task<Result<IReadOnlyList<PrincipioAtivoCatalogoDto>>> ListarPrincipiosAtivosAsync(
+        string? termo = null,
+        GrupoQuimicoAntiparasitario? grupoQuimico = null,
+        CancellationToken cancellationToken = default)
+    {
+        var query = new List<string>();
+        if (!string.IsNullOrWhiteSpace(termo))
+        {
+            query.Add($"termo={Uri.EscapeDataString(termo.Trim())}");
+        }
+
+        if (grupoQuimico.HasValue)
+        {
+            query.Add($"grupoQuimico={(int)grupoQuimico.Value}");
+        }
+
+        var url = query.Count > 0
+            ? $"api/v1/vacinacao/principios-ativos?{string.Join("&", query)}"
+            : "api/v1/vacinacao/principios-ativos";
+
+        try
+        {
+            var response = await _httpClient.GetAsync(url, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                return Result.Success(CatalogoAntiparasitariosPadrao.FiltrarCatalogoPadrao(termo, grupoQuimico));
+            }
+
+            var lista = await response.Content.ReadFromJsonAsync<List<PrincipioAtivoCatalogoDto>>(cancellationToken: cancellationToken);
+            if (lista is null || lista.Count == 0 && string.IsNullOrWhiteSpace(termo) && !grupoQuimico.HasValue)
+            {
+                return Result.Success(CatalogoAntiparasitariosPadrao.FiltrarCatalogoPadrao(termo, grupoQuimico));
+            }
+
+            return Result.Success<IReadOnlyList<PrincipioAtivoCatalogoDto>>(lista);
+        }
+        catch (HttpRequestException)
+        {
+            // Fallback 100% offline usando o catálogo embarcado em VetApp.Shared.
+            return Result.Success(CatalogoAntiparasitariosPadrao.FiltrarCatalogoPadrao(termo, grupoQuimico));
+        }
+    }
 }

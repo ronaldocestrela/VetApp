@@ -59,6 +59,30 @@ public sealed class SugestorRodizioAntiparasitarioXUnitTests
     }
 
     /// <summary>
+    /// Garante que os novos grupos de carrapaticidas (Formamidinas, Fenilpirazóis e Benzoilfenilureias)
+    /// disparam alerta quando repetidos consecutivamente e aparecem como sugestões alternativas.
+    /// </summary>
+    [Fact]
+    public void Analisar_ComUsoConsecutivoDeFormamidinas_DeveDispararAlertaESugerirNovosGrupos()
+    {
+        var animalId = Guid.NewGuid();
+        var historico = new List<HistoricoAntiparasitarioItemDto>
+        {
+            new("VacinaVermifugo", Guid.NewGuid(), "Triatox", "Amitraz", GrupoQuimicoAntiparasitario.Formamidinas, new DateOnly(2026, 12, 15)),
+            new("VacinaVermifugo", Guid.NewGuid(), "Amitraz 12,5%", "Amitraz", GrupoQuimicoAntiparasitario.Formamidinas, new DateOnly(2026, 11, 15))
+        };
+
+        var resultado = _sugestor.Analisar(animalId, historico);
+
+        Assert.True(resultado.AlertaResistencia);
+        Assert.Equal(GrupoQuimicoAntiparasitario.Formamidinas, resultado.GrupoQuimicoRepetido);
+        Assert.Contains("Formamidinas", resultado.MensagemAlerta);
+        Assert.DoesNotContain(GrupoQuimicoAntiparasitario.Formamidinas, resultado.GruposSugeridos);
+        Assert.Contains(GrupoQuimicoAntiparasitario.Fenilpirazois, resultado.GruposSugeridos);
+        Assert.Contains(GrupoQuimicoAntiparasitario.Benzoilfenilureias, resultado.GruposSugeridos);
+    }
+
+    /// <summary>
     /// Garante comportamento seguro quando não há histórico antiparasitário registrado.
     /// </summary>
     [Fact]
@@ -70,6 +94,6 @@ public sealed class SugestorRodizioAntiparasitarioXUnitTests
         Assert.False(resultado.AlertaResistencia);
         Assert.Equal(0, resultado.AplicacoesConsecutivasMesmoGrupo);
         Assert.Empty(resultado.UltimasAplicacoes);
-        Assert.Equal(6, resultado.GruposSugeridos.Count);
+        Assert.Equal(9, resultado.GruposSugeridos.Count);
     }
 }

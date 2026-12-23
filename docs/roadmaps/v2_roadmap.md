@@ -115,7 +115,7 @@ Este documento especifica em profundidade cada fase, tarefa macro e subtarefa pa
 
 ### 2.3. Controle e Rodízio de Antiparasitários — Schema `vacinacao`
 * [x] **2.3.1. Catálogo de Princípios Ativos e Grupos Químicos**
-  * **Especificação:** Criar enum/tabela `GrupoQuimicoAntiparasitario` (ex.: `Avermectinas`, `Benzimidazois`, `Imidazotiazois`, `Organofosforados`, `Piretroides`, `Salicilanilidas`) vinculado a `RegistroVacinaVermifugo` (quando `Tipo == Vermifugo` ou `Carrapaticida`).
+  * **Especificação:** Enum `GrupoQuimicoAntiparasitario` (`Avermectinas`, `Benzimidazois`, `Imidazotiazois`, `Organofosforados`, `Piretroides`, `Salicilanilidas`, `Formamidinas`, `Fenilpirazois`, `Benzoilfenilureias`, `Outro`) e catálogo híbrido de princípios ativos (`PrincipioAtivoAntiparasitario` com seed no schema `vacinacao` + `CatalogoAntiparasitariosPadrao` offline em `VetApp.Shared`, endpoint `GET /api/v1/vacinacao/principios-ativos`, autocomplete `RadzenAutoComplete` e inferência automática do grupo químico no backend/lote) vinculados a `RegistroVacinaVermifugo` e `RegistroAplicacaoMedicamento`.
 * [x] **2.3.2. Motor de Sugestão de Rotação**
   * **Especificação:** Serviço `ISugestorRodizioAntiparasitario` que analisa as últimas N aplicações no animal/propriedade e emite alerta quando o mesmo grupo químico foi usado consecutivamente (risco de resistência parasitária), sugerindo grupos alternativos.
   * **Endpoint:** `GET /api/v1/animais/{animalId}/rodizio-antiparasitarios`.

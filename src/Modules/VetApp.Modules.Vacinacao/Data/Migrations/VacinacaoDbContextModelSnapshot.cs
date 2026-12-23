@@ -235,6 +235,273 @@ namespace VetApp.Modules.Vacinacao.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("VetApp.Modules.Vacinacao.Data.Entities.PrincipioAtivoAntiparasitario", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("Ativo")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Descricao")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<int>("GrupoQuimico")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("NomeNormalizado")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<int?>("TipoPrincipal")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GrupoQuimico")
+                        .HasDatabaseName("IX_PrincipiosAtivosAntiparasitarios_GrupoQuimico");
+
+                    b.HasIndex("NomeNormalizado")
+                        .IsUnique()
+                        .HasDatabaseName("UX_PrincipiosAtivosAntiparasitarios_NomeNormalizado");
+
+                    b.ToTable("PrincipiosAtivosAntiparasitarios", "vacinacao");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("22222222-2222-4222-8222-000000000001"),
+                            Ativo = true,
+                            Descricao = "Endectocida de amplo espectro contra nematódeos gastrointestinais, bernes e carrapatos.",
+                            GrupoQuimico = 1,
+                            Nome = "Ivermectina",
+                            NomeNormalizado = "IVERMECTINA"
+                        },
+                        new
+                        {
+                            Id = new Guid("22222222-2222-4222-8222-000000000002"),
+                            Ativo = true,
+                            Descricao = "Lactona macrocíclica de ação prolongada para controle de endo e ectoparasitas.",
+                            GrupoQuimico = 1,
+                            Nome = "Doramectina",
+                            NomeNormalizado = "DORAMECTINA"
+                        },
+                        new
+                        {
+                            Id = new Guid("22222222-2222-4222-8222-000000000003"),
+                            Ativo = true,
+                            Descricao = "Endectocida indicado no controle de verminoses gastrointestinais e ectoparasitas.",
+                            GrupoQuimico = 1,
+                            Nome = "Abamectina",
+                            NomeNormalizado = "ABAMECTINA"
+                        },
+                        new
+                        {
+                            Id = new Guid("22222222-2222-4222-8222-000000000004"),
+                            Ativo = true,
+                            Descricao = "Milbemicina de amplo espectro e baixa toxicidade, utilizada em bovinos, equinos e caprinos.",
+                            GrupoQuimico = 1,
+                            Nome = "Moxidectina",
+                            NomeNormalizado = "MOXIDECTINA"
+                        },
+                        new
+                        {
+                            Id = new Guid("22222222-2222-4222-8222-000000000005"),
+                            Ativo = true,
+                            Descricao = "Endectocida pour-on com carência reduzida/zero para leite em vacas em lactação.",
+                            GrupoQuimico = 1,
+                            Nome = "Eprinomectina",
+                            NomeNormalizado = "EPRINOMECTINA"
+                        },
+                        new
+                        {
+                            Id = new Guid("22222222-2222-4222-8222-000000000006"),
+                            Ativo = true,
+                            Descricao = "Anti-helmíntico de amplo espectro contra nematódeos, cestódeos e trematódeos adultos.",
+                            GrupoQuimico = 2,
+                            Nome = "Albendazol",
+                            NomeNormalizado = "ALBENDAZOL",
+                            TipoPrincipal = 2
+                        },
+                        new
+                        {
+                            Id = new Guid("22222222-2222-4222-8222-000000000007"),
+                            Ativo = true,
+                            Descricao = "Anti-helmíntico oral seguro para bovinos, equinos e caprinos, inclusive fêmeas gestantes.",
+                            GrupoQuimico = 2,
+                            Nome = "Fenbendazol",
+                            NomeNormalizado = "FENBENDAZOL",
+                            TipoPrincipal = 2
+                        },
+                        new
+                        {
+                            Id = new Guid("22222222-2222-4222-8222-000000000008"),
+                            Ativo = true,
+                            Descricao = "Benzimidazol com ação contra formas adultas e larvais de nematódeos gastrointestinais e pulmonares.",
+                            GrupoQuimico = 2,
+                            Nome = "Oxfendazol",
+                            NomeNormalizado = "OXFENDAZOL",
+                            TipoPrincipal = 2
+                        },
+                        new
+                        {
+                            Id = new Guid("22222222-2222-4222-8222-000000000009"),
+                            Ativo = true,
+                            Descricao = "Sulfóxido de albendazol injetável de amplo espectro para controle de verminoses.",
+                            GrupoQuimico = 2,
+                            Nome = "Ricobendazol",
+                            NomeNormalizado = "RICOBENDAZOL",
+                            TipoPrincipal = 2
+                        },
+                        new
+                        {
+                            Id = new Guid("22222222-2222-4222-8222-000000000010"),
+                            Ativo = true,
+                            Descricao = "Anti-helmíntico nematocida de ação rápida, importante alternativa no rodízio de vermífugos.",
+                            GrupoQuimico = 3,
+                            Nome = "Levamisol",
+                            NomeNormalizado = "LEVAMISOL",
+                            TipoPrincipal = 2
+                        },
+                        new
+                        {
+                            Id = new Guid("22222222-2222-4222-8222-000000000011"),
+                            Ativo = true,
+                            Descricao = "Organofosforado utilizado no controle de bernes, bicheiras, piolhos e alguns helmintos.",
+                            GrupoQuimico = 4,
+                            Nome = "Triclorfon",
+                            NomeNormalizado = "TRICLORFON"
+                        },
+                        new
+                        {
+                            Id = new Guid("22222222-2222-4222-8222-000000000012"),
+                            Ativo = true,
+                            Descricao = "Ectoparasiticida organofosforado utilizado em banhos e formulações carrapaticidas/mosquicidas.",
+                            GrupoQuimico = 4,
+                            Nome = "Clorpirifós",
+                            NomeNormalizado = "CLORPIRIFOS",
+                            TipoPrincipal = 3
+                        },
+                        new
+                        {
+                            Id = new Guid("22222222-2222-4222-8222-000000000013"),
+                            Ativo = true,
+                            Descricao = "Organofosforado de ação rápida para controle de carrapatos, moscas e bicheiras.",
+                            GrupoQuimico = 4,
+                            Nome = "Diclorvós",
+                            NomeNormalizado = "DICLORVOS",
+                            TipoPrincipal = 3
+                        },
+                        new
+                        {
+                            Id = new Guid("22222222-2222-4222-8222-000000000014"),
+                            Ativo = true,
+                            Descricao = "Ectoparasiticida indicado no controle de carrapatos e piolhos em grandes animais.",
+                            GrupoQuimico = 4,
+                            Nome = "Coumafós",
+                            NomeNormalizado = "COUMAFOS",
+                            TipoPrincipal = 3
+                        },
+                        new
+                        {
+                            Id = new Guid("22222222-2222-4222-8222-000000000015"),
+                            Ativo = true,
+                            Descricao = "Piretroide sintético para controle de carrapatos e mosca-dos-chifres.",
+                            GrupoQuimico = 5,
+                            Nome = "Cipermetrina",
+                            NomeNormalizado = "CIPERMETRINA",
+                            TipoPrincipal = 3
+                        },
+                        new
+                        {
+                            Id = new Guid("22222222-2222-4222-8222-000000000016"),
+                            Ativo = true,
+                            Descricao = "Piretroide de amplo uso no controle de carrapatos, moscas e piolhos.",
+                            GrupoQuimico = 5,
+                            Nome = "Deltametrina",
+                            NomeNormalizado = "DELTAMETRINA",
+                            TipoPrincipal = 3
+                        },
+                        new
+                        {
+                            Id = new Guid("22222222-2222-4222-8222-000000000017"),
+                            Ativo = true,
+                            Descricao = "Piretroide pour-on com ação específica sobre carrapatos em bovinos.",
+                            GrupoQuimico = 5,
+                            Nome = "Flumetrina",
+                            NomeNormalizado = "FLUMETRINA",
+                            TipoPrincipal = 3
+                        },
+                        new
+                        {
+                            Id = new Guid("22222222-2222-4222-8222-000000000018"),
+                            Ativo = true,
+                            Descricao = "Piretroide sintético utilizado em pulverizações e formulações carrapaticidas.",
+                            GrupoQuimico = 5,
+                            Nome = "Alfacipermetrina",
+                            NomeNormalizado = "ALFACIPERMETRINA",
+                            TipoPrincipal = 3
+                        },
+                        new
+                        {
+                            Id = new Guid("22222222-2222-4222-8222-000000000019"),
+                            Ativo = true,
+                            Descricao = "Salicilanilida com ação prolongada contra Haemonchus contortus, Fasciola hepatica e berne.",
+                            GrupoQuimico = 6,
+                            Nome = "Closantel",
+                            NomeNormalizado = "CLOSANTEL",
+                            TipoPrincipal = 2
+                        },
+                        new
+                        {
+                            Id = new Guid("22222222-2222-4222-8222-000000000020"),
+                            Ativo = true,
+                            Descricao = "Fasciolicida e anti-helmíntico injetável indicado contra Haemonchus e Fasciola.",
+                            GrupoQuimico = 6,
+                            Nome = "Nitroxinil",
+                            NomeNormalizado = "NITROXINIL",
+                            TipoPrincipal = 2
+                        },
+                        new
+                        {
+                            Id = new Guid("22222222-2222-4222-8222-000000000021"),
+                            Ativo = true,
+                            Descricao = "Carrapaticida e sarnicida da classe das formamidinas, amplamente usado em pulverização e imersão.",
+                            GrupoQuimico = 7,
+                            Nome = "Amitraz",
+                            NomeNormalizado = "AMITRAZ",
+                            TipoPrincipal = 3
+                        },
+                        new
+                        {
+                            Id = new Guid("22222222-2222-4222-8222-000000000022"),
+                            Ativo = true,
+                            Descricao = "Ectoparasiticida pour-on de ação prolongada contra carrapatos, bernes e mosca-dos-chifres.",
+                            GrupoQuimico = 8,
+                            Nome = "Fipronil",
+                            NomeNormalizado = "FIPRONIL",
+                            TipoPrincipal = 3
+                        },
+                        new
+                        {
+                            Id = new Guid("22222222-2222-4222-8222-000000000023"),
+                            Ativo = true,
+                            Descricao = "Inibidor do desenvolvimento de carrapatos (síntese de quitina) aplicado em formulação pour-on.",
+                            GrupoQuimico = 9,
+                            Nome = "Fluazuron",
+                            NomeNormalizado = "FLUAZURON",
+                            TipoPrincipal = 3
+                        });
+                });
+
             modelBuilder.Entity("VetApp.Modules.Vacinacao.Data.Entities.RegistroAplicacaoMedicamento", b =>
                 {
                     b.Property<Guid>("Id")

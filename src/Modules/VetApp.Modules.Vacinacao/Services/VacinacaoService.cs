@@ -96,14 +96,19 @@ public sealed class VacinacaoService : IVacinacaoService
             return Result.Failure<RegistroVacinaDto>(validacao.Error);
         }
 
+        var principioAtivoNormalizado = string.IsNullOrWhiteSpace(request.PrincipioAtivo) ? null : request.PrincipioAtivo.Trim();
+        var grupoQuimicoResolvido = request.Tipo is TipoAplicacaoSanitaria.Vermifugo or TipoAplicacaoSanitaria.Carrapaticida
+            ? await ResolverGrupoQuimicoInternoAsync(_dbContext, principioAtivoNormalizado, request.GrupoQuimico, cancellationToken)
+            : request.GrupoQuimico;
+
         var registro = new RegistroVacinaVermifugo
         {
             Id = Guid.NewGuid(),
             AnimalId = animalId,
             Tipo = request.Tipo,
             NomeProduto = request.NomeProduto.Trim(),
-            PrincipioAtivo = string.IsNullOrWhiteSpace(request.PrincipioAtivo) ? null : request.PrincipioAtivo.Trim(),
-            GrupoQuimico = request.GrupoQuimico,
+            PrincipioAtivo = principioAtivoNormalizado,
+            GrupoQuimico = grupoQuimicoResolvido,
             DataAplicacao = request.DataAplicacao,
             ProximaDose = request.ProximaDose,
             CarenciaCarneDias = request.CarenciaCarneDias,
@@ -200,10 +205,15 @@ public sealed class VacinacaoService : IVacinacaoService
             return Result.Failure<RegistroVacinaDto>(validacao.Error);
         }
 
+        var principioAtivoNormalizado = string.IsNullOrWhiteSpace(request.PrincipioAtivo) ? null : request.PrincipioAtivo.Trim();
+        var grupoQuimicoResolvido = request.Tipo is TipoAplicacaoSanitaria.Vermifugo or TipoAplicacaoSanitaria.Carrapaticida
+            ? await ResolverGrupoQuimicoInternoAsync(_dbContext, principioAtivoNormalizado, request.GrupoQuimico, cancellationToken)
+            : request.GrupoQuimico;
+
         registro.Tipo = request.Tipo;
         registro.NomeProduto = request.NomeProduto.Trim();
-        registro.PrincipioAtivo = string.IsNullOrWhiteSpace(request.PrincipioAtivo) ? null : request.PrincipioAtivo.Trim();
-        registro.GrupoQuimico = request.GrupoQuimico;
+        registro.PrincipioAtivo = principioAtivoNormalizado;
+        registro.GrupoQuimico = grupoQuimicoResolvido;
         registro.DataAplicacao = request.DataAplicacao;
         registro.ProximaDose = request.ProximaDose;
         registro.CarenciaCarneDias = request.CarenciaCarneDias;
@@ -292,13 +302,20 @@ public sealed class VacinacaoService : IVacinacaoService
             return Result.Failure<RegistroAplicacaoMedicamentoDto>(validacao.Error);
         }
 
+        var principioAtivoNormalizado = string.IsNullOrWhiteSpace(request.PrincipioAtivo) ? null : request.PrincipioAtivo.Trim();
+        var grupoQuimicoResolvido = await ResolverGrupoQuimicoInternoAsync(
+            _dbContext,
+            principioAtivoNormalizado,
+            request.GrupoQuimico,
+            cancellationToken);
+
         var medicamento = new RegistroAplicacaoMedicamento
         {
             Id = Guid.NewGuid(),
             AnimalId = animalId,
             NomeProduto = request.NomeProduto.Trim(),
-            PrincipioAtivo = string.IsNullOrWhiteSpace(request.PrincipioAtivo) ? null : request.PrincipioAtivo.Trim(),
-            GrupoQuimico = request.GrupoQuimico,
+            PrincipioAtivo = principioAtivoNormalizado,
+            GrupoQuimico = grupoQuimicoResolvido,
             DataAplicacao = request.DataAplicacao,
             DosagemAplicada = string.IsNullOrWhiteSpace(request.DosagemAplicada) ? null : request.DosagemAplicada.Trim(),
             CarenciaCarneDias = request.CarenciaCarneDias,
@@ -425,6 +442,104 @@ public sealed class VacinacaoService : IVacinacaoService
 
         var resultado = _sugestorRodizio.Analisar(animalId, historicoCombinado);
         return Result.Success(resultado);
+    }
+
+    /// <inheritdoc />
+    public async Task<Result<IReadOnlyList<PrincipioAtivoCatalogoDto>>> ListarPrincipiosAtivosAsync(
+        string? termo = null,
+        GrupoQuimicoAntiparasitario? grupoQuimico = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (grupoQuimico.HasValue && !Enum.IsDefined(grupoQuimico.Value))
+        {
+            return Result.Failure<IReadOnlyList<PrincipioAtivoCatalogoDto>>(
+                Error.Validation("Vacinacao.GrupoQuimicoInvalido", "O grupo químico antiparasitário informado é inválido."));
+        }
+
+        var query = _dbContext.PrincipiosAtivosAntiparasitarios
+            .AsNoTracking()
+            .Where(p => p.Ativo);
+
+        if (grupoQuimico.HasValue)
+        {
+            query = query.Where(p => p.GrupoQuimico == grupoQuimico.Value);
+        }
+
+        var itens = await query
+            .OrderBy(p => p.Nome)
+            .ToListAsync(cancellationToken);
+
+        var dtos = itens
+            .Select(p => new PrincipioAtivoCatalogoDto(
+                p.Id,
+                p.Nome,
+                p.GrupoQuimico,
+                CatalogoAntiparasitariosPadrao.ObterRotuloGrupo(p.GrupoQuimico),
+                p.TipoPrincipal,
+                p.Descricao))
+            .ToList();
+
+        var termoNorm = CatalogoAntiparasitariosPadrao.NormalizarNome(termo);
+        if (!string.IsNullOrEmpty(termoNorm))
+        {
+            dtos = dtos
+                .Where(p =>
+                    CatalogoAntiparasitariosPadrao.NormalizarNome(p.Nome).Contains(termoNorm, StringComparison.Ordinal)
+                    || CatalogoAntiparasitariosPadrao.NormalizarNome(p.GrupoQuimicoRotulo).Contains(termoNorm, StringComparison.Ordinal)
+                    || CatalogoAntiparasitariosPadrao.NormalizarNome(p.Descricao).Contains(termoNorm, StringComparison.Ordinal))
+                .ToList();
+        }
+
+        return Result.Success<IReadOnlyList<PrincipioAtivoCatalogoDto>>(dtos);
+    }
+
+    /// <summary>
+    /// Resolve o <see cref="GrupoQuimicoAntiparasitario"/> preservando a seleção explícita do usuário ou inferindo
+    /// automaticamente pelo catálogo de princípios ativos no banco (com fallback em <see cref="CatalogoAntiparasitariosPadrao"/>).
+    /// </summary>
+    internal static async Task<GrupoQuimicoAntiparasitario?> ResolverGrupoQuimicoInternoAsync(
+        VacinacaoDbContext dbContext,
+        string? principioAtivo,
+        GrupoQuimicoAntiparasitario? grupoInformado,
+        CancellationToken cancellationToken)
+    {
+        if (grupoInformado.HasValue)
+        {
+            return grupoInformado;
+        }
+
+        var normalizado = CatalogoAntiparasitariosPadrao.NormalizarNome(principioAtivo);
+        if (string.IsNullOrEmpty(normalizado))
+        {
+            return null;
+        }
+
+        var exato = await dbContext.PrincipiosAtivosAntiparasitarios
+            .AsNoTracking()
+            .Where(p => p.Ativo && p.NomeNormalizado == normalizado)
+            .Select(p => (GrupoQuimicoAntiparasitario?)p.GrupoQuimico)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (exato.HasValue)
+        {
+            return exato;
+        }
+
+        var ativosDb = await dbContext.PrincipiosAtivosAntiparasitarios
+            .AsNoTracking()
+            .Where(p => p.Ativo)
+            .Select(p => new PrincipioAtivoCatalogoDto(
+                p.Id,
+                p.Nome,
+                p.GrupoQuimico,
+                CatalogoAntiparasitariosPadrao.ObterRotuloGrupo(p.GrupoQuimico),
+                p.TipoPrincipal,
+                p.Descricao))
+            .ToListAsync(cancellationToken);
+
+        return CatalogoAntiparasitariosPadrao.InferirGrupoQuimico(
+            principioAtivo,
+            ativosDb.Count > 0 ? ativosDb : null);
     }
 
     /// <inheritdoc />

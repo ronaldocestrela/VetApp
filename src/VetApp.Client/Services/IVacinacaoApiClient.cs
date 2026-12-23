@@ -55,4 +55,16 @@ public interface IVacinacaoApiClient
         Guid animalId,
         Guid registroId,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Lista os princípios ativos antiparasitários do catálogo com fallback automático para o catálogo padrão offline.
+    /// </summary>
+    /// <param name="termo">Termo opcional para busca parcial.</param>
+    /// <param name="grupoQuimico">Filtro opcional por grupo químico.</param>
+    /// <param name="cancellationToken">Token de cancelamento.</param>
+    /// <returns><see cref="Result{T}"/> com a lista de <see cref="PrincipioAtivoCatalogoDto"/>.</returns>
+    Task<Result<IReadOnlyList<PrincipioAtivoCatalogoDto>>> ListarPrincipiosAtivosAsync(
+        string? termo = null,
+        GrupoQuimicoAntiparasitario? grupoQuimico = null,
+        CancellationToken cancellationToken = default);
 }

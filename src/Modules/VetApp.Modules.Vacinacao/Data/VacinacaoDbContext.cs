@@ -34,6 +34,11 @@ public sealed class VacinacaoDbContext : DbContext
     /// </summary>
     public DbSet<CampanhaProfilaticaRegional> CampanhasProfilaticasRegionais => Set<CampanhaProfilaticaRegional>();
 
+    /// <summary>
+    /// Catálogo configurável de princípios ativos antiparasitários vinculados aos seus grupos químicos.
+    /// </summary>
+    public DbSet<PrincipioAtivoAntiparasitario> PrincipiosAtivosAntiparasitarios => Set<PrincipioAtivoAntiparasitario>();
+
     /// <inheritdoc />
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -157,6 +162,38 @@ public sealed class VacinacaoDbContext : DbContext
                 .HasDatabaseName("IX_CampanhasProfilaticasRegionais_Uf_EspecieAlvo");
 
             entity.HasData(CampanhasProfilaticasSeed.ObterCampanhasIniciais());
+        });
+
+        modelBuilder.Entity<PrincipioAtivoAntiparasitario>(entity =>
+        {
+            entity.ToTable("PrincipiosAtivosAntiparasitarios");
+            entity.HasKey(p => p.Id);
+
+            entity.Property(p => p.Nome)
+                .IsRequired()
+                .HasMaxLength(150);
+
+            entity.Property(p => p.NomeNormalizado)
+                .IsRequired()
+                .HasMaxLength(150);
+
+            entity.Property(p => p.GrupoQuimico)
+                .IsRequired();
+
+            entity.Property(p => p.Descricao)
+                .HasMaxLength(300);
+
+            entity.Property(p => p.Ativo)
+                .IsRequired();
+
+            entity.HasIndex(p => p.NomeNormalizado)
+                .IsUnique()
+                .HasDatabaseName("UX_PrincipiosAtivosAntiparasitarios_NomeNormalizado");
+
+            entity.HasIndex(p => p.GrupoQuimico)
+                .HasDatabaseName("IX_PrincipiosAtivosAntiparasitarios_GrupoQuimico");
+
+            entity.HasData(PrincipiosAtivosSeed.ObterIniciais());
         });
     }
 }

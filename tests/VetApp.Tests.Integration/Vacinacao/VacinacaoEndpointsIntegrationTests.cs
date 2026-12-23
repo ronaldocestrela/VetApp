@@ -241,6 +241,73 @@ public sealed class VacinacaoEndpointsIntegrationTests
         Assert.Equal(HttpStatusCode.NoContent, delResp.StatusCode);
     }
 
+    /// <summary>
+    /// Garante que o endpoint do catálogo de princípios ativos retorna o seed filtrado e que o envio de
+    /// aplicações antiparasitárias apenas com <c>PrincipioAtivo</c> infere o grupo químico e aciona o alerta de rodízio.
+    /// </summary>
+    [Fact]
+    public async Task CatalogoPrincipiosAtivosEInferenciaAutomatica_DevemFuncionarPontaAPonta()
+    {
+        await using var factory = new VetAppWebApplicationFactory();
+        using var client = factory.CreateClient();
+
+        var token = await RegistrarProprietarioAsync(client, "prop.catalogo23@vetapp.test");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        // 1. Consulta catálogo completo e filtrado
+        var catalogo = await client.GetFromJsonAsync<List<PrincipioAtivoCatalogoDto>>("/api/v1/vacinacao/principios-ativos");
+        Assert.NotNull(catalogo);
+        Assert.Equal(CatalogoAntiparasitariosPadrao.ObterCatalogoPadrao().Count, catalogo!.Count);
+
+        var filtrados = await client.GetFromJsonAsync<List<PrincipioAtivoCatalogoDto>>(
+            "/api/v1/vacinacao/principios-ativos?termo=amitraz&grupoQuimico=7");
+        Assert.NotNull(filtrados);
+        var amitraz = Assert.Single(filtrados!);
+        Assert.Equal("Amitraz", amitraz.Nome);
+        Assert.Equal(GrupoQuimicoAntiparasitario.Formamidinas, amitraz.GrupoQuimico);
+
+        // 2. Cria animal e registra duas aplicações informando apenas PrincipioAtivo (sem GrupoQuimico)
+        var animalResp = await client.PostAsJsonAsync("/api/v1/animais", new CriarAnimalRequest(
+            "Novilha Ouro", EspecieAnimal.Bovino, "Nelore", IdadeMeses: 24, 130m, 380m, "Pasto", "Piquete"));
+        animalResp.EnsureSuccessStatusCode();
+        var animal = (await animalResp.Content.ReadFromJsonAsync<AnimalDto>())!;
+
+        var hoje = DateOnly.FromDateTime(DateTime.UtcNow);
+
+        var r1Resp = await client.PostAsJsonAsync($"/api/v1/animais/{animal.Id}/vacinas", new CriarRegistroVacinaRequest(
+            TipoAplicacaoSanitaria.Carrapaticida,
+            "Triatox Banho",
+            hoje.AddDays(-20),
+            null,
+            null,
+            PrincipioAtivo: "Amitraz 12,5%",
+            GrupoQuimico: null));
+        Assert.Equal(HttpStatusCode.Created, r1Resp.StatusCode);
+        var r1 = (await r1Resp.Content.ReadFromJsonAsync<RegistroVacinaDto>())!;
+        Assert.Equal(GrupoQuimicoAntiparasitario.Formamidinas, r1.GrupoQuimico);
+
+        var r2Resp = await client.PostAsJsonAsync($"/api/v1/animais/{animal.Id}/vacinas", new CriarRegistroVacinaRequest(
+            TipoAplicacaoSanitaria.Carrapaticida,
+            "Amitraz Pulverização",
+            hoje.AddDays(-2),
+            null,
+            null,
+            PrincipioAtivo: "Amitraz",
+            GrupoQuimico: null));
+        Assert.Equal(HttpStatusCode.Created, r2Resp.StatusCode);
+        var r2 = (await r2Resp.Content.ReadFromJsonAsync<RegistroVacinaDto>())!;
+        Assert.Equal(GrupoQuimicoAntiparasitario.Formamidinas, r2.GrupoQuimico);
+
+        // 3. Confirma alerta de rodízio disparado automaticamente a partir da inferência
+        var rodizio = await client.GetFromJsonAsync<RodizioAntiparasitarioDto>($"/api/v1/animais/{animal.Id}/rodizio-antiparasitarios");
+        Assert.NotNull(rodizio);
+        Assert.True(rodizio!.AlertaResistencia);
+        Assert.Equal(GrupoQuimicoAntiparasitario.Formamidinas, rodizio.GrupoQuimicoRepetido);
+        Assert.Equal(2, rodizio.AplicacoesConsecutivasMesmoGrupo);
+        Assert.DoesNotContain(GrupoQuimicoAntiparasitario.Formamidinas, rodizio.GruposSugeridos);
+        Assert.Contains(GrupoQuimicoAntiparasitario.Fenilpirazois, rodizio.GruposSugeridos);
+    }
+
     private static async Task<string> RegistrarProprietarioAsync(HttpClient client, string email)
     {
         var response = await client.PostAsJsonAsync(

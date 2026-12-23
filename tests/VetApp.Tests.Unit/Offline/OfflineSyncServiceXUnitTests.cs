@@ -635,6 +635,12 @@ public sealed class OfflineSyncServiceXUnitTests
 
         public Task<Result> ExcluirAsync(Guid animalId, Guid registroId, CancellationToken cancellationToken = default)
             => throw new NotImplementedException();
+
+        public Task<Result<IReadOnlyList<PrincipioAtivoCatalogoDto>>> ListarPrincipiosAtivosAsync(
+            string? termo = null,
+            GrupoQuimicoAntiparasitario? grupoQuimico = null,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult(Result.Success(CatalogoAntiparasitariosPadrao.FiltrarCatalogoPadrao(termo, grupoQuimico)));
     }
 
     private sealed class FakePesagemOfflineSyncClient(Func<PesagemPendenteOfflineDto, Result<Guid>> onSync)
