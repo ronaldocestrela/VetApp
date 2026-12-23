@@ -166,6 +166,23 @@ public sealed record CustoAnimalResumoDto(
     IReadOnlyList<LancamentoCustoDto> LancamentosDiretos);
 
 /// <summary>
+/// Totalização de custos agrupada por lote no período consultado.
+/// </summary>
+/// <param name="LoteId">Identificador único do lote.</param>
+/// <param name="NomeLote">Nome do lote, quando disponível.</param>
+/// <param name="ValorTotal">Soma total de lançamentos vinculados ao lote no período.</param>
+/// <param name="QuantidadeLancamentos">Quantidade de lançamentos vinculados ao lote.</param>
+/// <param name="TotalAnimaisAtivos">Quantidade atual de animais ativos no lote.</param>
+/// <param name="CustoRateadoPorCabeca">Soma das parcelas rateadas por cabeça (considerando lançamentos com <c>RatearPorLote = true</c>), quando houver animais ativos.</param>
+public sealed record CustoPorLoteDto(
+    Guid LoteId,
+    string? NomeLote,
+    decimal ValorTotal,
+    int QuantidadeLancamentos,
+    int? TotalAnimaisAtivos,
+    decimal? CustoRateadoPorCabeca);
+
+/// <summary>
 /// Resumo financeiro consolidado da propriedade em um intervalo de datas.
 /// </summary>
 /// <param name="DataInicio">Data inicial considerada no filtro, quando informada.</param>
@@ -174,13 +191,15 @@ public sealed record CustoAnimalResumoDto(
 /// <param name="QuantidadeLancamentos">Total de lançamentos no período.</param>
 /// <param name="PorCategoria">Agregação de custos por categoria.</param>
 /// <param name="Lancamentos">Lista ordenada de lançamentos do período.</param>
+/// <param name="PorLote">Agregação opcional de custos por lote no período.</param>
 public sealed record ResumoPropriedadeFinanceiroDto(
     DateOnly? DataInicio,
     DateOnly? DataFim,
     decimal TotalGeral,
     int QuantidadeLancamentos,
     IReadOnlyList<CustoPorCategoriaDto> PorCategoria,
-    IReadOnlyList<LancamentoCustoDto> Lancamentos);
+    IReadOnlyList<LancamentoCustoDto> Lancamentos,
+    IReadOnlyList<CustoPorLoteDto>? PorLote = null);
 
 /// <summary>
 /// Dados de entrada para salvar ou atualizar o resumo financeiro de uma visita clínica (honorários e Pix no PDF).

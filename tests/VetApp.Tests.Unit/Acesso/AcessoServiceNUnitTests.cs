@@ -676,6 +676,11 @@ public sealed class AcessoServiceNUnitTests
                 .ToDictionary(kv => kv.Key, kv => kv.Value);
             return Task.FromResult(Result.Success(dict));
         }
+
+        public Task<Result<AtendimentoResumoModuloDto>> ObterResumoAtendimentoAsync(
+            Guid atendimentoId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Failure<AtendimentoResumoModuloDto>(Error.NotFound("AtendimentoClinico.NaoEncontrado", "Não encontrado.")));
     }
 
     private sealed class MutableTimeProvider(DateTimeOffset initialUtcNow) : TimeProvider

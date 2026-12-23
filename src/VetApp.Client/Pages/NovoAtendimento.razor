@@ -494,7 +494,7 @@
                                 <RadzenStack Gap="0.75rem">
                                     <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.5rem">
                                         <RadzenCheckBox @bind-Value="_incluirResumoFinanceiro" Name="chkResumoFin" />
-                                        <RadzenLabel Text="Incluir Resumo Financeiro da Visita (com Pix no PDF)" Component="chkResumoFin" />
+                                        <RadzenLabel Text="Registrar Resumo Financeiro da Visita (Honorários / Cobrança)" Component="chkResumoFin" />
                                     </RadzenStack>
 
                                     @if (_incluirResumoFinanceiro)
@@ -521,8 +521,18 @@
                                                 <RadzenTextBox @bind-Value="_resumoFinanceiro.ObservacoesPagamento" MaxLength="500" Placeholder="Ex.: Pagamento via Pix na entrega do laudo" Style="width: 100%;" />
                                             </RadzenColumn>
                                         </RadzenRow>
+                                        <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.5rem">
+                                            <RadzenSwitch @bind-Value="_resumoFinanceiro.IncluirNoPdf" Name="swIncluirPdf" />
+                                            <RadzenLabel Text="Incluir este resumo e QR Code Pix no PDF da ficha clínica" Component="swIncluirPdf" />
+                                        </RadzenStack>
+                                        @if (_resumoFinanceiro.Desconto > (_resumoFinanceiro.ValorConsulta + _resumoFinanceiro.ValorMedicacoes + _resumoFinanceiro.ValorDeslocamento))
+                                        {
+                                            <RadzenAlert AlertStyle="AlertStyle.Warning" Variant="Variant.Flat" Shade="Shade.Lighter" AllowClose="false">
+                                                O desconto informado excede o subtotal dos itens da visita.
+                                            </RadzenAlert>
+                                        }
                                         <RadzenText TextStyle="TextStyle.Subtitle2" class="rz-mb-0">
-                                            Total estimado: <strong>@((_resumoFinanceiro.ValorConsulta + _resumoFinanceiro.ValorMedicacoes + _resumoFinanceiro.ValorDeslocamento - _resumoFinanceiro.Desconto).ToString("C", System.Globalization.CultureInfo.GetCultureInfo("pt-BR")))</strong>
+                                            Total estimado: <strong>@(Math.Max(0m, _resumoFinanceiro.ValorConsulta + _resumoFinanceiro.ValorMedicacoes + _resumoFinanceiro.ValorDeslocamento - _resumoFinanceiro.Desconto).ToString("C", System.Globalization.CultureInfo.GetCultureInfo("pt-BR")))</strong>
                                         </RadzenText>
                                     }
                                 </RadzenStack>
@@ -1028,7 +1038,6 @@
 
             if (_incluirResumoFinanceiro)
             {
-                _resumoFinanceiro.IncluirNoPdf = true;
                 var finResult = await FinanceiroApiClient.SalvarResumoVisitaAsync(_atendimentoConcluido.Id, _resumoFinanceiro);
                 if (finResult.IsFailure)
                 {

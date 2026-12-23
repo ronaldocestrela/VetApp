@@ -88,4 +88,34 @@ public sealed class ManejoModuleApi : IManejoModuleApi
 
         return Result.Success(loteIds);
     }
+
+    /// <inheritdoc />
+    public async Task<Result<LoteResumoModuloDto>> ObterResumoLoteAsync(
+        Guid loteId,
+        CancellationToken cancellationToken = default)
+    {
+        var lote = await _dbContext.Lotes
+            .AsNoTracking()
+            .Where(l => l.Id == loteId && l.Ativo)
+            .Select(l => new { l.Id, l.ProprietarioId, l.Nome, l.Ativo })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (lote is null)
+        {
+            return Result.Failure<LoteResumoModuloDto>(Error.NotFound(
+                "Manejo.LoteNaoEncontrado",
+                "Lote não encontrado."));
+        }
+
+        var totalAnimaisAtivos = await _dbContext.LotesAnimais
+            .AsNoTracking()
+            .CountAsync(la => la.LoteId == loteId && la.DataSaidaUtc == null, cancellationToken);
+
+        return Result.Success(new LoteResumoModuloDto(
+            Id: lote.Id,
+            ProprietarioId: lote.ProprietarioId,
+            Nome: lote.Nome,
+            Ativo: lote.Ativo,
+            TotalAnimaisAtivos: totalAnimaisAtivos));
+    }
 }

@@ -16,8 +16,8 @@ Na Fase 5 da V2 do VetApp, proprietários rurais precisam acompanhar os custos o
 
 1. **Novo Módulo Isolado `VetApp.Modules.Financeiro` (schema `financeiro`):**
    - `FinanceiroDbContext` dedicado com tabelas `LancamentosCustos` e `ResumosFinanceirosVisitas` e histórico de migrations isolado.
-   - Comunicação exclusivamente via contratos públicos em DI: `IManejoModuleApi` (incluindo `ListarLotesAtivosDoAnimalAsync` e `ContarAnimaisAtivosDoLoteAsync` para rateio por cabeça), `IAnimaisModuleApi`, `IAcessoModuleApi` e `IIdentidadeModuleApi`.
-   - Exposição do contrato público `IFinanceiroModuleApi` consumido por `AtendimentoClinicoService` para anexar a seção financeira ao PDF quando `IncluirNoPdf == true`.
+   - Comunicação exclusivamente via contratos públicos em DI: `IManejoModuleApi` (incluindo `ObterResumoLoteAsync` para validação de posse do lote e consolidação `PorLote`, além de `ListarLotesAtivosDoAnimalAsync` e `ContarAnimaisAtivosDoLoteAsync` para rateio por cabeça), `IAtendimentoClinicoModuleApi` (`ObterResumoAtendimentoAsync` para validação de existência e posse do atendimento em `SalvarResumoVisitaAsync` e `ObterResumoVisitaAsync`), `IAnimaisModuleApi`, `IAcessoModuleApi` e `IIdentidadeModuleApi`.
+   - Exposição do contrato público `IFinanceiroModuleApi` consumido por `AtendimentoClinicoService` para anexar a seção financeira ao PDF quando `IncluirNoPdf == true`, sem dependências circulares de DI.
 2. **Dados Pix no Perfil Veterinário (`Identidade`):**
    - Adição de `ChavePix`, `NomeBeneficiarioPix` e `CidadePix` (opcional, fallback `"BRASIL"`) em `VeterinarioPerfil`.
 3. **Gerador Nativo Pix BR Code (EMVCo) + QR Code v1–12 (`VetApp.Shared`):**

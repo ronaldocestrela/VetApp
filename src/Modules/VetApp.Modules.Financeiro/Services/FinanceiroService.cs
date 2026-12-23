@@ -18,6 +18,7 @@ public sealed class FinanceiroService : IFinanceiroService
     private readonly IManejoModuleApi _manejoModuleApi;
     private readonly IAcessoModuleApi _acessoModuleApi;
     private readonly IIdentidadeModuleApi _identidadeModuleApi;
+    private readonly IAtendimentoClinicoModuleApi _atendimentoClinicoModuleApi;
     private readonly TimeProvider _timeProvider;
 
     /// <summary>
@@ -28,6 +29,7 @@ public sealed class FinanceiroService : IFinanceiroService
     /// <param name="manejoModuleApi">Contrato público do módulo Manejo para consulta de lotes e cabeças ativas.</param>
     /// <param name="acessoModuleApi">Contrato público do módulo Acesso para validação de permissão veterinária.</param>
     /// <param name="identidadeModuleApi">Contrato público do módulo Identidade para consulta de dados Pix.</param>
+    /// <param name="atendimentoClinicoModuleApi">Contrato público do módulo Atendimento Clínico para validação de posse e existência de atendimentos.</param>
     /// <param name="timeProvider">Provedor determinístico de data/hora UTC.</param>
     public FinanceiroService(
         FinanceiroDbContext dbContext,
@@ -35,6 +37,7 @@ public sealed class FinanceiroService : IFinanceiroService
         IManejoModuleApi manejoModuleApi,
         IAcessoModuleApi acessoModuleApi,
         IIdentidadeModuleApi identidadeModuleApi,
+        IAtendimentoClinicoModuleApi atendimentoClinicoModuleApi,
         TimeProvider timeProvider)
     {
         _dbContext = dbContext;
@@ -42,6 +45,7 @@ public sealed class FinanceiroService : IFinanceiroService
         _manejoModuleApi = manejoModuleApi;
         _acessoModuleApi = acessoModuleApi;
         _identidadeModuleApi = identidadeModuleApi;
+        _atendimentoClinicoModuleApi = atendimentoClinicoModuleApi;
         _timeProvider = timeProvider;
     }
 
@@ -394,13 +398,44 @@ public sealed class FinanceiroService : IFinanceiroService
             .OrderByDescending(c => c.ValorTotal)
             .ToList();
 
+        // Consolida custos vinculados a lotes no período, enriquecendo com nome e total de cabeças ativas.
+        var gruposLote = lancamentos
+            .Where(l => l.LoteId.HasValue)
+            .GroupBy(l => l.LoteId!.Value)
+            .ToList();
+
+        var porLote = new List<CustoPorLoteDto>(gruposLote.Count);
+        foreach (var grupo in gruposLote)
+        {
+            var resumoLoteRes = await _manejoModuleApi.ObterResumoLoteAsync(grupo.Key, cancellationToken);
+            var nomeLote = resumoLoteRes.IsSuccess ? resumoLoteRes.Value.Nome : null;
+            int? totalCabecas = resumoLoteRes.IsSuccess ? resumoLoteRes.Value.TotalAnimaisAtivos : null;
+
+            var valorTotalLote = decimal.Round(grupo.Sum(x => x.Valor), 2, MidpointRounding.AwayFromZero);
+            var somaRateavel = grupo.Where(x => x.RatearPorLote).Sum(x => x.Valor);
+            decimal? custoRateadoPorCabeca = totalCabecas is > 0 && somaRateavel > 0m
+                ? decimal.Round(somaRateavel / totalCabecas.Value, 2, MidpointRounding.AwayFromZero)
+                : null;
+
+            porLote.Add(new CustoPorLoteDto(
+                LoteId: grupo.Key,
+                NomeLote: nomeLote,
+                ValorTotal: valorTotalLote,
+                QuantidadeLancamentos: grupo.Count(),
+                TotalAnimaisAtivos: totalCabecas,
+                CustoRateadoPorCabeca: custoRateadoPorCabeca));
+        }
+
+        porLote = porLote.OrderByDescending(l => l.ValorTotal).ToList();
+
         return Result.Success(new ResumoPropriedadeFinanceiroDto(
             DataInicio: inicio,
             DataFim: fim,
             TotalGeral: totalGeral,
             QuantidadeLancamentos: lancamentos.Count,
             PorCategoria: porCategoria,
-            Lancamentos: lancamentos));
+            Lancamentos: lancamentos,
+            PorLote: porLote));
     }
 
     /// <inheritdoc />
@@ -421,6 +456,20 @@ public sealed class FinanceiroService : IFinanceiroService
         if (validacao.IsFailure)
         {
             return Result.Failure<ResumoFinanceiroVisitaDto>(validacao.Error);
+        }
+
+        // Garante que o atendimento clínico existe e pertence ao veterinário autenticado (isolamento modular via DI).
+        var atendimentoResult = await _atendimentoClinicoModuleApi.ObterResumoAtendimentoAsync(atendimentoId, cancellationToken);
+        if (atendimentoResult.IsFailure)
+        {
+            return Result.Failure<ResumoFinanceiroVisitaDto>(atendimentoResult.Error);
+        }
+
+        if (atendimentoResult.Value.VeterinarioId != veterinarioId)
+        {
+            return Result.Failure<ResumoFinanceiroVisitaDto>(Error.Forbidden(
+                "Financeiro.AcessoNegado",
+                "Apenas o médico veterinário autor pode editar o resumo financeiro desta visita."));
         }
 
         var existente = await _dbContext.ResumosFinanceirosVisitas
@@ -493,52 +542,46 @@ public sealed class FinanceiroService : IFinanceiroService
                 "Resumo financeiro da visita não encontrado para este atendimento."));
         }
 
-        if (isVeterinario && existente.VeterinarioId != userId)
+        if (isVeterinario)
         {
-            return Result.Failure<ResumoFinanceiroVisitaDto>(Error.Forbidden(
-                "Financeiro.AcessoNegado",
-                "Você não tem permissão para consultar o resumo financeiro desta visita."));
+            if (existente.VeterinarioId != userId)
+            {
+                return Result.Failure<ResumoFinanceiroVisitaDto>(Error.Forbidden(
+                    "Financeiro.AcessoNegado",
+                    "Você não tem permissão para consultar o resumo financeiro desta visita."));
+            }
+        }
+        else
+        {
+            // Proprietário só pode consultar o resumo financeiro de visitas realizadas em animais da sua propriedade.
+            var atendimentoResult = await _atendimentoClinicoModuleApi.ObterResumoAtendimentoAsync(atendimentoId, cancellationToken);
+            if (atendimentoResult.IsFailure)
+            {
+                return Result.Failure<ResumoFinanceiroVisitaDto>(atendimentoResult.Error);
+            }
+
+            var animalResult = await _animaisModuleApi.ObterResumoAnimalAsync(atendimentoResult.Value.AnimalId, cancellationToken);
+            if (animalResult.IsFailure)
+            {
+                return Result.Failure<ResumoFinanceiroVisitaDto>(animalResult.Error);
+            }
+
+            if (animalResult.Value.ProprietarioId != userId)
+            {
+                return Result.Failure<ResumoFinanceiroVisitaDto>(Error.Forbidden(
+                    "Financeiro.AcessoNegado",
+                    "Você não tem permissão para consultar o resumo financeiro desta visita."));
+            }
         }
 
         var dto = await MapearResumoVisitaComPixAsync(existente, cancellationToken);
         return Result.Success(dto);
     }
 
-    internal async Task<ResumoFinanceiroVisitaDto> MapearResumoVisitaComPixAsync(
+    internal Task<ResumoFinanceiroVisitaDto> MapearResumoVisitaComPixAsync(
         ResumoFinanceiroVisita entidade,
-        CancellationToken cancellationToken)
-    {
-        DadosPixVeterinarioDto? dadosPix = null;
-        var pixResult = await _identidadeModuleApi.ObterDadosPixVeterinarioAsync(entidade.VeterinarioId, cancellationToken);
-        if (pixResult.IsSuccess && pixResult.Value is { ChavePix.Length: > 0 } pix)
-        {
-            var txId = $"VET{entidade.AtendimentoId.ToString("N")[..12].ToUpperInvariant()}";
-            var payloadResult = PixPayloadGenerator.GerarPayload(
-                chavePix: pix.ChavePix,
-                nomeBeneficiario: pix.NomeBeneficiarioPix,
-                cidadeBeneficiario: pix.CidadePix,
-                valor: entidade.ValorTotal > 0m ? entidade.ValorTotal : null,
-                txId: txId);
-
-            dadosPix = pix with
-            {
-                PayloadCopiaECola = payloadResult.IsSuccess ? payloadResult.Value : null
-            };
-        }
-
-        return new ResumoFinanceiroVisitaDto(
-            Id: entidade.Id,
-            AtendimentoId: entidade.AtendimentoId,
-            VeterinarioId: entidade.VeterinarioId,
-            ValorConsulta: entidade.ValorConsulta,
-            ValorMedicacoes: entidade.ValorMedicacoes,
-            ValorDeslocamento: entidade.ValorDeslocamento,
-            Desconto: entidade.Desconto,
-            ValorTotal: entidade.ValorTotal,
-            ObservacoesPagamento: entidade.ObservacoesPagamento,
-            IncluirNoPdf: entidade.IncluirNoPdf,
-            DadosPix: dadosPix);
-    }
+        CancellationToken cancellationToken) =>
+        ResumoVisitaPixMapper.MapearAsync(entidade, _identidadeModuleApi, cancellationToken);
 
     private async Task<Result> ValidarReferenciasProprietarioAsync(
         Guid proprietarioId,
@@ -564,10 +607,17 @@ public sealed class FinanceiroService : IFinanceiroService
 
         if (loteId.HasValue)
         {
-            var contagemResult = await _manejoModuleApi.ContarAnimaisAtivosDoLoteAsync(loteId.Value, cancellationToken);
-            if (contagemResult.IsFailure)
+            var loteResult = await _manejoModuleApi.ObterResumoLoteAsync(loteId.Value, cancellationToken);
+            if (loteResult.IsFailure)
             {
-                return Result.Failure(contagemResult.Error);
+                return Result.Failure(loteResult.Error);
+            }
+
+            if (loteResult.Value.ProprietarioId != proprietarioId)
+            {
+                return Result.Failure(Error.Forbidden(
+                    "Financeiro.LoteDeOutroProprietario",
+                    "O lote selecionado não pertence à sua propriedade."));
             }
         }
 

@@ -2,6 +2,7 @@
 @attribute [Authorize(Roles = $"{VetAppRoles.Proprietario},{VetAppRoles.Veterinario}")]
 @inject AnimaisApiClient AnimaisApiClient
 @inject IManejoApiClient ManejoApiClient
+@inject FinanceiroApiClient FinanceiroApiClient
 @inject IJSRuntime JSRuntime
 @inject NavigationManager NavigationManager
 @inject NotificationService NotificationService
@@ -587,6 +588,58 @@
                         }
                     </RadzenStack>
                 </RadzenTabsItem>
+
+                <RadzenTabsItem Text="Custos & Financeiro" Icon="payments">
+                    <RadzenStack Gap="1rem" class="rz-pt-2">
+                        @if (_custoAnimal is not null)
+                        {
+                            <RadzenRow Gap="1rem">
+                                <RadzenColumn Size="12" SizeMD="4">
+                                    <RadzenCard>
+                                        <RadzenText TextStyle="TextStyle.Caption" class="rz-mb-0">Custos Diretos</RadzenText>
+                                        <RadzenText TextStyle="TextStyle.H5" class="rz-mb-0">@_custoAnimal.TotalCustosDiretos.ToString("C", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))</RadzenText>
+                                    </RadzenCard>
+                                </RadzenColumn>
+                                <RadzenColumn Size="12" SizeMD="4">
+                                    <RadzenCard>
+                                        <RadzenText TextStyle="TextStyle.Caption" class="rz-mb-0">Rateado de Lotes Ativos</RadzenText>
+                                        <RadzenText TextStyle="TextStyle.H5" class="rz-mb-0">@_custoAnimal.TotalCustosRateadosLote.ToString("C", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))</RadzenText>
+                                    </RadzenCard>
+                                </RadzenColumn>
+                                <RadzenColumn Size="12" SizeMD="4">
+                                    <RadzenCard>
+                                        <RadzenText TextStyle="TextStyle.Caption" class="rz-mb-0">Custo Total Consolidado</RadzenText>
+                                        <RadzenText TextStyle="TextStyle.H5" class="rz-mb-0"><strong>@_custoAnimal.CustoTotal.ToString("C", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))</strong></RadzenText>
+                                    </RadzenCard>
+                                </RadzenColumn>
+                            </RadzenRow>
+
+                            <RadzenCard>
+                                <RadzenText TextStyle="TextStyle.H6" class="rz-mb-2">Lançamentos Diretos do Animal</RadzenText>
+                                <RadzenDataGrid Data="@_custoAnimal.LancamentosDiretos" TItem="LancamentoCustoDto" AllowPaging="true" PageSize="8" EmptyText="Nenhum lançamento direto registrado para este animal.">
+                                    <Columns>
+                                        <RadzenDataGridColumn TItem="LancamentoCustoDto" Property="DataLancamento" Title="Data" Width="110px">
+                                            <Template Context="item">@item.DataLancamento.ToString("dd/MM/yyyy")</Template>
+                                        </RadzenDataGridColumn>
+                                        <RadzenDataGridColumn TItem="LancamentoCustoDto" Property="Categoria" Title="Categoria" Width="160px">
+                                            <Template Context="item">@item.Categoria</Template>
+                                        </RadzenDataGridColumn>
+                                        <RadzenDataGridColumn TItem="LancamentoCustoDto" Property="Descricao" Title="Descrição" />
+                                        <RadzenDataGridColumn TItem="LancamentoCustoDto" Property="Valor" Title="Valor" Width="130px">
+                                            <Template Context="item"><strong>@item.Valor.ToString("C", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))</strong></Template>
+                                        </RadzenDataGridColumn>
+                                    </Columns>
+                                </RadzenDataGrid>
+                            </RadzenCard>
+                        }
+                        else
+                        {
+                            <RadzenAlert AlertStyle="AlertStyle.Info" Variant="Variant.Flat" Shade="Shade.Lighter" AllowClose="false">
+                                Nenhum dado financeiro disponível para este animal no momento.
+                            </RadzenAlert>
+                        }
+                    </RadzenStack>
+                </RadzenTabsItem>
             </Tabs>
         </RadzenTabs>
     }
@@ -607,6 +660,7 @@
     private int _profundidadePedigree = 3;
     private bool _carregandoPedigree;
     private CurvaGmdResponseDto? _curvaGmd;
+    private CustoAnimalResumoDto? _custoAnimal;
     private List<PontoGmdFichaItem> _pontosGmdFicha = [];
     private List<PontoGmdFichaItem> _pontosAlertaGmdFicha = [];
     private string? _qrSvg;
@@ -695,13 +749,15 @@
         var gtaTask = AnimaisApiClient.ObterResumoGtaAsync(AnimalId);
         var pedTask = AnimaisApiClient.ObterPedigreeAsync(AnimalId, _profundidadePedigree);
         var gmdTask = ManejoApiClient.ObterCurvaGmdAsync(AnimalId);
+        var custoTask = FinanceiroApiClient.ObterCustoAnimalAsync(AnimalId);
 
-        await Task.WhenAll(idTask, docTask, gtaTask, pedTask, gmdTask);
+        await Task.WhenAll(idTask, docTask, gtaTask, pedTask, gmdTask, custoTask);
 
         if (idTask.Result.IsSuccess) _identificadores = idTask.Result.Value.ToList();
         if (docTask.Result.IsSuccess) _documentos = docTask.Result.Value.ToList();
         if (gtaTask.Result.IsSuccess) _resumoGta = gtaTask.Result.Value;
         if (pedTask.Result.IsSuccess) _pedigree = pedTask.Result.Value;
+        if (custoTask.Result.IsSuccess) _custoAnimal = custoTask.Result.Value;
         if (gmdTask.Result.IsSuccess)
         {
             _curvaGmd = gmdTask.Result.Value;

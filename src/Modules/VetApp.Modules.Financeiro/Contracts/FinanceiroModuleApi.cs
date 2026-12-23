@@ -43,35 +43,7 @@ public sealed class FinanceiroModuleApi : IFinanceiroModuleApi
             return Result.Success<ResumoFinanceiroVisitaDto?>(null);
         }
 
-        DadosPixVeterinarioDto? dadosPix = null;
-        var pixResult = await _identidadeModuleApi.ObterDadosPixVeterinarioAsync(entidade.VeterinarioId, cancellationToken);
-        if (pixResult.IsSuccess && pixResult.Value is { ChavePix.Length: > 0 } pix)
-        {
-            var txId = $"VET{entidade.AtendimentoId.ToString("N")[..12].ToUpperInvariant()}";
-            var payloadResult = PixPayloadGenerator.GerarPayload(
-                chavePix: pix.ChavePix,
-                nomeBeneficiario: pix.NomeBeneficiarioPix,
-                cidadeBeneficiario: pix.CidadePix,
-                valor: entidade.ValorTotal > 0m ? entidade.ValorTotal : null,
-                txId: txId);
-
-            dadosPix = pix with
-            {
-                PayloadCopiaECola = payloadResult.IsSuccess ? payloadResult.Value : null
-            };
-        }
-
-        return Result.Success<ResumoFinanceiroVisitaDto?>(new ResumoFinanceiroVisitaDto(
-            Id: entidade.Id,
-            AtendimentoId: entidade.AtendimentoId,
-            VeterinarioId: entidade.VeterinarioId,
-            ValorConsulta: entidade.ValorConsulta,
-            ValorMedicacoes: entidade.ValorMedicacoes,
-            ValorDeslocamento: entidade.ValorDeslocamento,
-            Desconto: entidade.Desconto,
-            ValorTotal: entidade.ValorTotal,
-            ObservacoesPagamento: entidade.ObservacoesPagamento,
-            IncluirNoPdf: entidade.IncluirNoPdf,
-            DadosPix: dadosPix));
+        var dto = await ResumoVisitaPixMapper.MapearAsync(entidade, _identidadeModuleApi, cancellationToken);
+        return Result.Success<ResumoFinanceiroVisitaDto?>(dto);
     }
 }

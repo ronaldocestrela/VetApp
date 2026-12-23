@@ -17,4 +17,25 @@ public interface IAtendimentoClinicoModuleApi
     Task<Result<IReadOnlyDictionary<Guid, DateTime>>> ObterUltimosAtendimentosPorAnimaisAsync(
         IReadOnlyCollection<Guid> animalIds,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Obtém os metadados essenciais de um atendimento clínico para validação de existência e posse por outros módulos.
+    /// </summary>
+    /// <param name="atendimentoId">Identificador único do atendimento clínico.</param>
+    /// <param name="cancellationToken">Token de cancelamento da operação.</param>
+    /// <returns><see cref="Result{T}"/> com <see cref="AtendimentoResumoModuloDto"/> ou <see cref="ErrorType.NotFound"/>.</returns>
+    Task<Result<AtendimentoResumoModuloDto>> ObterResumoAtendimentoAsync(
+        Guid atendimentoId,
+        CancellationToken cancellationToken = default);
 }
+
+/// <summary>
+/// Projeção enxuta de um atendimento clínico exposta pelo módulo <c>AtendimentoClinico</c> para consumo por outros módulos via DI.
+/// </summary>
+/// <param name="Id">Identificador único do atendimento clínico.</param>
+/// <param name="AnimalId">Identificador do animal atendido.</param>
+/// <param name="VeterinarioId">Identificador do médico veterinário responsável pelo atendimento.</param>
+public sealed record AtendimentoResumoModuloDto(
+    Guid Id,
+    Guid AnimalId,
+    Guid VeterinarioId);

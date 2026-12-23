@@ -191,5 +191,96 @@ public sealed class FinanceiroEndpointsIntegrationTests
         var pdfBytes = await pdfResp.Content.ReadAsByteArrayAsync();
         Assert.True(pdfBytes.Length > 1000);
         Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString(pdfBytes, 0, 4));
+
+        // Validar resumo da propriedade com agregação PorLote e CRUD completo (PUT e DELETE)
+        var resumoProp = await clientProp.GetFromJsonAsync<ResumoPropriedadeFinanceiroDto>("/api/v1/financeiro/resumo-propriedade");
+        Assert.NotNull(resumoProp);
+        Assert.Equal(700m, resumoProp!.TotalGeral);
+        Assert.NotNull(resumoProp.PorLote);
+        Assert.Single(resumoProp.PorLote!);
+        Assert.Equal(lote.Id, resumoProp.PorLote![0].LoteId);
+        Assert.Equal(300m, resumoProp.PorLote[0].CustoRateadoPorCabeca);
+
+        var lancDiretoDto = await lancDiretoResp.Content.ReadFromJsonAsync<LancamentoCustoDto>();
+        var putResp = await clientProp.PutAsJsonAsync($"/api/v1/financeiro/lancamentos/{lancDiretoDto!.Id}", new AtualizarLancamentoCustoRequest
+        {
+            AnimalId = animal1.Id,
+            Categoria = CategoriaCusto.Exame,
+            Descricao = "Vacina individual revisada",
+            Valor = 150m,
+            DataLancamento = new DateOnly(2026, 12, 22),
+            RatearPorLote = false
+        });
+        Assert.Equal(HttpStatusCode.OK, putResp.StatusCode);
+        var lancAtualizado = await putResp.Content.ReadFromJsonAsync<LancamentoCustoDto>();
+        Assert.Equal(150m, lancAtualizado!.Valor);
+
+        var deleteResp = await clientProp.DeleteAsync($"/api/v1/financeiro/lancamentos/{lancDiretoDto.Id}");
+        Assert.Equal(HttpStatusCode.NoContent, deleteResp.StatusCode);
+
+        // Validar isolamento multi-tenant: outro proprietário e outro veterinário não podem acessar lote/visita alheios
+        using var clientProp2 = factory.CreateClient();
+        var regProp2 = await clientProp2.PostAsJsonAsync("/api/v1/auth/registrar-proprietario", new RegistrarProprietarioRequest
+        {
+            NomeCompleto = "Outro Produtor",
+            Email = "prop2.fin@vetporte.com.br",
+            Telefone = "62999990003",
+            Senha = "Password123",
+            NomePropriedade = "Fazenda Vizinha"
+        });
+        Assert.Equal(HttpStatusCode.Created, regProp2.StatusCode);
+        var authProp2 = await regProp2.Content.ReadFromJsonAsync<AuthResponseDto>();
+        clientProp2.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", authProp2!.AccessToken);
+
+        var lancLoteAlheio = await clientProp2.PostAsJsonAsync("/api/v1/financeiro/lancamentos", new CriarLancamentoCustoRequest
+        {
+            LoteId = lote.Id,
+            Categoria = CategoriaCusto.Insumo,
+            Descricao = "Tentativa em lote de terceiro",
+            Valor = 200m,
+            DataLancamento = new DateOnly(2026, 12, 22),
+            RatearPorLote = true
+        });
+        Assert.Equal(HttpStatusCode.Forbidden, lancLoteAlheio.StatusCode);
+
+        var visitaOutroProp = await clientProp2.GetAsync($"/api/v1/financeiro/visitas/{atendimento.Id}");
+        Assert.Equal(HttpStatusCode.Forbidden, visitaOutroProp.StatusCode);
+
+        using var clientVet2 = factory.CreateClient();
+        var regVet2 = await clientVet2.PostAsJsonAsync("/api/v1/auth/registrar-veterinario", new RegistrarVeterinarioRequest
+        {
+            NomeCompleto = "Dra. Julia Terceira",
+            Email = "vet2.fin@vetporte.com.br",
+            Telefone = "62999990004",
+            Senha = "Password123",
+            Crmv = "99123",
+            UfCrmv = "GO"
+        });
+        Assert.Equal(HttpStatusCode.Created, regVet2.StatusCode);
+        var authVet2 = await regVet2.Content.ReadFromJsonAsync<AuthResponseDto>();
+        clientVet2.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", authVet2!.AccessToken);
+
+        var visitaOutroVet = await clientVet2.PutAsJsonAsync($"/api/v1/financeiro/visitas/{atendimento.Id}", new SalvarResumoFinanceiroVisitaRequest
+        {
+            ValorConsulta = 999m
+        });
+        Assert.Equal(HttpStatusCode.Forbidden, visitaOutroVet.StatusCode);
+
+        // Atualizar IncluirNoPdf = false e confirmar geração de PDF menor (sem bloco financeiro)
+        var desabilitarPdfResp = await clientVet.PutAsJsonAsync($"/api/v1/financeiro/visitas/{atendimento.Id}", new SalvarResumoFinanceiroVisitaRequest
+        {
+            ValorConsulta = 350m,
+            ValorMedicacoes = 100m,
+            ValorDeslocamento = 50m,
+            Desconto = 20m,
+            IncluirNoPdf = false
+        });
+        Assert.Equal(HttpStatusCode.OK, desabilitarPdfResp.StatusCode);
+
+        var pdfSemFinResp = await clientVet.GetAsync($"/api/v1/atendimentos/{atendimento.Id}/pdf");
+        Assert.Equal(HttpStatusCode.OK, pdfSemFinResp.StatusCode);
+        var pdfSemFinBytes = await pdfSemFinResp.Content.ReadAsByteArrayAsync();
+        Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString(pdfSemFinBytes, 0, 4));
+        Assert.True(pdfBytes.Length > pdfSemFinBytes.Length);
     }
 }

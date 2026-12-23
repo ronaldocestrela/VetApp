@@ -173,12 +173,92 @@ public sealed class AtendimentoClinicoPdfServiceNUnitTests
         Assert.That(result.Error.Type, Is.EqualTo(ErrorType.NotFound));
     }
 
+    /// <summary>
+    /// Garante que o resumo financeiro é repassado ao gerador de PDF apenas quando <c>IncluirNoPdf == true</c>,
+    /// e que o gerador real QuestPDF produz PDF válido com e sem seção financeira/Pix.
+    /// </summary>
+    [Test]
+    public async Task GerarPdfAsync_ComESemResumoFinanceiroNoPdf_DeveRespeitarFlagIncluirNoPdf()
+    {
+        var payloadPix = VetApp.Shared.Contracts.Financeiro.PixPayloadGenerator.GerarPayload(
+            "clara@vet.com", "Dra. Clara Vet", "Goiania", 380m, "VETTESTE0001");
+        Assert.That(payloadPix.IsSuccess, Is.True);
+
+        var resumoComPdf = new VetApp.Shared.Contracts.Financeiro.ResumoFinanceiroVisitaDto(
+            Id: Guid.NewGuid(),
+            AtendimentoId: _atendimentoId,
+            VeterinarioId: _veterinarioId,
+            ValorConsulta: 300m,
+            ValorMedicacoes: 80m,
+            ValorDeslocamento: 20m,
+            Desconto: 20m,
+            ValorTotal: 380m,
+            ObservacoesPagamento: "Pix na entrega",
+            IncluirNoPdf: true,
+            DadosPix: new VetApp.Shared.Contracts.Financeiro.DadosPixVeterinarioDto(
+                "clara@vet.com", "Dra. Clara Vet", "Goiania", payloadPix.Value));
+
+        var fakeFinComPdf = new FakeFinanceiroModuleApi(resumoComPdf);
+        var spyGenerator = new FakePdfGenerator();
+        var serviceComPdf = new AtendimentoClinicoService(
+            _dbContext, _animaisApi, _acessoApi, _identidadeApi, _timeProvider,
+            spyGenerator, financeiroModuleApi: fakeFinComPdf);
+
+        var resCom = await serviceComPdf.GerarPdfAsync(_atendimentoId, _veterinarioId, VetAppRoles.Veterinario);
+        Assert.That(resCom.IsSuccess, Is.True);
+        Assert.That(spyGenerator.UltimoResumoFinanceiroRecebido, Is.Not.Null);
+        Assert.That(spyGenerator.UltimoResumoFinanceiroRecebido!.ValorTotal, Is.EqualTo(380m));
+
+        var resumoSemPdf = resumoComPdf with { IncluirNoPdf = false };
+        var fakeFinSemPdf = new FakeFinanceiroModuleApi(resumoSemPdf);
+        var spyGeneratorSem = new FakePdfGenerator();
+        var serviceSemPdf = new AtendimentoClinicoService(
+            _dbContext, _animaisApi, _acessoApi, _identidadeApi, _timeProvider,
+            spyGeneratorSem, financeiroModuleApi: fakeFinSemPdf);
+
+        var resSem = await serviceSemPdf.GerarPdfAsync(_atendimentoId, _veterinarioId, VetAppRoles.Veterinario);
+        Assert.That(resSem.IsSuccess, Is.True);
+        Assert.That(spyGeneratorSem.UltimoResumoFinanceiroRecebido, Is.Null);
+
+        // Valida renderização real QuestPDF com e sem resumo financeiro + Pix
+        var questGenerator = new QuestPdfAtendimentoClinicoGenerator();
+        var serviceRealCom = new AtendimentoClinicoService(
+            _dbContext, _animaisApi, _acessoApi, _identidadeApi, _timeProvider,
+            questGenerator, financeiroModuleApi: fakeFinComPdf);
+        var serviceRealSem = new AtendimentoClinicoService(
+            _dbContext, _animaisApi, _acessoApi, _identidadeApi, _timeProvider,
+            questGenerator, financeiroModuleApi: fakeFinSemPdf);
+
+        var pdfRealCom = await serviceRealCom.GerarPdfAsync(_atendimentoId, _veterinarioId, VetAppRoles.Veterinario);
+        var pdfRealSem = await serviceRealSem.GerarPdfAsync(_atendimentoId, _veterinarioId, VetAppRoles.Veterinario);
+
+        Assert.That(pdfRealCom.IsSuccess, Is.True);
+        Assert.That(pdfRealSem.IsSuccess, Is.True);
+        Assert.That(System.Text.Encoding.ASCII.GetString(pdfRealCom.Value.Conteudo, 0, 4), Is.EqualTo("%PDF"));
+        Assert.That(System.Text.Encoding.ASCII.GetString(pdfRealSem.Value.Conteudo, 0, 4), Is.EqualTo("%PDF"));
+        Assert.That(pdfRealCom.Value.Conteudo.Length, Is.GreaterThan(pdfRealSem.Value.Conteudo.Length));
+    }
+
+    private sealed class FakeFinanceiroModuleApi(VetApp.Shared.Contracts.Financeiro.ResumoFinanceiroVisitaDto? resumo) : IFinanceiroModuleApi
+    {
+        public Task<Result<VetApp.Shared.Contracts.Financeiro.ResumoFinanceiroVisitaDto?>> ObterResumoFinanceiroVisitaAsync(
+            Guid atendimentoId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success(resumo));
+    }
+
     private sealed class FakePdfGenerator : IAtendimentoClinicoPdfGenerator
     {
+        public VetApp.Shared.Contracts.Financeiro.ResumoFinanceiroVisitaDto? UltimoResumoFinanceiroRecebido { get; private set; }
+
         public byte[] GerarPdf(
             AtendimentoClinicoDetalheDto atendimento,
             byte[]? assinaturaRubricaPng = null,
-            VetApp.Shared.Contracts.Financeiro.ResumoFinanceiroVisitaDto? resumoFinanceiro = null) => "%PDF-1.4\nFAKE"u8.ToArray();
+            VetApp.Shared.Contracts.Financeiro.ResumoFinanceiroVisitaDto? resumoFinanceiro = null)
+        {
+            UltimoResumoFinanceiroRecebido = resumoFinanceiro;
+            return "%PDF-1.4\nFAKE"u8.ToArray();
+        }
     }
 
     private sealed class FakeAnimaisModuleApi : IAnimaisModuleApi

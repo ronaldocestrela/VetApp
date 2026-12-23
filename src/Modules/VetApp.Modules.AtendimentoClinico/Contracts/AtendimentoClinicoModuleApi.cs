@@ -48,4 +48,25 @@ public sealed class AtendimentoClinicoModuleApi : IAtendimentoClinicoModuleApi
         var dicionario = ultimos.ToDictionary(x => x.AnimalId, x => x.UltimoAtendimentoUtc);
         return Result.Success<IReadOnlyDictionary<Guid, DateTime>>(dicionario);
     }
+
+    /// <inheritdoc />
+    public async Task<Result<AtendimentoResumoModuloDto>> ObterResumoAtendimentoAsync(
+        Guid atendimentoId,
+        CancellationToken cancellationToken = default)
+    {
+        var atendimento = await _dbContext.AtendimentosClinicos
+            .AsNoTracking()
+            .Where(a => a.Id == atendimentoId)
+            .Select(a => new AtendimentoResumoModuloDto(a.Id, a.AnimalId, a.VeterinarioId))
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (atendimento is null)
+        {
+            return Result.Failure<AtendimentoResumoModuloDto>(Error.NotFound(
+                "AtendimentoClinico.NaoEncontrado",
+                "Atendimento clínico não encontrado."));
+        }
+
+        return Result.Success(atendimento);
+    }
 }

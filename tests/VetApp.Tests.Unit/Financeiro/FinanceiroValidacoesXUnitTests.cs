@@ -86,4 +86,69 @@ public sealed class FinanceiroValidacoesXUnitTests
         Assert.True(result.IsFailure);
         Assert.Equal("Financeiro.DescontoMaiorQueSubtotal", result.Error.Code);
     }
+
+    /// <summary>
+    /// Garante que categoria inválida, descrição vazia ou acima de 200 caracteres são rejeitadas.
+    /// </summary>
+    [Fact]
+    public void ValidarLancamento_ComCategoriaOuDescricaoInvalidas_DeveFalhar()
+    {
+        var catInvalida = FinanceiroValidacoes.ValidarLancamento((CategoriaCusto)999, "Teste", 10m, null, false);
+        Assert.True(catInvalida.IsFailure);
+        Assert.Equal("Financeiro.CategoriaInvalida", catInvalida.Error.Code);
+
+        var descVazia = FinanceiroValidacoes.ValidarLancamento(CategoriaCusto.Insumo, "   ", 10m, null, false);
+        Assert.True(descVazia.IsFailure);
+        Assert.Equal("Financeiro.DescricaoObrigatoria", descVazia.Error.Code);
+
+        var descLonga = FinanceiroValidacoes.ValidarLancamento(CategoriaCusto.Insumo, new string('A', 201), 10m, null, false);
+        Assert.True(descLonga.IsFailure);
+        Assert.Equal("Financeiro.DescricaoMuitoLonga", descLonga.Error.Code);
+    }
+
+    /// <summary>
+    /// Garante que qualquer componente monetário negativo no resumo da visita é rejeitado.
+    /// </summary>
+    [Theory]
+    [InlineData(-1, 0, 0, 0)]
+    [InlineData(0, -0.01, 0, 0)]
+    [InlineData(0, 0, -5, 0)]
+    [InlineData(100, 0, 0, -10)]
+    public void ValidarECalcularResumoVisita_ComValorNegativo_DeveFalhar(
+        decimal consulta,
+        decimal medicacoes,
+        decimal deslocamento,
+        decimal desconto)
+    {
+        var request = new SalvarResumoFinanceiroVisitaRequest
+        {
+            ValorConsulta = consulta,
+            ValorMedicacoes = medicacoes,
+            ValorDeslocamento = deslocamento,
+            Desconto = desconto
+        };
+
+        var result = FinanceiroValidacoes.ValidarECalcularResumoVisita(request);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Financeiro.ValorNegativo", result.Error.Code);
+    }
+
+    /// <summary>
+    /// Garante que observações de pagamento acima de 500 caracteres são rejeitadas.
+    /// </summary>
+    [Fact]
+    public void ValidarECalcularResumoVisita_ComObservacoesMuitoLongas_DeveFalhar()
+    {
+        var request = new SalvarResumoFinanceiroVisitaRequest
+        {
+            ValorConsulta = 100m,
+            ObservacoesPagamento = new string('X', 501)
+        };
+
+        var result = FinanceiroValidacoes.ValidarECalcularResumoVisita(request);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Financeiro.ObservacoesMuitoLongas", result.Error.Code);
+    }
 }
