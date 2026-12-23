@@ -3,7 +3,7 @@ using VetApp.Shared.Contracts.Vacinacao;
 namespace VetApp.Modules.Vacinacao.Data.Entities;
 
 /// <summary>
-/// Entidade persistida no schema <c>vacinacao</c> representando uma aplicação de vacina ou vermífugo em um animal.
+/// Entidade persistida no schema <c>vacinacao</c> representando uma aplicação de vacina, vermífugo ou carrapaticida em um animal.
 /// </summary>
 public sealed class RegistroVacinaVermifugo
 {
@@ -18,14 +18,24 @@ public sealed class RegistroVacinaVermifugo
     public Guid AnimalId { get; set; }
 
     /// <summary>
-    /// Tipo de aplicação sanitária (Vacina ou Vermífugo).
+    /// Tipo de aplicação sanitária (Vacina, Vermífugo ou Carrapaticida).
     /// </summary>
     public TipoAplicacaoSanitaria Tipo { get; set; }
 
     /// <summary>
-    /// Nome comercial ou princípio ativo do produto aplicado (obrigatório, máximo de 150 caracteres).
+    /// Nome comercial ou descrição do produto aplicado (obrigatório, máximo de 150 caracteres).
     /// </summary>
     public string NomeProduto { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Princípio ativo do produto aplicado (opcional, máximo de 150 caracteres).
+    /// </summary>
+    public string? PrincipioAtivo { get; set; }
+
+    /// <summary>
+    /// Grupo químico do antiparasitário utilizado no controle de rodízio (opcional).
+    /// </summary>
+    public GrupoQuimicoAntiparasitario? GrupoQuimico { get; set; }
 
     /// <summary>
     /// Data em que a aplicação foi realizada.
@@ -36,6 +46,31 @@ public sealed class RegistroVacinaVermifugo
     /// Data prevista para a próxima dose ou reforço (opcional).
     /// </summary>
     public DateOnly? ProximaDose { get; set; }
+
+    /// <summary>
+    /// Período de carência para abate/carne em dias (opcional, maior ou igual a zero).
+    /// </summary>
+    public int? CarenciaCarneDias { get; set; }
+
+    /// <summary>
+    /// Período de carência para ordenha/leite em dias (opcional, maior ou igual a zero).
+    /// </summary>
+    public int? CarenciaLeiteDias { get; set; }
+
+    /// <summary>
+    /// Data calculada de liberação para abate/carne (<c>DataAplicacao + CarenciaCarneDias</c>).
+    /// </summary>
+    public DateOnly? DataLiberacaoCarne { get; set; }
+
+    /// <summary>
+    /// Data calculada de liberação para ordenha/leite (<c>DataAplicacao + CarenciaLeiteDias</c>).
+    /// </summary>
+    public DateOnly? DataLiberacaoLeite { get; set; }
+
+    /// <summary>
+    /// Identificador opcional da campanha profilática regional vinculada a esta aplicação.
+    /// </summary>
+    public Guid? CampanhaProfilaticaId { get; set; }
 
     /// <summary>
     /// Observações adicionais sobre lote, dosagem ou reações (opcional, máximo de 500 caracteres).

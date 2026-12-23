@@ -37,6 +37,19 @@
                 </Authorized>
             </AuthorizeView>
 
+            <AuthorizeView Roles="@($"{VetAppRoles.Proprietario},{VetAppRoles.Veterinario}")">
+                <Authorized>
+                    <NavLink class="vet-nav-link" href="calendario-sanitario">
+                        <span class="material-symbols-outlined" style="font-size: 20px;" aria-hidden="true">calendar_month</span>
+                        <span>Calendário Sanitário</span>
+                    </NavLink>
+                    <NavLink class="vet-nav-link" href="calculadora-dosagem">
+                        <span class="material-symbols-outlined" style="font-size: 20px;" aria-hidden="true">calculate</span>
+                        <span>Calculadora de Dosagem</span>
+                    </NavLink>
+                </Authorized>
+            </AuthorizeView>
+
             <AuthorizeView>
                 <NotAuthorized>
                     <NavLink class="vet-nav-link" href="login">

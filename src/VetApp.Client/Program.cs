@@ -6,6 +6,7 @@ using VetApp.Client;
 using VetApp.Client.Auth;
 using VetApp.Client.Services;
 using VetApp.Shared.Contracts.AtendimentoClinico;
+using VetApp.Shared.Contracts.Vacinacao;
 
 var builder = WebAssemblyHostBuilder.CreateDefault(args);
 builder.RootComponents.Add<App>("#app");
@@ -44,6 +45,7 @@ builder.Services.AddScoped<DocumentoClinicoApiClient>();
 builder.Services.AddScoped<IOfflineSyncService, OfflineSyncService>();
 builder.Services.AddScoped<PdfDownloadService>();
 builder.Services.AddSingleton<IClassificadorFuncoesVitais, ClassificadorFuncoesVitais>();
+builder.Services.AddSingleton<ICalculadoraDosagemService, CalculadoraDosagemService>();
 builder.Services.AddScoped<ISpeechRecognitionService, BrowserSpeechRecognitionService>();
 
 await builder.Build().RunAsync();

@@ -12,6 +12,7 @@
 @inject IClassificadorFuncoesVitais ClassificadorFuncoesVitais
 @inject ISpeechRecognitionService SpeechRecognitionService
 @inject AuthenticationStateProvider AuthStateProvider
+@inject DialogService DialogService
 @inject NavigationManager NavigationManager
 @inject NotificationService NotificationService
 
@@ -106,6 +107,10 @@
             <RadzenAlert AlertStyle="AlertStyle.Warning" Variant="Variant.Flat" Shade="Shade.Lighter" AllowClose="false">
                 Você está offline. Ao finalizar o atendimento, a ficha será salva no SQLite local como <strong>Pendente de Envio</strong> e sincronizada automaticamente quando a conexão retornar.
             </RadzenAlert>
+        }
+        else
+        {
+            <AlertaCarenciasAnimal AnimalId="@AnimalId" />
         }
 
         <RadzenSteps SelectedIndex="@_etapaAtual" SelectedIndexChanged="@AoMudarEtapaAsync" PreviousText="Anterior" NextText="Próximo">
@@ -469,6 +474,16 @@
                             <RadzenFormField Text="Prognóstico" Variant="Variant.Outlined" Style="width: 100%;">
                                 <RadzenTextArea @bind-Value="_prognostico" Rows="2" MaxLength="1000" Style="width: 100%;" />
                             </RadzenFormField>
+
+                            <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap" Gap="0.5rem">
+                                <RadzenText TextStyle="TextStyle.Subtitle2" class="rz-m-0">Prescrição e Tratamentos</RadzenText>
+                                <RadzenButton Text="Calculadora de Dosagem"
+                                              Icon="calculate"
+                                              ButtonStyle="ButtonStyle.Secondary"
+                                              Variant="Variant.Outlined"
+                                              Size="ButtonSize.Small"
+                                              Click="@AbrirCalculadoraDosagemAsync" />
+                            </RadzenStack>
 
                             <RadzenFormField Text="Prescrição e Tratamentos" Variant="Variant.Outlined" Style="width: 100%;">
                                 <RadzenTextArea @bind-Value="_prescricaoTratamentos" Rows="4" MaxLength="3000" Style="width: 100%;" />
@@ -1042,6 +1057,27 @@
             ExamesComplementares: _examesComplementares,
             Prognostico: _prognostico,
             PrescricaoTratamentos: _prescricaoTratamentos);
+    }
+
+    private async Task AbrirCalculadoraDosagemAsync()
+    {
+        var resultado = await DialogService.OpenAsync<CalculadoraDosagemDialog>(
+            "Calculadora de Dosagem (Offline)",
+            new Dictionary<string, object?>
+            {
+                [nameof(CalculadoraDosagemDialog.PesoInicialKg)] = _animal?.PesoKg,
+                [nameof(CalculadoraDosagemDialog.NomeAnimal)] = _animal?.Nome,
+                [nameof(CalculadoraDosagemDialog.ModoModal)] = true,
+                [nameof(CalculadoraDosagemDialog.ExibirBotaoAplicar)] = true
+            },
+            new DialogOptions { Width = "620px", Resizable = true, Draggable = true });
+
+        if (resultado is string textoDosagem && !string.IsNullOrWhiteSpace(textoDosagem))
+        {
+            _prescricaoTratamentos = string.IsNullOrWhiteSpace(_prescricaoTratamentos)
+                ? textoDosagem
+                : $"{_prescricaoTratamentos.TrimEnd()}\n{textoDosagem}";
+        }
     }
 
     private static string ObterRotuloEspecie(EspecieAnimal especie) => especie switch

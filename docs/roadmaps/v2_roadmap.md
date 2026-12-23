@@ -94,41 +94,41 @@ Este documento especifica em profundidade cada fase, tarefa macro e subtarefa pa
 *Objetivo: Transformar o módulo `Vacinacao` em uma central sanitária inteligente com alertas de carência (carne/leite), campanhas profiláticas regionais, rodízio de antiparasitários e calculadora de dosagem.*
 
 ### 2.1. Alerta de Período de Carência (*Withdrawal Period*) — Schema `vacinacao`
-* [ ] **2.1.1. Modelagem de Carência em Aplicações Sanitárias e Prescrições**
+* [x] **2.1.1. Modelagem de Carência em Aplicações Sanitárias e Prescrições**
   * **Especificação:** Adicionar campos opcionais em `RegistroVacinaVermifugo` (e em entidade dedicada `RegistroAplicacaoMedicamento` no schema `vacinacao` para antibióticos/antiparasitários): `PrincipioAtivo` (max 150), `CarenciaCarneDias` (int?), `CarenciaLeiteDias` (int?), `DataLiberacaoCarne` (`DateOnly?`), `DataLiberacaoLeite` (`DateOnly?`).
   * **Regras de negócio:** Calcular automaticamente as datas de liberação (`DataAplicacao + CarenciaDias`). Expor método no contrato `IVacinacaoModuleApi`: `ObterCarenciasAtivasAsync(Guid animalId, CancellationToken ct)`.
-* [ ] **2.1.2. Endpoints e Interface de Alertas**
+* [x] **2.1.2. Endpoints e Interface de Alertas**
   * `GET /api/v1/animais/{animalId}/carencias-ativas` → Retorna medicamentos com carência vigente para carne ou leite e dias restantes.
   * **UI (Radzen Blazor):** Banner/badge de destaque (`RadzenAlert` em tom de aviso) no card e cabeçalho da ficha do animal sempre que houver carência ativa para abate (carne) ou ordenha (leite).
-* [ ] **2.1.3. Testes (TDD)**
+* [x] **2.1.3. Testes (TDD)**
   * Cálculo exato de `DataLiberacaoCarne` e `DataLiberacaoLeite`, filtragem de carências expiradas e rejeição de dias negativos.
 
 ### 2.2. Calendário Profilático Regional — Schema `vacinacao`
-* [ ] **2.2.1. Catálogo Configurável de Campanhas por UF/Região**
+* [x] **2.2.1. Catálogo Configurável de Campanhas por UF/Região**
   * **Especificação:** Criar entidade `CampanhaProfilaticaRegional` (`Id`, `NomeCampanha`, `DoencaAlvo` [ex.: Febre Aftosa, Raiva, Brucelose], `UF` [char 2 ou `"BR"` para nacional], `EspecieAlvo` [`EspecieAnimal`], `MesInicio` [1–12], `MesFim` [1–12], `FaixaEtariaMinMeses` [int?], `FaixaEtariaMaxMeses` [int?], `Obrigatoria` [bool], `Observacoes`, `Ativa` [bool]).
   * **Seed inicial:** Popular migration/seed com calendário oficial brasileiro de referência por UF/espécie, facilmente atualizável sem dependência de APIs externas.
-* [ ] **2.2.2. Cruzamento com o Rebanho da Propriedade**
+* [x] **2.2.2. Cruzamento com o Rebanho da Propriedade**
   * **Especificação:** Endpoint `GET /api/v1/vacinacao/calendario-regional` que cruza a `UF` do proprietário (`Identidade`), a espécie/idade dos animais (`IAnimaisModuleApi`) e vacinas já aplicadas no período, retornando campanhas **Pendentes**, **Em Andamento** e **Cumpridas**.
   * **UI (Radzen Blazor):** Tela `/calendario-sanitario` com visão mensal/sazonal e atalho para registrar aplicação em lote ou individual.
-* [ ] **2.2.3. Testes (TDD)**
+* [x] **2.2.3. Testes (TDD)**
   * Filtragem correta por UF, espécie e faixa etária (ex.: brucelose em bezerras bovinas); marcação automática como cumprida quando há registro compatível no período.
 
 ### 2.3. Controle e Rodízio de Antiparasitários — Schema `vacinacao`
-* [ ] **2.3.1. Catálogo de Princípios Ativos e Grupos Químicos**
+* [x] **2.3.1. Catálogo de Princípios Ativos e Grupos Químicos**
   * **Especificação:** Criar enum/tabela `GrupoQuimicoAntiparasitario` (ex.: `Avermectinas`, `Benzimidazois`, `Imidazotiazois`, `Organofosforados`, `Piretroides`, `Salicilanilidas`) vinculado a `RegistroVacinaVermifugo` (quando `Tipo == Vermifugo` ou `Carrapaticida`).
-* [ ] **2.3.2. Motor de Sugestão de Rotação**
+* [x] **2.3.2. Motor de Sugestão de Rotação**
   * **Especificação:** Serviço `ISugestorRodizioAntiparasitario` que analisa as últimas N aplicações no animal/propriedade e emite alerta quando o mesmo grupo químico foi usado consecutivamente (risco de resistência parasitária), sugerindo grupos alternativos.
   * **Endpoint:** `GET /api/v1/animais/{animalId}/rodizio-antiparasitarios`.
-* [ ] **2.3.3. Testes (TDD)**
+* [x] **2.3.3. Testes (TDD)**
   * Detecção de uso repetido consecutivo do mesmo grupo químico e geração correta de sugestões de rotação.
 
 ### 2.4. Calculadora de Dosagem
-* [ ] **2.4.1. Serviço de Cálculo (`VetApp.Shared`) e Tela/Modal Rápido**
+* [x] **2.4.1. Serviço de Cálculo (`VetApp.Shared`) e Tela/Modal Rápido**
   * **Especificação:** Implementar `CalculadoraDosagemService` em `VetApp.Shared` (para funcionar **100% offline** no Blazor WASM e reutilizável no backend):
     * **Entradas:** `PesoKg`, `DoseRecomendadaMgPorKg`, `ConcentracaoProdutoMgPorMl` (com opção de conversão `%` → `mg/mL`, onde `1% = 10 mg/mL`).
     * **Saída:** `Result<ResultadoDosagemDto>` com volume exato em `mL` (arredondamento configurável) e dose total em `mg`.
   * **UI (Radzen Blazor):** Ferramenta acessível tanto no menu principal (`/calculadora-dosagem`) quanto em modal rápido dentro da Ficha Clínica e do registro de vacina/vermífugo, pré-preenchendo automaticamente o peso do animal selecionado.
-* [ ] **2.4.2. Testes (TDD)**
+* [x] **2.4.2. Testes (TDD)**
   * Validação de entradas nulas/negativas/zero (`ErrorType.Validation`), precisão de cálculo em `mg/mL` e conversão percentual.
 
 ---

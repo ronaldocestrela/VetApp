@@ -37,7 +37,9 @@ public sealed class AnimaisModuleApi : IAnimaisModuleApi
                 a.Especie,
                 a.Raca,
                 a.Ativo,
-                a.CadastradoPorVeterinarioId))
+                a.CadastradoPorVeterinarioId,
+                a.IdadeMeses,
+                a.PesoKg))
             .FirstOrDefaultAsync(cancellationToken);
 
         return resumo is null
@@ -68,7 +70,9 @@ public sealed class AnimaisModuleApi : IAnimaisModuleApi
                 a.Especie,
                 a.Raca,
                 a.Ativo,
-                a.CadastradoPorVeterinarioId))
+                a.CadastradoPorVeterinarioId,
+                a.IdadeMeses,
+                a.PesoKg))
             .ToListAsync(cancellationToken);
 
         return Result.Success(resumos);
@@ -90,7 +94,9 @@ public sealed class AnimaisModuleApi : IAnimaisModuleApi
                 a.Especie,
                 a.Raca,
                 a.Ativo,
-                a.CadastradoPorVeterinarioId))
+                a.CadastradoPorVeterinarioId,
+                a.IdadeMeses,
+                a.PesoKg))
             .ToListAsync(cancellationToken);
 
         return Result.Success(resumos);

@@ -145,6 +145,102 @@ public sealed class VacinacaoEndpointsIntegrationTests
         Assert.Single(lista!);
     }
 
+    /// <summary>
+    /// Valida ponta a ponta os recursos da Fase 2: carências ativas (vacinas + medicamentos),
+    /// rodízio de antiparasitários com alerta de resistência e calendário profilático regional.
+    /// </summary>
+    [Fact]
+    public async Task Fase2GestaoSanitaria_CarenciasRodizioECalendarioRegional_DevemFuncionarPontaAPonta()
+    {
+        await using var factory = new VetAppWebApplicationFactory();
+        using var client = factory.CreateClient();
+
+        var token = await RegistrarProprietarioAsync(client, "prop.fase2@vetapp.test");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var bezerraResp = await client.PostAsJsonAsync("/api/v1/animais", new CriarAnimalRequest(
+            "Bezerra Estrela", EspecieAnimal.Bovino, "Holandesa", IdadeMeses: 5, 110m, 160m, "Pasto", "Piquete"));
+        bezerraResp.EnsureSuccessStatusCode();
+        var bezerra = (await bezerraResp.Content.ReadFromJsonAsync<AnimalDto>())!;
+
+        var hoje = DateOnly.FromDateTime(DateTime.UtcNow);
+
+        // 1. Registra vermífugo (Avermectinas) com carência de carne ativa
+        var v1Resp = await client.PostAsJsonAsync($"/api/v1/animais/{bezerra.Id}/vacinas", new CriarRegistroVacinaRequest(
+            TipoAplicacaoSanitaria.Vermifugo,
+            "Ivermectina 1%",
+            hoje.AddDays(-3),
+            hoje.AddDays(90),
+            null,
+            PrincipioAtivo: "Ivermectina",
+            GrupoQuimico: GrupoQuimicoAntiparasitario.Avermectinas,
+            CarenciaCarneDias: 28,
+            CarenciaLeiteDias: 0));
+        Assert.Equal(HttpStatusCode.Created, v1Resp.StatusCode);
+
+        // 2. Registra medicamento (Avermectinas) com carência de carne e leite ativas
+        var medResp = await client.PostAsJsonAsync($"/api/v1/animais/{bezerra.Id}/medicamentos", new CriarAplicacaoMedicamentoRequest(
+            "Doramectina Injetável",
+            "Doramectina",
+            GrupoQuimicoAntiparasitario.Avermectinas,
+            hoje.AddDays(-1),
+            "5 mL SC",
+            CarenciaCarneDias: 35,
+            CarenciaLeiteDias: 7,
+            Observacoes: "Teste integração"));
+        Assert.Equal(HttpStatusCode.Created, medResp.StatusCode);
+        var med = (await medResp.Content.ReadFromJsonAsync<RegistroAplicacaoMedicamentoDto>())!;
+        Assert.True(med.CarenciaCarneAtiva);
+        Assert.True(med.CarenciaLeiteAtiva);
+
+        // 3. Consulta carências ativas consolidadas
+        var carencias = await client.GetFromJsonAsync<List<CarenciaAtivaDto>>($"/api/v1/animais/{bezerra.Id}/carencias-ativas");
+        Assert.NotNull(carencias);
+        Assert.Equal(2, carencias!.Count);
+        Assert.Contains(carencias, c => c.Origem == "VacinaVermifugo" && c.DiasRestantesCarne == 25);
+        Assert.Contains(carencias, c => c.Origem == "Medicamento" && c.DiasRestantesCarne == 34 && c.DiasRestantesLeite == 6);
+
+        // 4. Consulta rodízio de antiparasitários (2x consecutivas de Avermectinas -> alerta de resistência)
+        var rodizio = await client.GetFromJsonAsync<RodizioAntiparasitarioDto>($"/api/v1/animais/{bezerra.Id}/rodizio-antiparasitarios");
+        Assert.NotNull(rodizio);
+        Assert.True(rodizio!.AlertaResistencia);
+        Assert.Equal(GrupoQuimicoAntiparasitario.Avermectinas, rodizio.GrupoQuimicoRepetido);
+        Assert.Equal(2, rodizio.AplicacoesConsecutivasMesmoGrupo);
+        Assert.DoesNotContain(GrupoQuimicoAntiparasitario.Avermectinas, rodizio.GruposSugeridos);
+
+        // 5. Consulta calendário regional (proprietário cadastrado em SP -> deve incluir SP + BR, e Brucelose pendente para bezerra de 5 meses)
+        var calAntes = await client.GetFromJsonAsync<CalendarioRegionalResponseDto>($"/api/v1/vacinacao/calendario-regional?ano={hoje.Year}");
+        Assert.NotNull(calAntes);
+        Assert.Equal("SP", calAntes!.UfReferencia);
+        var bruceloseAntes = Assert.Single(calAntes.Campanhas, c => c.Campanha.DoencaAlvo == "Brucelose");
+        Assert.Equal(StatusCampanhaProfilatica.Pendente, bruceloseAntes.Status);
+        Assert.Equal(1, bruceloseAntes.TotalAnimaisElegiveis);
+
+        // 6. Aplica vacina contra Brucelose e confirma status Cumprida
+        var vacBrucResp = await client.PostAsJsonAsync($"/api/v1/animais/{bezerra.Id}/vacinas", new CriarRegistroVacinaRequest(
+            TipoAplicacaoSanitaria.Vacina,
+            "Vacina Brucelose B19",
+            hoje,
+            null,
+            null,
+            CampanhaProfilaticaId: bruceloseAntes.Campanha.Id));
+        Assert.Equal(HttpStatusCode.Created, vacBrucResp.StatusCode);
+
+        var calDepois = await client.GetFromJsonAsync<CalendarioRegionalResponseDto>($"/api/v1/vacinacao/calendario-regional?ano={hoje.Year}");
+        var bruceloseDepois = Assert.Single(calDepois!.Campanhas, c => c.Campanha.DoencaAlvo == "Brucelose");
+        Assert.Equal(StatusCampanhaProfilatica.Cumprida, bruceloseDepois.Status);
+        Assert.Equal(1, bruceloseDepois.TotalAnimaisVacinados);
+        Assert.Empty(bruceloseDepois.AnimaisPendentes);
+
+        // 7. Lista e exclui medicamento
+        var meds = await client.GetFromJsonAsync<List<RegistroAplicacaoMedicamentoDto>>($"/api/v1/animais/{bezerra.Id}/medicamentos");
+        Assert.NotNull(meds);
+        Assert.Single(meds!);
+
+        var delResp = await client.DeleteAsync($"/api/v1/animais/{bezerra.Id}/medicamentos/{med.Id}");
+        Assert.Equal(HttpStatusCode.NoContent, delResp.StatusCode);
+    }
+
     private static async Task<string> RegistrarProprietarioAsync(HttpClient client, string email)
     {
         var response = await client.PostAsJsonAsync(

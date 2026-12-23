@@ -23,6 +23,279 @@ namespace VetApp.Modules.Vacinacao.Data.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("VetApp.Modules.Vacinacao.Data.Entities.CampanhaProfilaticaRegional", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("Ativa")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("DoencaAlvo")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("EspecieAlvo")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("FaixaEtariaMaxMeses")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("FaixaEtariaMinMeses")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MesFim")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MesInicio")
+                        .HasColumnType("int");
+
+                    b.Property<string>("NomeCampanha")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<bool>("Obrigatoria")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Observacoes")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Uf")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("nvarchar(2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Uf", "EspecieAlvo")
+                        .HasDatabaseName("IX_CampanhasProfilaticasRegionais_Uf_EspecieAlvo");
+
+                    b.ToTable("CampanhasProfilaticasRegionais", "vacinacao");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("11111111-1111-4111-8111-000000000001"),
+                            Ativa = true,
+                            DoencaAlvo = "Brucelose",
+                            EspecieAlvo = 1,
+                            FaixaEtariaMaxMeses = 8,
+                            FaixaEtariaMinMeses = 3,
+                            MesFim = 12,
+                            MesInicio = 1,
+                            NomeCampanha = "Vacinação Obrigatória contra Brucelose (PNCEBT)",
+                            Obrigatoria = true,
+                            Observacoes = "Dose única obrigatória em fêmeas bovinas entre 3 e 8 meses de idade (vacina B19 ou RB51) sob responsabilidade de médico veterinário cadastrado.",
+                            Uf = "BR"
+                        },
+                        new
+                        {
+                            Id = new Guid("11111111-1111-4111-8111-000000000002"),
+                            Ativa = true,
+                            DoencaAlvo = "Raiva",
+                            EspecieAlvo = 1,
+                            FaixaEtariaMinMeses = 3,
+                            MesFim = 12,
+                            MesInicio = 1,
+                            NomeCampanha = "Campanha Preventiva contra Raiva dos Herbívoros (Bovinos)",
+                            Obrigatoria = false,
+                            Observacoes = "Reforço anual recomendado em todo o rebanho bovino a partir de 3 meses, obrigatório em áreas de foco conforme defesa sanitária estadual.",
+                            Uf = "BR"
+                        },
+                        new
+                        {
+                            Id = new Guid("11111111-1111-4111-8111-000000000003"),
+                            Ativa = true,
+                            DoencaAlvo = "Clostridiose",
+                            EspecieAlvo = 1,
+                            FaixaEtariaMinMeses = 3,
+                            MesFim = 12,
+                            MesInicio = 1,
+                            NomeCampanha = "Imunização contra Clostridioses (Bovinos)",
+                            Obrigatoria = false,
+                            Observacoes = "Vacinação anual contra carbúnculo sintomático, botulismo e enterotoxemias, com reforço em 30 dias para primovacinados.",
+                            Uf = "BR"
+                        },
+                        new
+                        {
+                            Id = new Guid("11111111-1111-4111-8111-000000000004"),
+                            Ativa = true,
+                            DoencaAlvo = "Aftosa",
+                            EspecieAlvo = 1,
+                            FaixaEtariaMinMeses = 0,
+                            MesFim = 5,
+                            MesInicio = 5,
+                            NomeCampanha = "Calendário Sanitário — Febre Aftosa (Etapa Maio - MG)",
+                            Obrigatoria = false,
+                            Observacoes = "Referência histórica/sanitária para acompanhamento em Minas Gerais (observar status vigente de zona livre sem vacinação do MAPA).",
+                            Uf = "MG"
+                        },
+                        new
+                        {
+                            Id = new Guid("11111111-1111-4111-8111-000000000005"),
+                            Ativa = true,
+                            DoencaAlvo = "Aftosa",
+                            EspecieAlvo = 1,
+                            FaixaEtariaMinMeses = 0,
+                            MesFim = 5,
+                            MesInicio = 5,
+                            NomeCampanha = "Calendário Sanitário — Febre Aftosa (Etapa Maio - SP)",
+                            Obrigatoria = false,
+                            Observacoes = "Referência histórica/sanitária para acompanhamento em São Paulo (observar status vigente de zona livre sem vacinação do MAPA).",
+                            Uf = "SP"
+                        },
+                        new
+                        {
+                            Id = new Guid("11111111-1111-4111-8111-000000000006"),
+                            Ativa = true,
+                            DoencaAlvo = "Aftosa",
+                            EspecieAlvo = 1,
+                            FaixaEtariaMaxMeses = 24,
+                            FaixaEtariaMinMeses = 0,
+                            MesFim = 11,
+                            MesInicio = 11,
+                            NomeCampanha = "Calendário Sanitário — Febre Aftosa (Etapa Novembro - GO)",
+                            Obrigatoria = false,
+                            Observacoes = "Referência histórica/sanitária de bovinos até 24 meses em Goiás (observar status vigente de zona livre sem vacinação do MAPA).",
+                            Uf = "GO"
+                        },
+                        new
+                        {
+                            Id = new Guid("11111111-1111-4111-8111-000000000007"),
+                            Ativa = true,
+                            DoencaAlvo = "Influenza",
+                            EspecieAlvo = 2,
+                            FaixaEtariaMinMeses = 4,
+                            MesFim = 12,
+                            MesInicio = 1,
+                            NomeCampanha = "Vacinação Preventiva contra Influenza Equina e Tétano",
+                            Obrigatoria = true,
+                            Observacoes = "Exigida para trânsito, provas e aglomerações equestres; reforço semestral/anual conforme regulamento estadual.",
+                            Uf = "BR"
+                        },
+                        new
+                        {
+                            Id = new Guid("11111111-1111-4111-8111-000000000008"),
+                            Ativa = true,
+                            DoencaAlvo = "Encefalomielite",
+                            EspecieAlvo = 2,
+                            FaixaEtariaMinMeses = 4,
+                            MesFim = 11,
+                            MesInicio = 8,
+                            NomeCampanha = "Vacinação Preventiva contra Encefalomielite Equina",
+                            Obrigatoria = false,
+                            Observacoes = "Recomendada antes do período chuvoso devido à maior circulação de vetores.",
+                            Uf = "BR"
+                        },
+                        new
+                        {
+                            Id = new Guid("11111111-1111-4111-8111-000000000009"),
+                            Ativa = true,
+                            DoencaAlvo = "Raiva",
+                            EspecieAlvo = 2,
+                            FaixaEtariaMinMeses = 4,
+                            MesFim = 12,
+                            MesInicio = 1,
+                            NomeCampanha = "Campanha Preventiva contra Raiva dos Herbívoros (Equinos)",
+                            Obrigatoria = false,
+                            Observacoes = "Reforço anual recomendado em todo o plantel equino.",
+                            Uf = "BR"
+                        },
+                        new
+                        {
+                            Id = new Guid("11111111-1111-4111-8111-000000000010"),
+                            Ativa = true,
+                            DoencaAlvo = "Clostridiose",
+                            EspecieAlvo = 3,
+                            FaixaEtariaMinMeses = 2,
+                            MesFim = 12,
+                            MesInicio = 1,
+                            NomeCampanha = "Imunização contra Clostridioses e Linfadenite (Caprinos)",
+                            Obrigatoria = false,
+                            Observacoes = "Reforço anual em caprinos adultos e pré-parto em matrizes.",
+                            Uf = "BR"
+                        },
+                        new
+                        {
+                            Id = new Guid("11111111-1111-4111-8111-000000000011"),
+                            Ativa = true,
+                            DoencaAlvo = "Raiva",
+                            EspecieAlvo = 3,
+                            FaixaEtariaMinMeses = 3,
+                            MesFim = 12,
+                            MesInicio = 1,
+                            NomeCampanha = "Campanha Preventiva contra Raiva dos Herbívoros (Caprinos)",
+                            Obrigatoria = false,
+                            Observacoes = "Reforço anual em regiões endêmicas para raiva dos herbívoros.",
+                            Uf = "BR"
+                        });
+                });
+
+            modelBuilder.Entity("VetApp.Modules.Vacinacao.Data.Entities.RegistroAplicacaoMedicamento", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AnimalId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("CarenciaCarneDias")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("CarenciaLeiteDias")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly>("DataAplicacao")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime>("DataCadastroUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateOnly?>("DataLiberacaoCarne")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("DataLiberacaoLeite")
+                        .HasColumnType("date");
+
+                    b.Property<string>("DosagemAplicada")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int?>("GrupoQuimico")
+                        .HasColumnType("int");
+
+                    b.Property<string>("NomeProduto")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("Observacoes")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("PrincipioAtivo")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<Guid>("RegistradoPorUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AnimalId")
+                        .HasDatabaseName("IX_RegistrosAplicacoesMedicamentos_AnimalId");
+
+                    b.HasIndex("AnimalId", "DataAplicacao")
+                        .HasDatabaseName("IX_RegistrosAplicacoesMedicamentos_AnimalId_DataAplicacao");
+
+                    b.ToTable("RegistrosAplicacoesMedicamentos", "vacinacao");
+                });
+
             modelBuilder.Entity("VetApp.Modules.Vacinacao.Data.Entities.RegistroVacinaVermifugo", b =>
                 {
                     b.Property<Guid>("Id")
@@ -31,6 +304,15 @@ namespace VetApp.Modules.Vacinacao.Data.Migrations
 
                     b.Property<Guid>("AnimalId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("CampanhaProfilaticaId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("CarenciaCarneDias")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("CarenciaLeiteDias")
+                        .HasColumnType("int");
 
                     b.Property<Guid?>("ClientRequestId")
                         .HasColumnType("uniqueidentifier");
@@ -41,6 +323,15 @@ namespace VetApp.Modules.Vacinacao.Data.Migrations
                     b.Property<DateTime>("DataCadastroUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<DateOnly?>("DataLiberacaoCarne")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("DataLiberacaoLeite")
+                        .HasColumnType("date");
+
+                    b.Property<int?>("GrupoQuimico")
+                        .HasColumnType("int");
+
                     b.Property<string>("NomeProduto")
                         .IsRequired()
                         .HasMaxLength(150)
@@ -49,6 +340,10 @@ namespace VetApp.Modules.Vacinacao.Data.Migrations
                     b.Property<string>("Observacoes")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("PrincipioAtivo")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
 
                     b.Property<DateOnly?>("ProximaDose")
                         .HasColumnType("date");

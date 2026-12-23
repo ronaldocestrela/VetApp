@@ -1,0 +1,186 @@
+@inject ICalculadoraDosagemService CalculadoraDosagem
+@inject DialogService DialogService
+
+<RadzenStack Gap="1rem">
+    @if (!string.IsNullOrWhiteSpace(NomeAnimal))
+    {
+        <RadzenAlert AlertStyle="AlertStyle.Info" Variant="Variant.Flat" Shade="Shade.Lighter" AllowClose="false">
+            Paciente selecionado: <strong>@NomeAnimal</strong>
+            @(PesoInicialKg.HasValue ? $" (Peso cadastrado: {PesoInicialKg.Value:0.##} kg)" : " (Peso não informado no cadastro)")
+        </RadzenAlert>
+    }
+
+    <RadzenRow Gap="0.75rem">
+        <RadzenColumn Size="12" SizeMD="6">
+            <RadzenFormField Text="Peso do Animal (kg) *" Variant="Variant.Outlined" Style="width: 100%;">
+                <RadzenNumeric TValue="decimal?" @bind-Value="_pesoKg" Min="0.1m" Step="1" Format="0.##" Style="width: 100%;" Change="@((decimal? _) => Recalcular())" />
+            </RadzenFormField>
+        </RadzenColumn>
+
+        <RadzenColumn Size="12" SizeMD="6">
+            <RadzenFormField Text="Dose Recomendada (mg/kg) *" Variant="Variant.Outlined" Style="width: 100%;">
+                <RadzenNumeric TValue="decimal?" @bind-Value="_doseMgPorKg" Min="0.001m" Step="0.5" Format="0.###" Style="width: 100%;" Change="@((decimal? _) => Recalcular())" />
+            </RadzenFormField>
+        </RadzenColumn>
+
+        <RadzenColumn Size="12" SizeMD="6">
+            <RadzenFormField Text="Concentração do Produto *" Variant="Variant.Outlined" Style="width: 100%;">
+                <RadzenNumeric TValue="decimal?" @bind-Value="_concentracao" Min="0.001m" Step="1" Format="0.###" Style="width: 100%;" Change="@((decimal? _) => Recalcular())" />
+            </RadzenFormField>
+        </RadzenColumn>
+
+        <RadzenColumn Size="12" SizeMD="6">
+            <RadzenFormField Text="Unidade da Concentração" Variant="Variant.Outlined" Style="width: 100%;">
+                <RadzenSelectBar TValue="UnidadeConcentracaoDosagem" @bind-Value="_unidade" Size="ButtonSize.Small" Change="@((UnidadeConcentracaoDosagem _) => Recalcular())">
+                    <Items>
+                        <RadzenSelectBarItem Text="mg/mL" Value="UnidadeConcentracaoDosagem.MgPorMl" />
+                        <RadzenSelectBarItem Text="% (1% = 10 mg/mL)" Value="UnidadeConcentracaoDosagem.Percentual" />
+                    </Items>
+                </RadzenSelectBar>
+            </RadzenFormField>
+        </RadzenColumn>
+
+        <RadzenColumn Size="12" SizeMD="6">
+            <RadzenFormField Text="Casas Decimais (mL)" Variant="Variant.Outlined" Style="width: 100%;">
+                <RadzenNumeric TValue="int" @bind-Value="_casasDecimais" Min="0" Max="4" Step="1" Style="width: 100%;" Change="@((int _) => Recalcular())" />
+            </RadzenFormField>
+        </RadzenColumn>
+    </RadzenRow>
+
+    <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem">
+        <RadzenButton Text="Calcular Dosagem"
+                      Icon="calculate"
+                      ButtonStyle="ButtonStyle.Primary"
+                      Click="@Recalcular" />
+        <RadzenButton Text="Limpar"
+                      ButtonStyle="ButtonStyle.Light"
+                      Click="@Limpar" />
+    </RadzenStack>
+
+    @if (!string.IsNullOrWhiteSpace(_erro))
+    {
+        <RadzenAlert AlertStyle="AlertStyle.Danger" Variant="Variant.Flat" AllowClose="false">
+            @_erro
+        </RadzenAlert>
+    }
+
+    @if (_resultado is not null)
+    {
+        <RadzenCard Style="border-left: 4px solid var(--rz-primary);">
+            <RadzenStack Gap="0.5rem">
+                <RadzenText TextStyle="TextStyle.H5" class="rz-m-0">
+                    Volume a Administrar: <strong>@_resultado.VolumeArredondadoMl.ToString($"0.{new string('#', Math.Max(1, _resultado.CasasDecimais))}") mL</strong>
+                </RadzenText>
+                <RadzenText TextStyle="TextStyle.Body2" class="rz-m-0">
+                    <strong>Dose Total:</strong> @_resultado.DoseTotalMg.ToString("0.###") mg
+                    &bull; <strong>Concentração Efetiva:</strong> @_resultado.ConcentracaoEfetivaMgPorMl.ToString("0.###") mg/mL
+                    &bull; <strong>Volume Exato:</strong> @_resultado.VolumeExatoMl.ToString("0.####") mL
+                </RadzenText>
+            </RadzenStack>
+        </RadzenCard>
+    }
+
+    @if (ModoModal)
+    {
+        <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End" Gap="0.5rem">
+            @if (ExibirBotaoAplicar && _resultado is not null)
+            {
+                <RadzenButton Text="Usar na Prescrição"
+                              Icon="check"
+                              ButtonStyle="ButtonStyle.Success"
+                              Click="@AplicarResultadoNoModal" />
+            }
+
+            <RadzenButton Text="Fechar"
+                          ButtonStyle="ButtonStyle.Light"
+                          Click="@(() => DialogService.Close(null))" />
+        </RadzenStack>
+    }
+</RadzenStack>
+
+@code {
+    /// <summary>
+    /// Peso inicial do animal (kg) pré-preenchido automaticamente quando aberto a partir de uma ficha.
+    /// </summary>
+    [Parameter]
+    public decimal? PesoInicialKg { get; set; }
+
+    /// <summary>
+    /// Nome do animal selecionado para exibição contextual.
+    /// </summary>
+    [Parameter]
+    public string? NomeAnimal { get; set; }
+
+    /// <summary>
+    /// Indica se o componente está sendo exibido dentro de um modal (<see cref="DialogService"/>).
+    /// </summary>
+    [Parameter]
+    public bool ModoModal { get; set; } = true;
+
+    /// <summary>
+    /// Quando verdadeiro em modo modal, exibe botão para devolver o texto resumido da dosagem ao chamador.
+    /// </summary>
+    [Parameter]
+    public bool ExibirBotaoAplicar { get; set; }
+
+    private decimal? _pesoKg;
+    private decimal? _doseMgPorKg;
+    private decimal? _concentracao;
+    private UnidadeConcentracaoDosagem _unidade = UnidadeConcentracaoDosagem.MgPorMl;
+    private int _casasDecimais = 2;
+    private ResultadoDosagemDto? _resultado;
+    private string? _erro;
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        _pesoKg = PesoInicialKg;
+    }
+
+    private void Recalcular()
+    {
+        _erro = null;
+        if (!_pesoKg.HasValue || !_doseMgPorKg.HasValue || !_concentracao.HasValue)
+        {
+            _resultado = null;
+            return;
+        }
+
+        var res = CalculadoraDosagem.Calcular(new CalculoDosagemRequest(
+            PesoKg: _pesoKg.Value,
+            DoseRecomendadaMgPorKg: _doseMgPorKg.Value,
+            ConcentracaoProduto: _concentracao.Value,
+            UnidadeConcentracao: _unidade,
+            CasasDecimais: _casasDecimais));
+
+        if (res.IsSuccess)
+        {
+            _resultado = res.Value;
+        }
+        else
+        {
+            _resultado = null;
+            _erro = res.Error.Message;
+        }
+    }
+
+    private void Limpar()
+    {
+        _pesoKg = PesoInicialKg;
+        _doseMgPorKg = null;
+        _concentracao = null;
+        _resultado = null;
+        _erro = null;
+    }
+
+    private void AplicarResultadoNoModal()
+    {
+        if (_resultado is null)
+        {
+            return;
+        }
+
+        var texto = $"{_resultado.VolumeArredondadoMl:0.##} mL (Dose: {_resultado.DoseRecomendadaMgPorKg:0.###} mg/kg · {_resultado.DoseTotalMg:0.##} mg para {_resultado.PesoKg:0.##} kg a {_resultado.ConcentracaoEfetivaMgPorMl:0.##} mg/mL)";
+        DialogService.Close(texto);
+    }
+}

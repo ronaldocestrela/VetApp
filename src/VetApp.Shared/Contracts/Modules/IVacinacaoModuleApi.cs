@@ -1,3 +1,4 @@
+using VetApp.Shared.Contracts.Vacinacao;
 using VetApp.Shared.Results;
 
 namespace VetApp.Shared.Contracts.Modules;
@@ -32,6 +33,26 @@ public interface IVacinacaoModuleApi
     /// <param name="cancellationToken">Token de cancelamento da operação.</param>
     /// <returns><see cref="Result{T}"/> contendo dicionário indexado por <c>AnimalId</c> com o resumo sanitário de cada animal que possua registros pendentes.</returns>
     Task<Result<IReadOnlyDictionary<Guid, ResumoSanitarioAnimalDto>>> ObterResumosSanitariosAnimaisAsync(
+        IReadOnlyCollection<Guid> animalIds,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Obtém os períodos de carência (abate/carne e ordenha/leite) atualmente vigentes para o animal informado.
+    /// </summary>
+    /// <param name="animalId">Identificador único do animal.</param>
+    /// <param name="cancellationToken">Token de cancelamento da operação.</param>
+    /// <returns><see cref="Result{T}"/> com a lista de <see cref="CarenciaAtivaDto"/> vigentes ordenadas pela maior data de liberação.</returns>
+    Task<Result<IReadOnlyList<CarenciaAtivaDto>>> ObterCarenciasAtivasAsync(
+        Guid animalId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Obtém em lote o resumo de carências vigentes dos animais informados.
+    /// </summary>
+    /// <param name="animalIds">Coleção de identificadores únicos de animais.</param>
+    /// <param name="cancellationToken">Token de cancelamento da operação.</param>
+    /// <returns><see cref="Result{T}"/> contendo dicionário indexado por <c>AnimalId</c> apenas para animais com carência ativa.</returns>
+    Task<Result<IReadOnlyDictionary<Guid, ResumoCarenciasAnimalDto>>> ObterResumosCarenciasAnimaisAsync(
         IReadOnlyCollection<Guid> animalIds,
         CancellationToken cancellationToken = default);
 }

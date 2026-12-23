@@ -114,6 +114,8 @@ public sealed record AnimalDto(
 /// <param name="Raca">Raça do animal.</param>
 /// <param name="Ativo">Indica se o animal está ativo.</param>
 /// <param name="CadastradoPorVeterinarioId">Identificador do médico veterinário que cadastrou o animal, quando aplicável.</param>
+/// <param name="IdadeMeses">Idade aproximada do animal em meses, quando informada.</param>
+/// <param name="PesoKg">Peso aproximado do animal em quilogramas, quando informado.</param>
 public sealed record AnimalResumoDto(
     Guid Id,
     Guid ProprietarioId,
@@ -121,4 +123,6 @@ public sealed record AnimalResumoDto(
     EspecieAnimal Especie,
     string? Raca,
     bool Ativo,
-    Guid? CadastradoPorVeterinarioId = null);
+    Guid? CadastradoPorVeterinarioId = null,
+    int? IdadeMeses = null,
+    decimal? PesoKg = null);

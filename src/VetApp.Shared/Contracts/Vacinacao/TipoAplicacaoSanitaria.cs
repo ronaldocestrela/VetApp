@@ -11,7 +11,12 @@ public enum TipoAplicacaoSanitaria
     Vacina = 1,
 
     /// <summary>
-    /// Aplicação de vermífugo ou antiparasitário.
+    /// Aplicação de vermífugo ou antiparasitário interno.
     /// </summary>
-    Vermifugo = 2
+    Vermifugo = 2,
+
+    /// <summary>
+    /// Aplicação de carrapaticida ou ectoparasiticida.
+    /// </summary>
+    Carrapaticida = 3
 }

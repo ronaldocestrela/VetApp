@@ -1,0 +1,19 @@
+@page "/calculadora-dosagem"
+@attribute [Authorize(Roles = $"{VetAppRoles.Proprietario},{VetAppRoles.Veterinario}")]
+
+<PageTitle>Calculadora de Dosagem — VetPorte</PageTitle>
+
+<RadzenStack Gap="1rem">
+    <RadzenStack Gap="0.2rem">
+        <RadzenText TextStyle="TextStyle.H4" TagName="TagName.H1" class="rz-mb-0">
+            Calculadora de Dosagem
+        </RadzenText>
+        <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">
+            Funciona 100% offline em campo. Converta concentrações em mg/mL ou percentual (%) e obtenha o volume exato em mL.
+        </RadzenText>
+    </RadzenStack>
+
+    <RadzenCard>
+        <CalculadoraDosagemDialog ModoModal="false" />
+    </RadzenCard>
+</RadzenStack>

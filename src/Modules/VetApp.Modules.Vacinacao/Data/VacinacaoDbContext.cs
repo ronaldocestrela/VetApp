@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using VetApp.Modules.Vacinacao.Data.Entities;
+using VetApp.Modules.Vacinacao.Data.Seed;
 using VetApp.Shared.Database;
 
 namespace VetApp.Modules.Vacinacao.Data;
@@ -19,9 +20,19 @@ public sealed class VacinacaoDbContext : DbContext
     }
 
     /// <summary>
-    /// Conjunto de registros de vacinação e vermifugação dos animais.
+    /// Conjunto de registros de vacinação, vermifugação e carrapaticidas dos animais.
     /// </summary>
     public DbSet<RegistroVacinaVermifugo> RegistrosVacinasVermifugos => Set<RegistroVacinaVermifugo>();
+
+    /// <summary>
+    /// Conjunto de registros de aplicação de medicamentos (antibióticos, anti-inflamatórios e antiparasitários) com controle de carência.
+    /// </summary>
+    public DbSet<RegistroAplicacaoMedicamento> RegistrosAplicacoesMedicamentos => Set<RegistroAplicacaoMedicamento>();
+
+    /// <summary>
+    /// Catálogo configurável de campanhas profiláticas regionais e nacionais por UF e espécie.
+    /// </summary>
+    public DbSet<CampanhaProfilaticaRegional> CampanhasProfilaticasRegionais => Set<CampanhaProfilaticaRegional>();
 
     /// <inheritdoc />
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -49,6 +60,9 @@ public sealed class VacinacaoDbContext : DbContext
                 .IsRequired()
                 .HasMaxLength(150);
 
+            entity.Property(r => r.PrincipioAtivo)
+                .HasMaxLength(150);
+
             entity.Property(r => r.DataAplicacao)
                 .IsRequired();
 
@@ -71,6 +85,78 @@ public sealed class VacinacaoDbContext : DbContext
                 .IsUnique()
                 .HasFilter("[ClientRequestId] IS NOT NULL")
                 .HasDatabaseName("UX_RegistrosVacinasVermifugos_AnimalId_ClientRequestId");
+        });
+
+        modelBuilder.Entity<RegistroAplicacaoMedicamento>(entity =>
+        {
+            entity.ToTable("RegistrosAplicacoesMedicamentos");
+            entity.HasKey(m => m.Id);
+
+            entity.Property(m => m.AnimalId)
+                .IsRequired();
+
+            entity.Property(m => m.NomeProduto)
+                .IsRequired()
+                .HasMaxLength(150);
+
+            entity.Property(m => m.PrincipioAtivo)
+                .HasMaxLength(150);
+
+            entity.Property(m => m.DataAplicacao)
+                .IsRequired();
+
+            entity.Property(m => m.DosagemAplicada)
+                .HasMaxLength(100);
+
+            entity.Property(m => m.Observacoes)
+                .HasMaxLength(500);
+
+            entity.Property(m => m.RegistradoPorUserId)
+                .IsRequired();
+
+            entity.Property(m => m.DataCadastroUtc)
+                .IsRequired();
+
+            entity.HasIndex(m => m.AnimalId)
+                .HasDatabaseName("IX_RegistrosAplicacoesMedicamentos_AnimalId");
+
+            entity.HasIndex(m => new { m.AnimalId, m.DataAplicacao })
+                .HasDatabaseName("IX_RegistrosAplicacoesMedicamentos_AnimalId_DataAplicacao");
+        });
+
+        modelBuilder.Entity<CampanhaProfilaticaRegional>(entity =>
+        {
+            entity.ToTable("CampanhasProfilaticasRegionais");
+            entity.HasKey(c => c.Id);
+
+            entity.Property(c => c.NomeCampanha)
+                .IsRequired()
+                .HasMaxLength(150);
+
+            entity.Property(c => c.DoencaAlvo)
+                .IsRequired()
+                .HasMaxLength(100);
+
+            entity.Property(c => c.Uf)
+                .IsRequired()
+                .HasMaxLength(2);
+
+            entity.Property(c => c.EspecieAlvo)
+                .IsRequired();
+
+            entity.Property(c => c.MesInicio)
+                .IsRequired();
+
+            entity.Property(c => c.MesFim)
+                .IsRequired();
+
+            entity.Property(c => c.Observacoes)
+                .HasMaxLength(500);
+
+            entity.HasIndex(c => new { c.Uf, c.EspecieAlvo })
+                .HasDatabaseName("IX_CampanhasProfilaticasRegionais_Uf_EspecieAlvo");
+
+            entity.HasData(CampanhasProfilaticasSeed.ObterCampanhasIniciais());
         });
     }
 }

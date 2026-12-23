@@ -14,15 +14,48 @@
 <PageTitle>Cartão de Vacinação — VetPorte</PageTitle>
 
 <RadzenStack Gap="1rem">
-    <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.5rem" Wrap="FlexWrap.Wrap">
-        <RadzenButton Icon="arrow_back"
-                      ButtonStyle="ButtonStyle.Light"
+    <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" AlignItems="AlignItems.Center" Gap="0.5rem" Wrap="FlexWrap.Wrap">
+        <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.5rem" Wrap="FlexWrap.Wrap">
+            <RadzenButton Icon="arrow_back"
+                          ButtonStyle="ButtonStyle.Light"
+                          Size="ButtonSize.Small"
+                          Click="@(() => NavigationManager.NavigateTo(_rotaVoltar))" />
+            <RadzenText TextStyle="TextStyle.H4" TagName="TagName.H1" class="rz-mb-0">
+                Vacinação e Gestão Sanitária @(_animal is not null ? $"— {_animal.Nome}" : string.Empty)
+            </RadzenText>
+        </RadzenStack>
+
+        <RadzenButton Text="Calculadora de Dosagem"
+                      Icon="calculate"
+                      ButtonStyle="ButtonStyle.Secondary"
+                      Variant="Variant.Outlined"
                       Size="ButtonSize.Small"
-                      Click="@(() => NavigationManager.NavigateTo(_rotaVoltar))" />
-        <RadzenText TextStyle="TextStyle.H4" TagName="TagName.H1" class="rz-mb-0">
-            Vacinação e Vermifugação @(_animal is not null ? $"— {_animal.Nome}" : string.Empty)
-        </RadzenText>
+                      Click="@AbrirCalculadoraDosagemAsync" />
     </RadzenStack>
+
+    <AlertaCarenciasAnimal Carencias="@_carenciasAtivas" />
+
+    @if (_rodizio is not null && _rodizio.UltimasAplicacoes.Count > 0)
+    {
+        <RadzenAlert AlertStyle="@(_rodizio.AlertaResistencia ? AlertStyle.Danger : AlertStyle.Info)"
+                     Variant="Variant.Flat"
+                     Shade="Shade.Lighter"
+                     AllowClose="false">
+            <RadzenStack Gap="0.35rem">
+                <RadzenText TextStyle="TextStyle.Subtitle2" class="rz-m-0">
+                    <strong>@(_rodizio.AlertaResistencia ? "Alerta de Rodízio de Antiparasitários" : "Controle de Rodízio de Antiparasitários")</strong>
+                </RadzenText>
+                <RadzenText TextStyle="TextStyle.Body2" class="rz-m-0">@_rodizio.MensagemAlerta</RadzenText>
+                @if (_rodizio.GruposSugeridos.Count > 0)
+                {
+                    <div style="font-size: 0.85rem;">
+                        <strong>Grupos sugeridos para a próxima aplicação:</strong>
+                        @string.Join(", ", _rodizio.GruposSugeridos.Take(4).Select(ObterRotuloGrupoQuimico))
+                    </div>
+                }
+            </RadzenStack>
+        </RadzenAlert>
+    }
 
     @if (!ConnectivityService.IsOnline)
     {
@@ -78,6 +111,7 @@
                     <Items>
                         <RadzenSelectBarItem Text="Vacina" Value="TipoAplicacaoSanitaria.Vacina" />
                         <RadzenSelectBarItem Text="Vermífugo" Value="TipoAplicacaoSanitaria.Vermifugo" />
+                        <RadzenSelectBarItem Text="Carrapaticida" Value="TipoAplicacaoSanitaria.Carrapaticida" />
                     </Items>
                 </RadzenSelectBar>
 
@@ -99,6 +133,39 @@
                     <RadzenColumn Size="12" SizeMD="3">
                         <RadzenFormField Text="Próxima Dose" Variant="Variant.Outlined" Style="width: 100%;">
                             <RadzenDatePicker TValue="DateTime?" Name="ProximaDose" @bind-Value="_modelo.ProximaDose" DateFormat="dd/MM/yyyy" Style="width: 100%;" />
+                        </RadzenFormField>
+                    </RadzenColumn>
+
+                    <RadzenColumn Size="12" SizeMD="4">
+                        <RadzenFormField Text="Princípio Ativo (opcional)" Variant="Variant.Outlined" Style="width: 100%;">
+                            <RadzenTextBox Name="PrincipioAtivo" @bind-Value="_modelo.PrincipioAtivo" MaxLength="150" Style="width: 100%;" />
+                        </RadzenFormField>
+                    </RadzenColumn>
+
+                    @if (_modelo.Tipo is TipoAplicacaoSanitaria.Vermifugo or TipoAplicacaoSanitaria.Carrapaticida)
+                    {
+                        <RadzenColumn Size="12" SizeMD="4">
+                            <RadzenFormField Text="Grupo Químico (Rodízio)" Variant="Variant.Outlined" Style="width: 100%;">
+                                <RadzenDropDown TValue="GrupoQuimicoAntiparasitario?"
+                                                Data="@GruposQuimicosOpcoes"
+                                                TextProperty="Texto"
+                                                ValueProperty="Valor"
+                                                AllowClear="true"
+                                                @bind-Value="_modelo.GrupoQuimico"
+                                                Style="width: 100%;" />
+                            </RadzenFormField>
+                        </RadzenColumn>
+                    }
+
+                    <RadzenColumn Size="6" SizeMD="2">
+                        <RadzenFormField Text="Carência Carne (dias)" Variant="Variant.Outlined" Style="width: 100%;">
+                            <RadzenNumeric TValue="int?" @bind-Value="_modelo.CarenciaCarneDias" Min="0" Style="width: 100%;" />
+                        </RadzenFormField>
+                    </RadzenColumn>
+
+                    <RadzenColumn Size="6" SizeMD="2">
+                        <RadzenFormField Text="Carência Leite (dias)" Variant="Variant.Outlined" Style="width: 100%;">
+                            <RadzenNumeric TValue="int?" @bind-Value="_modelo.CarenciaLeiteDias" Min="0" Style="width: 100%;" />
                         </RadzenFormField>
                     </RadzenColumn>
                 </RadzenRow>
@@ -137,34 +204,77 @@
                         TItem="RegistroVacinaDto"
                         AllowSorting="true"
                         Responsive="true"
-                        EmptyText="Nenhum registro de vacina ou vermífugo cadastrado para este animal.">
+                        EmptyText="Nenhum registro de vacina, vermífugo ou carrapaticida cadastrado para este animal.">
             <Columns>
-                <RadzenDataGridColumn TItem="RegistroVacinaDto" Property="Tipo" Title="Tipo" Width="120px">
+                <RadzenDataGridColumn TItem="RegistroVacinaDto" Property="Tipo" Title="Tipo" Width="130px">
                     <Template Context="item">
-                        <RadzenBadge BadgeStyle="@(item.Tipo == TipoAplicacaoSanitaria.Vacina ? BadgeStyle.Primary : BadgeStyle.Secondary)"
-                                     Text="@(item.Tipo == TipoAplicacaoSanitaria.Vacina ? "Vacina" : "Vermífugo")" />
+                        <RadzenBadge BadgeStyle="@ObterEstiloTipo(item.Tipo)"
+                                     Text="@ObterTextoTipo(item.Tipo)" />
                     </Template>
                 </RadzenDataGridColumn>
 
-                <RadzenDataGridColumn TItem="RegistroVacinaDto" Property="NomeProduto" Title="Produto" />
+                <RadzenDataGridColumn TItem="RegistroVacinaDto" Property="NomeProduto" Title="Produto">
+                    <Template Context="item">
+                        <div><strong>@item.NomeProduto</strong></div>
+                        @if (!string.IsNullOrWhiteSpace(item.PrincipioAtivo) || item.GrupoQuimico.HasValue)
+                        {
+                            <div style="font-size: 0.8rem; color: var(--vet-on-surface-variant);">
+                                @item.PrincipioAtivo
+                                @(item.GrupoQuimico.HasValue ? $" ({ObterRotuloGrupoQuimico(item.GrupoQuimico.Value)})" : string.Empty)
+                            </div>
+                        }
+                    </Template>
+                </RadzenDataGridColumn>
 
-                <RadzenDataGridColumn TItem="RegistroVacinaDto" Property="DataAplicacao" Title="Aplicação" Width="120px">
+                <RadzenDataGridColumn TItem="RegistroVacinaDto" Property="DataAplicacao" Title="Aplicação" Width="115px">
                     <Template Context="item">@item.DataAplicacao.ToString("dd/MM/yyyy")</Template>
                 </RadzenDataGridColumn>
 
-                <RadzenDataGridColumn TItem="RegistroVacinaDto" Property="ProximaDose" Title="Próxima Dose" Width="130px">
+                <RadzenDataGridColumn TItem="RegistroVacinaDto" Property="ProximaDose" Title="Próxima Dose" Width="120px">
                     <Template Context="item">@(item.ProximaDose?.ToString("dd/MM/yyyy") ?? "—")</Template>
                 </RadzenDataGridColumn>
 
-                <RadzenDataGridColumn TItem="RegistroVacinaDto" Property="Status" Title="Status" Width="170px">
+                <RadzenDataGridColumn TItem="RegistroVacinaDto" Title="Carência" Sortable="false" Width="165px">
+                    <Template Context="item">
+                        @if (item.DataLiberacaoCarne.HasValue || item.DataLiberacaoLeite.HasValue)
+                        {
+                            <div style="font-size: 0.82rem;">
+                                @if (item.DataLiberacaoCarne.HasValue)
+                                {
+                                    <div>
+                                        Carne: @item.DataLiberacaoCarne.Value.ToString("dd/MM/yy")
+                                        @if (item.CarenciaCarneAtiva)
+                                        {
+                                            <RadzenBadge BadgeStyle="BadgeStyle.Warning" Text="Ativa" />
+                                        }
+                                    </div>
+                                }
+                                @if (item.DataLiberacaoLeite.HasValue)
+                                {
+                                    <div>
+                                        Leite: @item.DataLiberacaoLeite.Value.ToString("dd/MM/yy")
+                                        @if (item.CarenciaLeiteAtiva)
+                                        {
+                                            <RadzenBadge BadgeStyle="BadgeStyle.Warning" Text="Ativa" />
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <span>—</span>
+                        }
+                    </Template>
+                </RadzenDataGridColumn>
+
+                <RadzenDataGridColumn TItem="RegistroVacinaDto" Property="Status" Title="Status" Width="155px">
                     <Template Context="item">
                         <RadzenBadge BadgeStyle="@ObterEstiloStatus(item.Status)" Text="@ObterTextoStatus(item.Status)" />
                     </Template>
                 </RadzenDataGridColumn>
 
-                <RadzenDataGridColumn TItem="RegistroVacinaDto" Property="Observacoes" Title="Observações" />
-
-                <RadzenDataGridColumn TItem="RegistroVacinaDto" Title="Ações" Sortable="false" Width="110px">
+                <RadzenDataGridColumn TItem="RegistroVacinaDto" Title="Ações" Sortable="false" Width="105px">
                     <Template Context="item">
                         <RadzenStack Orientation="Orientation.Horizontal" Gap="0.25rem">
                             <RadzenButton Icon="edit"
@@ -181,6 +291,110 @@
                 </RadzenDataGridColumn>
             </Columns>
         </RadzenDataGrid>
+
+        @if (ConnectivityService.IsOnline)
+        {
+            <RadzenCard class="rz-mt-2">
+                <RadzenStack Gap="0.75rem">
+                    <RadzenText TextStyle="TextStyle.H6" class="rz-m-0">
+                        Aplicações de Medicamentos (Antibióticos / Antiparasitários / Carência)
+                    </RadzenText>
+
+                    <RadzenTemplateForm TItem="MedicamentoFormModel" Data="@_modeloMed" Submit="@SalvarMedicamentoAsync">
+                        <RadzenStack Gap="0.75rem">
+                            <RadzenRow Gap="0.75rem">
+                                <RadzenColumn Size="12" SizeMD="4">
+                                    <RadzenFormField Text="Medicamento *" Variant="Variant.Outlined" Style="width: 100%;">
+                                        <RadzenTextBox Name="MedNome" @bind-Value="_modeloMed.NomeProduto" MaxLength="150" Style="width: 100%;" />
+                                        <RadzenRequiredValidator Component="MedNome" Text="Informe o nome do medicamento." />
+                                    </RadzenFormField>
+                                </RadzenColumn>
+                                <RadzenColumn Size="12" SizeMD="4">
+                                    <RadzenFormField Text="Princípio Ativo" Variant="Variant.Outlined" Style="width: 100%;">
+                                        <RadzenTextBox @bind-Value="_modeloMed.PrincipioAtivo" MaxLength="150" Style="width: 100%;" />
+                                    </RadzenFormField>
+                                </RadzenColumn>
+                                <RadzenColumn Size="12" SizeMD="4">
+                                    <RadzenFormField Text="Grupo Químico (se antiparasitário)" Variant="Variant.Outlined" Style="width: 100%;">
+                                        <RadzenDropDown TValue="GrupoQuimicoAntiparasitario?"
+                                                        Data="@GruposQuimicosOpcoes"
+                                                        TextProperty="Texto"
+                                                        ValueProperty="Valor"
+                                                        AllowClear="true"
+                                                        @bind-Value="_modeloMed.GrupoQuimico"
+                                                        Style="width: 100%;" />
+                                    </RadzenFormField>
+                                </RadzenColumn>
+                                <RadzenColumn Size="12" SizeMD="3">
+                                    <RadzenFormField Text="Data de Aplicação *" Variant="Variant.Outlined" Style="width: 100%;">
+                                        <RadzenDatePicker TValue="DateTime?" Name="MedData" @bind-Value="_modeloMed.DataAplicacao" DateFormat="dd/MM/yyyy" Style="width: 100%;" />
+                                        <RadzenRequiredValidator Component="MedData" Text="Informe a data." />
+                                    </RadzenFormField>
+                                </RadzenColumn>
+                                <RadzenColumn Size="12" SizeMD="3">
+                                    <RadzenFormField Text="Dosagem Aplicada" Variant="Variant.Outlined" Style="width: 100%;">
+                                        <RadzenTextBox @bind-Value="_modeloMed.DosagemAplicada" MaxLength="100" Placeholder="Ex.: 20 mL IM" Style="width: 100%;" />
+                                    </RadzenFormField>
+                                </RadzenColumn>
+                                <RadzenColumn Size="6" SizeMD="3">
+                                    <RadzenFormField Text="Carência Carne (dias)" Variant="Variant.Outlined" Style="width: 100%;">
+                                        <RadzenNumeric TValue="int?" @bind-Value="_modeloMed.CarenciaCarneDias" Min="0" Style="width: 100%;" />
+                                    </RadzenFormField>
+                                </RadzenColumn>
+                                <RadzenColumn Size="6" SizeMD="3">
+                                    <RadzenFormField Text="Carência Leite (dias)" Variant="Variant.Outlined" Style="width: 100%;">
+                                        <RadzenNumeric TValue="int?" @bind-Value="_modeloMed.CarenciaLeiteDias" Min="0" Style="width: 100%;" />
+                                    </RadzenFormField>
+                                </RadzenColumn>
+                            </RadzenRow>
+
+                            <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End">
+                                <RadzenButton ButtonType="ButtonType.Submit"
+                                              Text="Registrar Medicamento"
+                                              Icon="medication"
+                                              ButtonStyle="ButtonStyle.Secondary"
+                                              IsBusy="@_salvandoMed" />
+                            </RadzenStack>
+                        </RadzenStack>
+                    </RadzenTemplateForm>
+
+                    @if (_medicamentos.Count > 0)
+                    {
+                        <RadzenDataGrid Data="@_medicamentos" TItem="RegistroAplicacaoMedicamentoDto" Responsive="true">
+                            <Columns>
+                                <RadzenDataGridColumn TItem="RegistroAplicacaoMedicamentoDto" Property="NomeProduto" Title="Medicamento" />
+                                <RadzenDataGridColumn TItem="RegistroAplicacaoMedicamentoDto" Property="PrincipioAtivo" Title="Princípio Ativo" />
+                                <RadzenDataGridColumn TItem="RegistroAplicacaoMedicamentoDto" Property="DosagemAplicada" Title="Dosagem" Width="120px" />
+                                <RadzenDataGridColumn TItem="RegistroAplicacaoMedicamentoDto" Property="DataAplicacao" Title="Aplicação" Width="110px">
+                                    <Template Context="m">@m.DataAplicacao.ToString("dd/MM/yyyy")</Template>
+                                </RadzenDataGridColumn>
+                                <RadzenDataGridColumn TItem="RegistroAplicacaoMedicamentoDto" Title="Liberação" Sortable="false" Width="170px">
+                                    <Template Context="m">
+                                        @if (m.DataLiberacaoCarne.HasValue)
+                                        {
+                                            <div>Carne: @m.DataLiberacaoCarne.Value.ToString("dd/MM/yyyy")</div>
+                                        }
+                                        @if (m.DataLiberacaoLeite.HasValue)
+                                        {
+                                            <div>Leite: @m.DataLiberacaoLeite.Value.ToString("dd/MM/yyyy")</div>
+                                        }
+                                    </Template>
+                                </RadzenDataGridColumn>
+                                <RadzenDataGridColumn TItem="RegistroAplicacaoMedicamentoDto" Title="Ações" Sortable="false" Width="70px">
+                                    <Template Context="m">
+                                        <RadzenButton Icon="delete"
+                                                      Size="ButtonSize.ExtraSmall"
+                                                      ButtonStyle="ButtonStyle.Danger"
+                                                      Variant="Variant.Flat"
+                                                      Click="@(() => ConfirmarExclusaoMedicamentoAsync(m))" />
+                                    </Template>
+                                </RadzenDataGridColumn>
+                            </Columns>
+                        </RadzenDataGrid>
+                    }
+                </RadzenStack>
+            </RadzenCard>
+        }
     }
 </RadzenStack>
 
@@ -191,15 +405,31 @@
     [Parameter]
     public Guid AnimalId { get; set; }
 
+    private static readonly List<GrupoQuimicoOpcao> GruposQuimicosOpcoes =
+    [
+        new(GrupoQuimicoAntiparasitario.Avermectinas, "Avermectinas"),
+        new(GrupoQuimicoAntiparasitario.Benzimidazois, "Benzimidazóis"),
+        new(GrupoQuimicoAntiparasitario.Imidazotiazois, "Imidazotiazóis"),
+        new(GrupoQuimicoAntiparasitario.Organofosforados, "Organofosforados"),
+        new(GrupoQuimicoAntiparasitario.Piretroides, "Piretroides"),
+        new(GrupoQuimicoAntiparasitario.Salicilanilidas, "Salicilanilidas"),
+        new(GrupoQuimicoAntiparasitario.Outro, "Outro")
+    ];
+
     private AnimalDto? _animal;
     private List<RegistroVacinaDto> _registros = [];
+    private List<RegistroAplicacaoMedicamentoDto> _medicamentos = [];
+    private IReadOnlyList<CarenciaAtivaDto> _carenciasAtivas = [];
+    private RodizioAntiparasitarioDto? _rodizio;
     private List<VacinaPendenteOfflineDto> _vacinasOffline = [];
     private VacinaFormModel _modelo = new();
+    private MedicamentoFormModel _modeloMed = new();
     private Guid? _registroEditandoId;
     private Guid? _usuarioId;
     private string _rotaVoltar = "/meus-animais";
     private bool _carregando = true;
     private bool _salvando;
+    private bool _salvandoMed;
 
     /// <inheritdoc />
     protected override async Task OnParametersSetAsync()
@@ -236,17 +466,51 @@
 
         _animal = animalResult.Value;
 
-        var vacinasResult = await VacinacaoApiClient.ListarPorAnimalAsync(AnimalId);
-        if (vacinasResult.IsSuccess)
+        var vacinasTask = VacinacaoApiClient.ListarPorAnimalAsync(AnimalId);
+        var medsTask = VacinacaoApiClient.ListarMedicamentosPorAnimalAsync(AnimalId);
+        var carenciasTask = VacinacaoApiClient.ObterCarenciasAtivasAsync(AnimalId);
+        var rodizioTask = VacinacaoApiClient.ObterRodizioAntiparasitariosAsync(AnimalId);
+
+        await Task.WhenAll(vacinasTask, medsTask, carenciasTask, rodizioTask);
+
+        if (vacinasTask.Result.IsSuccess)
         {
-            _registros = vacinasResult.Value.ToList();
+            _registros = vacinasTask.Result.Value.ToList();
         }
         else
         {
-            NotificationService.Notify(NotificationSeverity.Error, "Erro ao carregar cartão", vacinasResult.Error.Message);
+            NotificationService.Notify(NotificationSeverity.Error, "Erro ao carregar cartão", vacinasTask.Result.Error.Message);
+        }
+
+        if (medsTask.Result.IsSuccess)
+        {
+            _medicamentos = medsTask.Result.Value.ToList();
+        }
+
+        if (carenciasTask.Result.IsSuccess)
+        {
+            _carenciasAtivas = carenciasTask.Result.Value;
+        }
+
+        if (rodizioTask.Result.IsSuccess)
+        {
+            _rodizio = rodizioTask.Result.Value;
         }
 
         _carregando = false;
+    }
+
+    private async Task AbrirCalculadoraDosagemAsync()
+    {
+        await DialogService.OpenAsync<CalculadoraDosagemDialog>(
+            "Calculadora de Dosagem (Offline)",
+            new Dictionary<string, object?>
+            {
+                [nameof(CalculadoraDosagemDialog.PesoInicialKg)] = _animal?.PesoKg,
+                [nameof(CalculadoraDosagemDialog.NomeAnimal)] = _animal?.Nome,
+                [nameof(CalculadoraDosagemDialog.ModoModal)] = true
+            },
+            new DialogOptions { Width = "620px", Resizable = true, Draggable = true });
     }
 
     private async Task CarregarFilaOfflineAsync()
@@ -289,6 +553,9 @@
         DateOnly? proximaDose = modelo.ProximaDose.HasValue
             ? DateOnly.FromDateTime(modelo.ProximaDose.Value)
             : null;
+        var grupoQuimico = modelo.Tipo is TipoAplicacaoSanitaria.Vermifugo or TipoAplicacaoSanitaria.Carrapaticida
+            ? modelo.GrupoQuimico
+            : null;
 
         if (_registroEditandoId.HasValue)
         {
@@ -297,7 +564,11 @@
                 modelo.NomeProduto,
                 dataAplicacao,
                 proximaDose,
-                modelo.Observacoes);
+                modelo.Observacoes,
+                PrincipioAtivo: modelo.PrincipioAtivo,
+                GrupoQuimico: grupoQuimico,
+                CarenciaCarneDias: modelo.CarenciaCarneDias,
+                CarenciaLeiteDias: modelo.CarenciaLeiteDias);
 
             var res = await VacinacaoApiClient.AtualizarAsync(AnimalId, _registroEditandoId.Value, req);
             if (res.IsSuccess)
@@ -320,7 +591,11 @@
                 dataAplicacao,
                 proximaDose,
                 modelo.Observacoes,
-                ClientRequestId: clientRequestId);
+                ClientRequestId: clientRequestId,
+                PrincipioAtivo: modelo.PrincipioAtivo,
+                GrupoQuimico: grupoQuimico,
+                CarenciaCarneDias: modelo.CarenciaCarneDias,
+                CarenciaLeiteDias: modelo.CarenciaLeiteDias);
 
             if (!ConnectivityService.IsOnline && _usuarioId.HasValue)
             {
@@ -348,6 +623,63 @@
         }
 
         _salvando = false;
+    }
+
+    private async Task SalvarMedicamentoAsync(MedicamentoFormModel modelo)
+    {
+        if (!modelo.DataAplicacao.HasValue)
+        {
+            return;
+        }
+
+        _salvandoMed = true;
+        var req = new CriarAplicacaoMedicamentoRequest(
+            modelo.NomeProduto,
+            modelo.PrincipioAtivo,
+            modelo.GrupoQuimico,
+            DateOnly.FromDateTime(modelo.DataAplicacao.Value),
+            modelo.DosagemAplicada,
+            modelo.CarenciaCarneDias,
+            modelo.CarenciaLeiteDias,
+            modelo.Observacoes);
+
+        var res = await VacinacaoApiClient.RegistrarMedicamentoAsync(AnimalId, req);
+        if (res.IsSuccess)
+        {
+            NotificationService.Notify(NotificationSeverity.Success, "Medicamento registrado", $"{res.Value.NomeProduto} registrado com sucesso.");
+            _modeloMed = new MedicamentoFormModel();
+            await CarregarDadosAsync();
+        }
+        else
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Erro ao registrar medicamento", res.Error.Message);
+        }
+
+        _salvandoMed = false;
+    }
+
+    private async Task ConfirmarExclusaoMedicamentoAsync(RegistroAplicacaoMedicamentoDto med)
+    {
+        var confirmado = await DialogService.Confirm(
+            $"Deseja remover o medicamento \"{med.NomeProduto}\" ({med.DataAplicacao:dd/MM/yyyy})?",
+            "Remover Medicamento",
+            new ConfirmOptions { OkButtonText = "Remover", CancelButtonText = "Cancelar" });
+
+        if (confirmado != true)
+        {
+            return;
+        }
+
+        var res = await VacinacaoApiClient.ExcluirMedicamentoAsync(AnimalId, med.Id);
+        if (res.IsSuccess)
+        {
+            NotificationService.Notify(NotificationSeverity.Success, "Medicamento removido", "Registro removido com sucesso.");
+            await CarregarDadosAsync();
+        }
+        else
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Erro ao remover", res.Error.Message);
+        }
     }
 
     private async Task SalvarVacinaNaFilaOfflineAsync(Guid clientRequestId, CriarRegistroVacinaRequest req)
@@ -379,8 +711,12 @@
         {
             Tipo = registro.Tipo,
             NomeProduto = registro.NomeProduto,
+            PrincipioAtivo = registro.PrincipioAtivo,
+            GrupoQuimico = registro.GrupoQuimico,
             DataAplicacao = registro.DataAplicacao.ToDateTime(TimeOnly.MinValue),
             ProximaDose = registro.ProximaDose?.ToDateTime(TimeOnly.MinValue),
+            CarenciaCarneDias = registro.CarenciaCarneDias,
+            CarenciaLeiteDias = registro.CarenciaLeiteDias,
             Observacoes = registro.Observacoes
         };
     }
@@ -415,6 +751,31 @@
         }
     }
 
+    private static BadgeStyle ObterEstiloTipo(TipoAplicacaoSanitaria tipo) => tipo switch
+    {
+        TipoAplicacaoSanitaria.Vacina => BadgeStyle.Primary,
+        TipoAplicacaoSanitaria.Carrapaticida => BadgeStyle.Info,
+        _ => BadgeStyle.Secondary
+    };
+
+    private static string ObterTextoTipo(TipoAplicacaoSanitaria tipo) => tipo switch
+    {
+        TipoAplicacaoSanitaria.Vacina => "Vacina",
+        TipoAplicacaoSanitaria.Carrapaticida => "Carrapaticida",
+        _ => "Vermífugo"
+    };
+
+    private static string ObterRotuloGrupoQuimico(GrupoQuimicoAntiparasitario grupo) => grupo switch
+    {
+        GrupoQuimicoAntiparasitario.Avermectinas => "Avermectinas",
+        GrupoQuimicoAntiparasitario.Benzimidazois => "Benzimidazóis",
+        GrupoQuimicoAntiparasitario.Imidazotiazois => "Imidazotiazóis",
+        GrupoQuimicoAntiparasitario.Organofosforados => "Organofosforados",
+        GrupoQuimicoAntiparasitario.Piretroides => "Piretroides",
+        GrupoQuimicoAntiparasitario.Salicilanilidas => "Salicilanilidas",
+        _ => "Outro"
+    };
+
     private static BadgeStyle ObterEstiloStatus(StatusSanitario status) => status switch
     {
         StatusSanitario.Vencida => BadgeStyle.Danger,
@@ -429,12 +790,30 @@
         _ => "Em dia"
     };
 
+    private sealed record GrupoQuimicoOpcao(GrupoQuimicoAntiparasitario Valor, string Texto);
+
     private sealed class VacinaFormModel
     {
         public TipoAplicacaoSanitaria Tipo { get; set; } = TipoAplicacaoSanitaria.Vacina;
         public string NomeProduto { get; set; } = string.Empty;
+        public string? PrincipioAtivo { get; set; }
+        public GrupoQuimicoAntiparasitario? GrupoQuimico { get; set; }
         public DateTime? DataAplicacao { get; set; } = DateTime.Today;
         public DateTime? ProximaDose { get; set; }
+        public int? CarenciaCarneDias { get; set; }
+        public int? CarenciaLeiteDias { get; set; }
+        public string? Observacoes { get; set; }
+    }
+
+    private sealed class MedicamentoFormModel
+    {
+        public string NomeProduto { get; set; } = string.Empty;
+        public string? PrincipioAtivo { get; set; }
+        public GrupoQuimicoAntiparasitario? GrupoQuimico { get; set; }
+        public DateTime? DataAplicacao { get; set; } = DateTime.Today;
+        public string? DosagemAplicada { get; set; }
+        public int? CarenciaCarneDias { get; set; }
+        public int? CarenciaLeiteDias { get; set; }
         public string? Observacoes { get; set; }
     }
 }

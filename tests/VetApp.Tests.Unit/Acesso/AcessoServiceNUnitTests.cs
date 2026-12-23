@@ -616,6 +616,17 @@ public sealed class AcessoServiceNUnitTests
                 .ToDictionary(kv => kv.Key, kv => kv.Value);
             return Task.FromResult(Result.Success(dict));
         }
+
+        public Task<Result<IReadOnlyList<VetApp.Shared.Contracts.Vacinacao.CarenciaAtivaDto>>> ObterCarenciasAtivasAsync(
+            Guid animalId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success<IReadOnlyList<VetApp.Shared.Contracts.Vacinacao.CarenciaAtivaDto>>([]));
+
+        public Task<Result<IReadOnlyDictionary<Guid, VetApp.Shared.Contracts.Vacinacao.ResumoCarenciasAnimalDto>>> ObterResumosCarenciasAnimaisAsync(
+            IReadOnlyCollection<Guid> animalIds,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success<IReadOnlyDictionary<Guid, VetApp.Shared.Contracts.Vacinacao.ResumoCarenciasAnimalDto>>(
+                new Dictionary<Guid, VetApp.Shared.Contracts.Vacinacao.ResumoCarenciasAnimalDto>()));
     }
 
     private sealed class StubAtendimentoClinicoModuleApi : IAtendimentoClinicoModuleApi
