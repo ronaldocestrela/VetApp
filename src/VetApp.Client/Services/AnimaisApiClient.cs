@@ -370,13 +370,13 @@ public sealed class AnimaisApiClient : IAnimaisApiClient
     }
 
     /// <summary>
-    /// Realiza download autenticado de um documento sanitário oficial.
+    /// Realiza download autenticado de um documento sanitário oficial preservando o tipo MIME original.
     /// </summary>
     /// <param name="animalId">Identificador único do animal.</param>
     /// <param name="documentoId">Identificador único do documento.</param>
     /// <param name="cancellationToken">Token de cancelamento.</param>
-    /// <returns><see cref="Result{T}"/> com os bytes e o nome original do arquivo.</returns>
-    public async Task<Result<(byte[] Conteudo, string NomeArquivo)>> BaixarDocumentoOficialAsync(
+    /// <returns><see cref="Result{T}"/> com os bytes, nome original e tipo MIME (<c>Content-Type</c>) do arquivo.</returns>
+    public async Task<Result<(byte[] Conteudo, string NomeArquivo, string ContentType)>> BaixarDocumentoOficialAsync(
         Guid animalId,
         Guid documentoId,
         CancellationToken cancellationToken = default)
@@ -384,14 +384,15 @@ public sealed class AnimaisApiClient : IAnimaisApiClient
         var response = await _httpClient.GetAsync($"api/v1/animais/{animalId}/documentos-oficiais/{documentoId}/download", cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
-            return Result.Failure<(byte[], string)>(await ApiErrorReader.LerErroHttpAsync(response, cancellationToken));
+            return Result.Failure<(byte[], string, string)>(await ApiErrorReader.LerErroHttpAsync(response, cancellationToken));
         }
 
         var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken);
+        var contentType = response.Content.Headers.ContentType?.MediaType ?? "application/octet-stream";
         var nomeArquivo = response.Content.Headers.ContentDisposition?.FileNameStar
             ?? response.Content.Headers.ContentDisposition?.FileName?.Trim('"')
-            ?? $"documento-{documentoId:N}.pdf";
-        return Result.Success((bytes, nomeArquivo));
+            ?? $"documento-{documentoId:N}";
+        return Result.Success((bytes, nomeArquivo, contentType));
     }
 
     /// <summary>
@@ -432,6 +433,29 @@ public sealed class AnimaisApiClient : IAnimaisApiClient
         return dto is null
             ? Result.Failure<ResumoGtaAnimalDto>(Error.Failure("Animais.RespostaVazia", "Não foi possível carregar o resumo de GTA."))
             : Result.Success(dto);
+    }
+
+    /// <summary>
+    /// Baixa o documento PDF consolidado do resumo para emissão de GTA.
+    /// </summary>
+    /// <param name="animalId">Identificador único do animal.</param>
+    /// <param name="cancellationToken">Token de cancelamento.</param>
+    /// <returns><see cref="Result{T}"/> com os bytes do PDF e o nome sugerido do arquivo.</returns>
+    public async Task<Result<(byte[] Conteudo, string NomeArquivo)>> BaixarResumoGtaPdfAsync(
+        Guid animalId,
+        CancellationToken cancellationToken = default)
+    {
+        var response = await _httpClient.GetAsync($"api/v1/animais/{animalId}/resumo-gta/pdf", cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return Result.Failure<(byte[], string)>(await ApiErrorReader.LerErroHttpAsync(response, cancellationToken));
+        }
+
+        var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken);
+        var nomeArquivo = response.Content.Headers.ContentDisposition?.FileNameStar
+            ?? response.Content.Headers.ContentDisposition?.FileName?.Trim('"')
+            ?? $"resumo-gta-{animalId:N}.pdf";
+        return Result.Success((bytes, nomeArquivo));
     }
 
     /// <summary>

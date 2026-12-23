@@ -201,6 +201,15 @@ public static class AnimaisEndpoints
             .Produces<ProblemDetails>(StatusCodes.Status403Forbidden)
             .Produces<ProblemDetails>(StatusCodes.Status404NotFound);
 
+        group.MapGet("/{id:guid}/resumo-gta/pdf", ObterResumoGtaPdfAsync)
+            .RequireAuthorization(policy => policy.RequireRole(VetAppRoles.Proprietario, VetAppRoles.Veterinario))
+            .WithName("ExportarResumoGtaAnimalPdf")
+            .WithSummary("Exporta em PDF o resumo consolidado do animal para conferência e preenchimento da GTA.")
+            .WithDescription("Gera um arquivo PDF A4 (QuestPDF) contendo dados da propriedade, identificadores físicos, exames oficiais, vacinas vigentes, carências e pendências de GTA.")
+            .Produces(StatusCodes.Status200OK, contentType: "application/pdf")
+            .Produces<ProblemDetails>(StatusCodes.Status403Forbidden)
+            .Produces<ProblemDetails>(StatusCodes.Status404NotFound);
+
         group.MapGet("/{id:guid}/pedigree", ObterPedigreeAsync)
             .RequireAuthorization(policy => policy.RequireRole(VetAppRoles.Proprietario, VetAppRoles.Veterinario))
             .WithName("ObterPedigreeAnimal")
@@ -483,20 +492,34 @@ public static class AnimaisEndpoints
                 statusCode: StatusCodes.Status400BadRequest);
         }
 
-        if (!Enum.TryParse<TipoDocumentoSanitarioOficial>(form["tipo"], ignoreCase: true, out var tipo))
+        const long maxDocumentoBytes = 10 * 1024 * 1024;
+        if (arquivo.Length > maxDocumentoBytes)
+        {
+            return Results.Problem(
+                title: "Arquivo excede o limite permitido",
+                detail: "O documento sanitário oficial deve ter no máximo 10 MB.",
+                statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        if (!Enum.TryParse<TipoDocumentoSanitarioOficial>(form["tipo"], ignoreCase: true, out var tipo)
+            || !Enum.IsDefined(tipo))
         {
             return Results.Problem(title: "Tipo inválido", detail: "Informe um tipo de documento sanitário válido.", statusCode: StatusCodes.Status400BadRequest);
         }
 
-        if (!DateOnly.TryParse(form["dataEmissao"], out var dataEmissao))
+        var dataEmissaoRaw = form["dataEmissao"].ToString();
+        if (!DateOnly.TryParseExact(dataEmissaoRaw, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var dataEmissao)
+            && !DateOnly.TryParse(dataEmissaoRaw, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out dataEmissao))
         {
             return Results.Problem(title: "Data de emissão inválida", detail: "Informe a data de emissão no formato YYYY-MM-DD.", statusCode: StatusCodes.Status400BadRequest);
         }
 
         DateOnly? dataValidade = null;
-        if (!string.IsNullOrWhiteSpace(form["dataValidade"]))
+        var dataValidadeRaw = form["dataValidade"].ToString();
+        if (!string.IsNullOrWhiteSpace(dataValidadeRaw))
         {
-            if (!DateOnly.TryParse(form["dataValidade"], out var validadeParsed))
+            if (!DateOnly.TryParseExact(dataValidadeRaw, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var validadeParsed)
+                && !DateOnly.TryParse(dataValidadeRaw, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out validadeParsed))
             {
                 return Results.Problem(title: "Data de validade inválida", detail: "Informe a data de validade no formato YYYY-MM-DD.", statusCode: StatusCodes.Status400BadRequest);
             }
@@ -504,9 +527,18 @@ public static class AnimaisEndpoints
             dataValidade = validadeParsed;
         }
 
-        var resultado = Enum.TryParse<ResultadoExameOficial>(form["resultado"], ignoreCase: true, out var resultadoParsed)
-            ? resultadoParsed
-            : ResultadoExameOficial.NaoAplicavel;
+        var resultado = ResultadoExameOficial.NaoAplicavel;
+        var resultadoRaw = form["resultado"].ToString();
+        if (!string.IsNullOrWhiteSpace(resultadoRaw))
+        {
+            if (!Enum.TryParse<ResultadoExameOficial>(resultadoRaw, ignoreCase: true, out var resultadoParsed)
+                || !Enum.IsDefined(resultadoParsed))
+            {
+                return Results.Problem(title: "Resultado inválido", detail: "Informe um resultado válido (Negativo, Positivo ou NaoAplicavel).", statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            resultado = resultadoParsed;
+        }
 
         await using var ms = new MemoryStream();
         await arquivo.CopyToAsync(ms, cancellationToken);
@@ -600,6 +632,24 @@ public static class AnimaisEndpoints
 
         var result = await documentoService.ObterResumoGtaAsync(id, usuario.Value.UserId, usuario.Value.Role, cancellationToken);
         return result.ToHttpResult();
+    }
+
+    private static async Task<IResult> ObterResumoGtaPdfAsync(
+        Guid id,
+        ClaimsPrincipal user,
+        IDocumentoSanitarioOficialService documentoService,
+        CancellationToken cancellationToken)
+    {
+        var usuario = user.ExtrairUsuarioAutenticado();
+        if (usuario.IsFailure)
+        {
+            return usuario.ToHttpResult();
+        }
+
+        var result = await documentoService.GerarResumoGtaPdfAsync(id, usuario.Value.UserId, usuario.Value.Role, cancellationToken);
+        return result.IsSuccess
+            ? Results.File(result.Value.Conteudo, result.Value.ContentType, result.Value.NomeArquivo)
+            : result.ToHttpResult();
     }
 
     private static async Task<IResult> ObterPedigreeAsync(

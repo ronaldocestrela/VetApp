@@ -139,6 +139,73 @@ public sealed class Fase4RastreabilidadePedigreeReproducaoIntegrationTests
         Assert.Equal(HttpStatusCode.BadRequest, cicloResp.StatusCode);
     }
 
+    [Fact]
+    public async Task DocumentosOficiais_UploadImagemDownloadMimeValidacoesEResumoGtaPdf_DeveFuncionarCorretamente()
+    {
+        await using var factory = new VetAppWebApplicationFactory();
+        using var clientProp = factory.CreateClient();
+
+        var authProp = await RegistrarProprietarioAsync(clientProp, "produtor.doc42@vetapp.com");
+        clientProp.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", authProp.AccessToken);
+
+        var equino = await CriarAnimalAsync(clientProp, new CriarAnimalRequest(
+            "Alazão Real", EspecieAnimal.Equino, "Quarto de Milha", 48, 158m, 480m, "Pasto", "Baia"));
+
+        var hoje = DateOnly.FromDateTime(DateTime.UtcNow);
+
+        // 1. Upload de imagem PNG válida deve preservar Content-Type image/png no download
+        byte[] pngMinimo = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D];
+        using (var contentImg = new MultipartFormDataContent())
+        {
+            contentImg.Add(new StringContent(TipoDocumentoSanitarioOficial.ExameAie.ToString()), "tipo");
+            contentImg.Add(new StringContent("AIE-IMG-01"), "numeroDocumento");
+            contentImg.Add(new StringContent("LabEqui GO"), "laboratorioOrgaoEmissor");
+            contentImg.Add(new StringContent(hoje.ToString("yyyy-MM-dd")), "dataEmissao");
+            contentImg.Add(new StringContent(hoje.AddDays(60).ToString("yyyy-MM-dd")), "dataValidade");
+            contentImg.Add(new StringContent(ResultadoExameOficial.Negativo.ToString()), "resultado");
+
+            var fileContent = new ByteArrayContent(pngMinimo);
+            fileContent.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+            contentImg.Add(fileContent, "arquivo", "laudo-aie.png");
+
+            var uploadResp = await clientProp.PostAsync($"/api/v1/animais/{equino.Id}/documentos-oficiais", contentImg);
+            Assert.Equal(HttpStatusCode.Created, uploadResp.StatusCode);
+            var doc = await uploadResp.Content.ReadFromJsonAsync<DocumentoSanitarioOficialDto>();
+            Assert.NotNull(doc);
+            Assert.Equal("image/png", doc.ContentType);
+
+            var downloadResp = await clientProp.GetAsync($"/api/v1/animais/{equino.Id}/documentos-oficiais/{doc.Id}/download");
+            Assert.Equal(HttpStatusCode.OK, downloadResp.StatusCode);
+            Assert.Equal("image/png", downloadResp.Content.Headers.ContentType?.MediaType);
+            Assert.Equal(pngMinimo, await downloadResp.Content.ReadAsByteArrayAsync());
+        }
+
+        // 2. Resultado inválido no multipart deve retornar 400 Bad Request (não fazer fallback silencioso)
+        using (var contentInvalido = new MultipartFormDataContent())
+        {
+            contentInvalido.Add(new StringContent(TipoDocumentoSanitarioOficial.ExameMormo.ToString()), "tipo");
+            contentInvalido.Add(new StringContent("MORMO-INV"), "numeroDocumento");
+            contentInvalido.Add(new StringContent("Lab"), "laboratorioOrgaoEmissor");
+            contentInvalido.Add(new StringContent(hoje.ToString("yyyy-MM-dd")), "dataEmissao");
+            contentInvalido.Add(new StringContent("ValorInexistente"), "resultado");
+
+            var fileContent = new ByteArrayContent("%PDF-1.4"u8.ToArray());
+            fileContent.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
+            contentInvalido.Add(fileContent, "arquivo", "mormo.pdf");
+
+            var respInvalido = await clientProp.PostAsync($"/api/v1/animais/{equino.Id}/documentos-oficiais", contentInvalido);
+            Assert.Equal(HttpStatusCode.BadRequest, respInvalido.StatusCode);
+        }
+
+        // 3. Exportação do Resumo GTA em PDF deve retornar 200 OK com application/pdf
+        var gtaPdfResp = await clientProp.GetAsync($"/api/v1/animais/{equino.Id}/resumo-gta/pdf");
+        Assert.Equal(HttpStatusCode.OK, gtaPdfResp.StatusCode);
+        Assert.Equal("application/pdf", gtaPdfResp.Content.Headers.ContentType?.MediaType);
+        var pdfBytes = await gtaPdfResp.Content.ReadAsByteArrayAsync();
+        Assert.True(pdfBytes.Length > 100);
+        Assert.Equal("%PDF-", System.Text.Encoding.ASCII.GetString(pdfBytes, 0, 5));
+    }
+
     private static async Task UploadDocumentoOficialAsync(
         HttpClient client,
         Guid animalId,

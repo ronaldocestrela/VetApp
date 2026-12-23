@@ -92,4 +92,19 @@ public interface IDocumentoSanitarioOficialService
         Guid usuarioId,
         string role,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Gera um documento PDF (QuestPDF) consolidado com os dados do proprietário, identificadores, exames oficiais,
+    /// vacinas vigentes, carências e checklist de pendências para preenchimento da GTA.
+    /// </summary>
+    /// <param name="animalId">Identificador único do animal.</param>
+    /// <param name="usuarioId">Identificador do usuário autenticado.</param>
+    /// <param name="role">Role do usuário autenticado.</param>
+    /// <param name="cancellationToken">Token de cancelamento.</param>
+    /// <returns><see cref="Result{T}"/> com o <see cref="ResumoGtaPdfDto"/> gerado.</returns>
+    Task<Result<ResumoGtaPdfDto>> GerarResumoGtaPdfAsync(
+        Guid animalId,
+        Guid usuarioId,
+        string role,
+        CancellationToken cancellationToken = default);
 }

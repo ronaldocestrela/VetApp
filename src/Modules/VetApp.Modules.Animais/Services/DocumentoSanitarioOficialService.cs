@@ -1,4 +1,7 @@
 using Microsoft.EntityFrameworkCore;
+using QuestPDF.Fluent;
+using QuestPDF.Helpers;
+using QuestPDF.Infrastructure;
 using VetApp.Modules.Animais.Data;
 using VetApp.Modules.Animais.Data.Entities;
 using VetApp.Modules.Animais.Validation;
@@ -23,6 +26,11 @@ public sealed class DocumentoSanitarioOficialService : IDocumentoSanitarioOficia
     ];
 
     private const long TamanhoMaximoDocumentoBytes = 10 * 1024 * 1024; // 10 MB
+
+    static DocumentoSanitarioOficialService()
+    {
+        QuestPDF.Settings.License = LicenseType.Community;
+    }
 
     private readonly AnimaisDbContext _dbContext;
     private readonly RastreabilidadeService _rastreabilidadeService;
@@ -132,7 +140,16 @@ public sealed class DocumentoSanitarioOficialService : IDocumentoSanitarioOficia
         };
 
         _dbContext.DocumentosSanitariosOficiais.Add(entidade);
-        await _dbContext.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch
+        {
+            // Compensação: evita arquivo órfão no MinIO caso a persistência no banco falhe.
+            await _fileStorageService.DeleteAsync(uploadResult.Value.StorageKey, CancellationToken.None);
+            throw;
+        }
 
         var hoje = DateOnly.FromDateTime(agoraUtc);
         return Result.Success(MapearDto(entidade, hoje));
@@ -353,6 +370,240 @@ public sealed class DocumentoSanitarioOficialService : IDocumentoSanitarioOficia
             CarenciasAtivas: carenciasAtivas,
             Pendencias: pendencias));
     }
+
+    /// <inheritdoc />
+    public async Task<Result<ResumoGtaPdfDto>> GerarResumoGtaPdfAsync(
+        Guid animalId,
+        Guid usuarioId,
+        string role,
+        CancellationToken cancellationToken = default)
+    {
+        var resumoResult = await ObterResumoGtaAsync(animalId, usuarioId, role, cancellationToken);
+        if (resumoResult.IsFailure)
+        {
+            return Result.Failure<ResumoGtaPdfDto>(resumoResult.Error);
+        }
+
+        var resumo = resumoResult.Value;
+        var geradoEmUtc = _timeProvider.GetUtcNow().UtcDateTime;
+
+        var pdfBytes = Document.Create(container =>
+        {
+            container.Page(page =>
+            {
+                page.Size(PageSizes.A4);
+                page.Margin(24);
+                page.DefaultTextStyle(x => x.FontSize(10));
+
+                page.Header().Column(col =>
+                {
+                    col.Item().Row(row =>
+                    {
+                        row.RelativeItem().Column(c =>
+                        {
+                            c.Item().Text("RESUMO CONSOLIDADO PARA EMISSÃO DE GTA").Bold().FontSize(14).FontColor(Colors.Green.Darken3);
+                            c.Item().Text($"VetPorte — Dossiê Sanitário e Documental • Gerado em {geradoEmUtc:dd/MM/yyyy HH:mm} UTC")
+                                .FontSize(8.5f).FontColor(Colors.Grey.Darken2);
+                        });
+                        row.ConstantItem(150).AlignRight().Element(e =>
+                        {
+                            var bg = resumo.AptoParaTransito ? Colors.Green.Lighten4 : Colors.Orange.Lighten4;
+                            var fg = resumo.AptoParaTransito ? Colors.Green.Darken3 : Colors.Orange.Darken4;
+                            var texto = resumo.AptoParaTransito ? "APTO PARA TRÂNSITO" : "COM PENDÊNCIAS";
+                            e.Background(bg).Padding(6).AlignCenter().Text(texto).Bold().FontSize(9).FontColor(fg);
+                        });
+                    });
+                    col.Item().PaddingTop(6).LineHorizontal(1).LineColor(Colors.Grey.Lighten1);
+                });
+
+                page.Content().PaddingVertical(10).Column(col =>
+                {
+                    col.Spacing(10);
+
+                    // 1. Dados do Animal e Propriedade
+                    col.Item().Border(1).BorderColor(Colors.Grey.Lighten2).Padding(8).Column(c =>
+                    {
+                        c.Spacing(3);
+                        c.Item().Text("1. Identificação do Animal e Propriedade").Bold().FontSize(11).FontColor(Colors.Green.Darken3);
+                        c.Item().Text($"Animal: {resumo.NomeAnimal} • Espécie: {resumo.Especie}" +
+                            (string.IsNullOrWhiteSpace(resumo.Raca) ? string.Empty : $" • Raça: {resumo.Raca}"));
+                        c.Item().Text($"Proprietário: {resumo.NomeProprietario}");
+                        var local = string.Join(" — ", new[]
+                        {
+                            resumo.NomePropriedade,
+                            string.Join("/", new[] { resumo.Cidade, resumo.Estado }.Where(s => !string.IsNullOrWhiteSpace(s)))
+                        }.Where(s => !string.IsNullOrWhiteSpace(s)));
+                        c.Item().Text($"Propriedade / Origem: {(string.IsNullOrWhiteSpace(local) ? "Não informada" : local)}");
+                    });
+
+                    // 2. Identificadores Físicos Ativos
+                    col.Item().Column(c =>
+                    {
+                        c.Spacing(3);
+                        c.Item().Text("2. Identificadores Físicos Ativos").Bold().FontSize(11).FontColor(Colors.Green.Darken3);
+                        if (resumo.IdentificadoresAtivos.Count == 0)
+                        {
+                            c.Item().Text("Nenhum identificador físico ativo cadastrado.").Italic().FontColor(Colors.Grey.Darken1);
+                        }
+                        else
+                        {
+                            foreach (var idItem in resumo.IdentificadoresAtivos)
+                            {
+                                c.Item().Text($"• {idItem.Tipo}: {idItem.Codigo}");
+                            }
+                        }
+                    });
+
+                    // 3. Documentos Sanitários Oficiais
+                    col.Item().Column(c =>
+                    {
+                        c.Spacing(4);
+                        c.Item().Text("3. Documentos Sanitários Oficiais (Mormo, AIE, Certificados, GTA)").Bold().FontSize(11).FontColor(Colors.Green.Darken3);
+                        if (resumo.DocumentosOficiais.Count == 0)
+                        {
+                            c.Item().Text("Nenhum documento oficial anexado.").Italic().FontColor(Colors.Grey.Darken1);
+                        }
+                        else
+                        {
+                            c.Item().Table(table =>
+                            {
+                                table.ColumnsDefinition(columns =>
+                                {
+                                    columns.RelativeColumn(2);
+                                    columns.RelativeColumn(2);
+                                    columns.RelativeColumn(3);
+                                    columns.RelativeColumn(1.5f);
+                                    columns.RelativeColumn(2);
+                                });
+                                table.Header(header =>
+                                {
+                                    header.Cell().Background(Colors.Grey.Lighten3).Padding(4).Text("Tipo").Bold().FontSize(9);
+                                    header.Cell().Background(Colors.Grey.Lighten3).Padding(4).Text("Número").Bold().FontSize(9);
+                                    header.Cell().Background(Colors.Grey.Lighten3).Padding(4).Text("Emissor").Bold().FontSize(9);
+                                    header.Cell().Background(Colors.Grey.Lighten3).Padding(4).Text("Resultado").Bold().FontSize(9);
+                                    header.Cell().Background(Colors.Grey.Lighten3).Padding(4).Text("Validade").Bold().FontSize(9);
+                                });
+                                foreach (var d in resumo.DocumentosOficiais)
+                                {
+                                    table.Cell().BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten2).Padding(4).Text(FormatarTipoDocumento(d.Tipo)).FontSize(9);
+                                    table.Cell().BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten2).Padding(4).Text(d.NumeroDocumento).FontSize(9);
+                                    table.Cell().BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten2).Padding(4).Text(d.LaboratorioOrgaoEmissor).FontSize(9);
+                                    table.Cell().BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten2).Padding(4).Text(FormatarResultado(d.Resultado)).FontSize(9);
+                                    var valTexto = d.DataValidade.HasValue
+                                        ? $"{d.DataValidade.Value:dd/MM/yyyy} ({FormatarStatusValidade(d.StatusValidade)})"
+                                        : "Sem validade";
+                                    table.Cell().BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten2).Padding(4).Text(valTexto).FontSize(9);
+                                }
+                            });
+                        }
+                    });
+
+                    // 4. Vacinas Vigentes
+                    col.Item().Column(c =>
+                    {
+                        c.Spacing(3);
+                        c.Item().Text("4. Vacinas Vigentes").Bold().FontSize(11).FontColor(Colors.Green.Darken3);
+                        if (resumo.VacinasVigentes.Count == 0)
+                        {
+                            c.Item().Text("Nenhuma vacina vigente registrada.").Italic().FontColor(Colors.Grey.Darken1);
+                        }
+                        else
+                        {
+                            foreach (var v in resumo.VacinasVigentes)
+                            {
+                                var reforco = v.ProximaDose.HasValue ? $" • Próx. dose: {v.ProximaDose.Value:dd/MM/yyyy}" : string.Empty;
+                                c.Item().Text($"• {v.NomeProduto} — Aplicada em {v.DataAplicacao:dd/MM/yyyy}{reforco}");
+                            }
+                        }
+                    });
+
+                    // 5. Carências Medicamentosas Ativas
+                    if (resumo.CarenciasAtivas.Count > 0)
+                    {
+                        col.Item().Column(c =>
+                        {
+                            c.Spacing(3);
+                            c.Item().Text("5. Carências Medicamentosas Ativas").Bold().FontSize(11).FontColor(Colors.Orange.Darken4);
+                            foreach (var car in resumo.CarenciasAtivas)
+                            {
+                                var detalhes = new List<string>();
+                                if (car.DataLiberacaoCarne.HasValue) detalhes.Add($"Carne: até {car.DataLiberacaoCarne.Value:dd/MM/yyyy}");
+                                if (car.DataLiberacaoLeite.HasValue) detalhes.Add($"Leite: até {car.DataLiberacaoLeite.Value:dd/MM/yyyy}");
+                                c.Item().Text($"• {car.NomeProduto} ({string.Join(" | ", detalhes)})");
+                            }
+                        });
+                    }
+
+                    // 6. Checklist de Pendências GTA
+                    col.Item().Column(c =>
+                    {
+                        c.Spacing(3);
+                        c.Item().Text("Checklist de Pendências para GTA").Bold().FontSize(11).FontColor(Colors.Green.Darken3);
+                        if (resumo.Pendencias.Count == 0)
+                        {
+                            c.Item().Text("Nenhuma pendência identificada.").FontColor(Colors.Green.Darken3);
+                        }
+                        else
+                        {
+                            foreach (var p in resumo.Pendencias)
+                            {
+                                var tag = p.Impeditiva ? "[IMPEDITIVA] " : "[AVISO] ";
+                                var cor = p.Impeditiva ? Colors.Red.Darken2 : Colors.Orange.Darken3;
+                                c.Item().Text($"{tag}{p.Descricao}").FontColor(cor);
+                            }
+                        }
+                    });
+                });
+
+                page.Footer().AlignCenter().Text(text =>
+                {
+                    text.Span("Documento auxiliar gerado pelo VetPorte para conferência e preenchimento da Guia de Trânsito Animal (GTA). Página ");
+                    text.CurrentPageNumber();
+                    text.Span(" de ");
+                    text.TotalPages();
+                });
+            });
+        }).GeneratePdf();
+
+        var nomeSeguro = string.Concat(resumo.NomeAnimal
+            .Trim()
+            .ToLowerInvariant()
+            .Select(ch => char.IsLetterOrDigit(ch) ? ch : '-'))
+            .Trim('-');
+        if (string.IsNullOrWhiteSpace(nomeSeguro))
+        {
+            nomeSeguro = animalId.ToString("N")[..8];
+        }
+
+        return Result.Success(new ResumoGtaPdfDto(
+            Conteudo: pdfBytes,
+            ContentType: "application/pdf",
+            NomeArquivo: $"resumo-gta-{nomeSeguro}.pdf"));
+    }
+
+    private static string FormatarTipoDocumento(TipoDocumentoSanitarioOficial tipo) => tipo switch
+    {
+        TipoDocumentoSanitarioOficial.ExameMormo => "Exame de Mormo",
+        TipoDocumentoSanitarioOficial.ExameAie => "Exame de AIE",
+        TipoDocumentoSanitarioOficial.CertificadoVacinacao => "Certificado de Vacinação",
+        TipoDocumentoSanitarioOficial.Gta => "GTA",
+        _ => "Outro"
+    };
+
+    private static string FormatarResultado(ResultadoExameOficial resultado) => resultado switch
+    {
+        ResultadoExameOficial.Negativo => "Negativo",
+        ResultadoExameOficial.Positivo => "Positivo",
+        _ => "Não aplicável"
+    };
+
+    private static string FormatarStatusValidade(StatusValidadeDocumentoOficial status) => status switch
+    {
+        StatusValidadeDocumentoOficial.Valido => "Válido",
+        StatusValidadeDocumentoOficial.Vencendo => "Vencendo",
+        StatusValidadeDocumentoOficial.Vencido => "Vencido",
+        _ => "Sem validade"
+    };
 
     private static DocumentoSanitarioOficialDto MapearDto(DocumentoSanitarioOficial entity, DateOnly hoje)
     {

@@ -519,17 +519,18 @@
             connectivityListeners.delete(id);
         },
 
-        async baixarOuCompartilharPdf(bytes, fileName, title) {
+        async baixarOuCompartilharArquivo(bytes, fileName, contentType, title) {
+            const mime = contentType && contentType.trim() ? contentType.trim() : 'application/octet-stream';
             const uint8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-            const blob = new Blob([uint8], { type: 'application/pdf' });
+            const blob = new Blob([uint8], { type: mime });
 
             // Tenta Web Share API (mobile Android/iOS) com fallback transparente para download.
             try {
                 if (typeof navigator.share === 'function' && typeof File === 'function') {
-                    const file = new File([blob], fileName, { type: 'application/pdf' });
+                    const file = new File([blob], fileName, { type: mime });
                     if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
                         await navigator.share({
-                            title: title || 'Ficha de Atendimento Clínico — VetPorte',
+                            title: title || 'Documento — VetPorte',
                             files: [file]
                         });
                         return 'shared';
@@ -539,7 +540,7 @@
                 if (err && err.name === 'AbortError') {
                     return 'cancelled';
                 }
-                console.warn('VetApp PDF: Web Share indisponível, executando download direto.', err);
+                console.warn('VetApp Arquivo: Web Share indisponível, executando download direto.', err);
             }
 
             const url = URL.createObjectURL(blob);
@@ -555,6 +556,14 @@
                 setTimeout(() => URL.revokeObjectURL(url), 1000);
             }
             return 'downloaded';
+        },
+
+        async baixarOuCompartilharPdf(bytes, fileName, title) {
+            return await this.baixarOuCompartilharArquivo(
+                bytes,
+                fileName,
+                'application/pdf',
+                title || 'Ficha de Atendimento Clínico — VetPorte');
         },
 
         async compartilharPdfWhatsApp(bytes, fileName, title, textoWhatsapp) {

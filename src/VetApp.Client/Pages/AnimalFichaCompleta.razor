@@ -5,6 +5,7 @@
 @inject IJSRuntime JSRuntime
 @inject NavigationManager NavigationManager
 @inject NotificationService NotificationService
+@inject DialogService DialogService
 
 <PageTitle>@(_animal?.Nome ?? "Ficha do Animal") — VetPorte</PageTitle>
 
@@ -148,20 +149,104 @@
                                     : "Existem pendências sanitárias/documentais antes da emissão da GTA.")
                             </RadzenAlert>
 
-                            @if (_resumoGta.Pendencias.Count > 0)
-                            {
-                                <RadzenCard>
-                                    <RadzenText TextStyle="TextStyle.Subtitle1">Checklist de Pendências GTA</RadzenText>
-                                    <ul style="margin: 0.5rem 0 0; padding-left: 1.25rem;">
-                                        @foreach (var p in _resumoGta.Pendencias)
+                            <RadzenCard>
+                                <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap" Gap="0.5rem">
+                                    <RadzenText TextStyle="TextStyle.H6" style="margin: 0;">Dossiê Consolidado para GTA</RadzenText>
+                                    <RadzenButton Text="Exportar Resumo GTA (PDF)" Icon="picture_as_pdf"
+                                                  ButtonStyle="ButtonStyle.Secondary" Size="ButtonSize.Small"
+                                                  IsBusy="@_baixandoResumoGtaPdf"
+                                                  Click="@ExportarResumoGtaPdfAsync" />
+                                </RadzenStack>
+
+                                <RadzenRow Gap="0.75rem" class="rz-mt-2">
+                                    <RadzenColumn Size="12" SizeMD="6">
+                                        <div><strong>Proprietário:</strong> @_resumoGta.NomeProprietario</div>
+                                        <div>
+                                            <strong>Propriedade / Origem:</strong>
+                                            @(string.IsNullOrWhiteSpace(_resumoGta.NomePropriedade) ? "Não informada" : _resumoGta.NomePropriedade)
+                                            @if (!string.IsNullOrWhiteSpace(_resumoGta.Cidade) || !string.IsNullOrWhiteSpace(_resumoGta.Estado))
+                                            {
+                                                <span> (@_resumoGta.Cidade/@_resumoGta.Estado)</span>
+                                            }
+                                        </div>
+                                    </RadzenColumn>
+                                    <RadzenColumn Size="12" SizeMD="6">
+                                        <div>
+                                            <strong>Identificadores Ativos (@_resumoGta.IdentificadoresAtivos.Count):</strong>
+                                            @if (_resumoGta.IdentificadoresAtivos.Count == 0)
+                                            {
+                                                <span style="color: var(--vet-on-surface-variant);"> Nenhum cadastrado</span>
+                                            }
+                                            else
+                                            {
+                                                <div style="display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.25rem;">
+                                                    @foreach (var idItem in _resumoGta.IdentificadoresAtivos)
+                                                    {
+                                                        <RadzenBadge BadgeStyle="BadgeStyle.Info" Text="@($"{idItem.Tipo}: {idItem.Codigo}")" />
+                                                    }
+                                                </div>
+                                            }
+                                        </div>
+                                    </RadzenColumn>
+                                    <RadzenColumn Size="12" SizeMD="6">
+                                        <strong>Vacinas Vigentes (@_resumoGta.VacinasVigentes.Count)</strong>
+                                        @if (_resumoGta.VacinasVigentes.Count == 0)
                                         {
-                                            <li style="margin-bottom: 0.25rem;">
-                                                <strong>@(p.Impeditiva ? "[Impeditiva] " : "[Aviso] ")</strong>@p.Descricao
-                                            </li>
+                                            <div style="font-size: 0.85rem; color: var(--vet-on-surface-variant);">Nenhuma vacina vigente registrada.</div>
                                         }
-                                    </ul>
-                                </RadzenCard>
-                            }
+                                        else
+                                        {
+                                            <ul style="margin: 0.25rem 0 0; padding-left: 1.25rem; font-size: 0.9rem;">
+                                                @foreach (var v in _resumoGta.VacinasVigentes)
+                                                {
+                                                    <li>
+                                                        @v.NomeProduto — @v.DataAplicacao.ToString("dd/MM/yyyy")
+                                                        @(v.ProximaDose.HasValue ? $" (próx.: {v.ProximaDose.Value:dd/MM/yyyy})" : string.Empty)
+                                                    </li>
+                                                }
+                                            </ul>
+                                        }
+                                    </RadzenColumn>
+                                    <RadzenColumn Size="12" SizeMD="6">
+                                        <strong>Carências Ativas (@_resumoGta.CarenciasAtivas.Count)</strong>
+                                        @if (_resumoGta.CarenciasAtivas.Count == 0)
+                                        {
+                                            <div style="font-size: 0.85rem; color: var(--vet-on-surface-variant);">Nenhuma carência medicamentosa ativa.</div>
+                                        }
+                                        else
+                                        {
+                                            <ul style="margin: 0.25rem 0 0; padding-left: 1.25rem; font-size: 0.9rem;">
+                                                @foreach (var c in _resumoGta.CarenciasAtivas)
+                                                {
+                                                    <li>
+                                                        @c.NomeProduto
+                                                        @(c.DataLiberacaoCarne.HasValue ? $" • Carne até {c.DataLiberacaoCarne.Value:dd/MM/yyyy}" : string.Empty)
+                                                        @(c.DataLiberacaoLeite.HasValue ? $" • Leite até {c.DataLiberacaoLeite.Value:dd/MM/yyyy}" : string.Empty)
+                                                    </li>
+                                                }
+                                            </ul>
+                                        }
+                                    </RadzenColumn>
+                                </RadzenRow>
+
+                                @if (_resumoGta.Pendencias.Count > 0)
+                                {
+                                    <div class="rz-mt-3">
+                                        <RadzenText TextStyle="TextStyle.Subtitle1">Checklist de Pendências GTA</RadzenText>
+                                        <ul style="margin: 0.5rem 0 0; padding-left: 1.25rem;">
+                                            @foreach (var p in _resumoGta.Pendencias)
+                                            {
+                                                <li style="margin-bottom: 0.35rem;">
+                                                    <RadzenBadge BadgeStyle="@(p.Impeditiva ? BadgeStyle.Danger : BadgeStyle.Warning)"
+                                                                 Text="@(p.Impeditiva ? "Impeditiva" : "Aviso")"
+                                                                 Style="margin-right: 0.35rem;" />
+                                                    @p.Descricao
+                                                </li>
+                                            }
+                                        </ul>
+                                    </div>
+                                }
+                            </RadzenCard>
                         }
 
                         <RadzenCard>
@@ -198,7 +283,7 @@
                                     </RadzenFormField>
                                 </RadzenColumn>
                                 <RadzenColumn Size="12">
-                                    <InputFile OnChange="@AoSelecionarArquivoDocumentoAsync" accept=".pdf,image/png,image/jpeg,image/webp" />
+                                    <InputFile @key="_inputFileKey" OnChange="@AoSelecionarArquivoDocumentoAsync" accept=".pdf,image/png,image/jpeg,image/webp" />
                                     @if (!string.IsNullOrWhiteSpace(_arquivoSelecionadoNome))
                                     {
                                         <span style="margin-left: 0.5rem; font-size: 0.85rem;">Selecionado: @_arquivoSelecionadoNome</span>
@@ -221,13 +306,25 @@
                             {
                                 <RadzenDataGrid Data="@_documentos" TItem="DocumentoSanitarioOficialDto" AllowPaging="false">
                                     <Columns>
-                                        <RadzenDataGridColumn TItem="DocumentoSanitarioOficialDto" Property="Tipo" Title="Tipo" />
+                                        <RadzenDataGridColumn TItem="DocumentoSanitarioOficialDto" Title="Tipo">
+                                            <Template Context="d">
+                                                @FormatarTipoDocumento(d.Tipo)
+                                            </Template>
+                                        </RadzenDataGridColumn>
                                         <RadzenDataGridColumn TItem="DocumentoSanitarioOficialDto" Property="NumeroDocumento" Title="Número" />
                                         <RadzenDataGridColumn TItem="DocumentoSanitarioOficialDto" Property="LaboratorioOrgaoEmissor" Title="Emissor" />
-                                        <RadzenDataGridColumn TItem="DocumentoSanitarioOficialDto" Property="Resultado" Title="Resultado" />
+                                        <RadzenDataGridColumn TItem="DocumentoSanitarioOficialDto" Title="Resultado">
+                                            <Template Context="d">
+                                                @FormatarResultadoDocumento(d.Resultado)
+                                            </Template>
+                                        </RadzenDataGridColumn>
                                         <RadzenDataGridColumn TItem="DocumentoSanitarioOficialDto" Title="Validade">
                                             <Template Context="d">
-                                                @(d.DataValidade?.ToString("dd/MM/yyyy") ?? "Sem validade") (@d.StatusValidade)
+                                                <div style="display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap;">
+                                                    <span>@(d.DataValidade?.ToString("dd/MM/yyyy") ?? "Sem validade")</span>
+                                                    <RadzenBadge BadgeStyle="@ObterCorStatusValidade(d.StatusValidade)"
+                                                                 Text="@FormatarStatusValidade(d)" />
+                                                </div>
                                             </Template>
                                         </RadzenDataGridColumn>
                                         <RadzenDataGridColumn TItem="DocumentoSanitarioOficialDto" Title="Ações" Width="120px">
@@ -394,6 +491,8 @@
     private bool _salvandoIdentificador;
     private bool _baixandoQr;
     private bool _enviandoDocumento;
+    private bool _baixandoResumoGtaPdf;
+    private int _inputFileKey;
 
     private TipoIdentificadorFisico _novoTipoIdentificador = TipoIdentificadorFisico.BrincoVisual;
     private string _novoCodigoIdentificador = string.Empty;
@@ -551,12 +650,25 @@
     private async Task AoSelecionarArquivoDocumentoAsync(InputFileChangeEventArgs e)
     {
         var file = e.File;
-        await using var stream = file.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024);
-        using var ms = new MemoryStream();
-        await stream.CopyToAsync(ms);
-        _arquivoSelecionadoBytes = ms.ToArray();
-        _arquivoSelecionadoNome = file.Name;
-        _arquivoSelecionadoContentType = string.IsNullOrWhiteSpace(file.ContentType) ? "application/pdf" : file.ContentType;
+        try
+        {
+            await using var stream = file.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024);
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms);
+            _arquivoSelecionadoBytes = ms.ToArray();
+            _arquivoSelecionadoNome = file.Name;
+            _arquivoSelecionadoContentType = string.IsNullOrWhiteSpace(file.ContentType) ? "application/pdf" : file.ContentType;
+        }
+        catch (IOException)
+        {
+            _arquivoSelecionadoBytes = null;
+            _arquivoSelecionadoNome = null;
+            _arquivoSelecionadoContentType = null;
+            NotificationService.Notify(
+                NotificationSeverity.Warning,
+                "Arquivo muito grande",
+                "O documento sanitário oficial deve ter no máximo 10 MB.");
+        }
     }
 
     private async Task AnexarDocumentoAsync()
@@ -591,6 +703,8 @@
                 _docEmissor = string.Empty;
                 _arquivoSelecionadoBytes = null;
                 _arquivoSelecionadoNome = null;
+                _arquivoSelecionadoContentType = null;
+                _inputFileKey++;
                 NotificationService.Notify(NotificationSeverity.Success, "Documento anexado", "Arquivo salvo com segurança.");
                 await CarregarDadosAsync();
             }
@@ -611,10 +725,11 @@
         if (res.IsSuccess)
         {
             await JSRuntime.InvokeAsync<string>(
-                "vetAppOffline.baixarOuCompartilharPdf",
+                "vetAppOffline.baixarOuCompartilharArquivo",
                 res.Value.Conteudo,
                 res.Value.NomeArquivo,
-                $"{doc.Tipo} — {doc.NumeroDocumento}");
+                res.Value.ContentType,
+                $"{FormatarTipoDocumento(doc.Tipo)} — {doc.NumeroDocumento}");
         }
         else
         {
@@ -622,8 +737,43 @@
         }
     }
 
+    private async Task ExportarResumoGtaPdfAsync()
+    {
+        _baixandoResumoGtaPdf = true;
+        try
+        {
+            var res = await AnimaisApiClient.BaixarResumoGtaPdfAsync(AnimalId);
+            if (res.IsSuccess)
+            {
+                await JSRuntime.InvokeAsync<string>(
+                    "vetAppOffline.baixarOuCompartilharPdf",
+                    res.Value.Conteudo,
+                    res.Value.NomeArquivo,
+                    $"Resumo GTA — {_animal?.Nome}");
+            }
+            else
+            {
+                NotificationService.Notify(NotificationSeverity.Error, "Erro ao exportar PDF", res.Error.Message);
+            }
+        }
+        finally
+        {
+            _baixandoResumoGtaPdf = false;
+        }
+    }
+
     private async Task ExcluirDocumentoAsync(Guid documentoId)
     {
+        var confirmado = await DialogService.Confirm(
+            "Deseja realmente excluir este documento sanitário oficial? O arquivo também será removido do armazenamento.",
+            "Excluir documento oficial",
+            new ConfirmOptions { OkButtonText = "Excluir", CancelButtonText = "Cancelar" });
+
+        if (confirmado != true)
+        {
+            return;
+        }
+
         var res = await AnimaisApiClient.ExcluirDocumentoOficialAsync(AnimalId, documentoId);
         if (res.IsSuccess)
         {
@@ -635,6 +785,38 @@
             NotificationService.Notify(NotificationSeverity.Error, "Erro", res.Error.Message);
         }
     }
+
+    private static string FormatarTipoDocumento(TipoDocumentoSanitarioOficial tipo) => tipo switch
+    {
+        TipoDocumentoSanitarioOficial.ExameMormo => "Exame de Mormo",
+        TipoDocumentoSanitarioOficial.ExameAie => "Exame de AIE",
+        TipoDocumentoSanitarioOficial.CertificadoVacinacao => "Certificado de Vacinação",
+        TipoDocumentoSanitarioOficial.Gta => "GTA",
+        _ => "Outro"
+    };
+
+    private static string FormatarResultadoDocumento(ResultadoExameOficial resultado) => resultado switch
+    {
+        ResultadoExameOficial.Negativo => "Negativo",
+        ResultadoExameOficial.Positivo => "Positivo",
+        _ => "Não aplicável"
+    };
+
+    private static string FormatarStatusValidade(DocumentoSanitarioOficialDto doc) => doc.StatusValidade switch
+    {
+        StatusValidadeDocumentoOficial.Valido => doc.DiasParaVencimento.HasValue ? $"Válido ({doc.DiasParaVencimento}d)" : "Válido",
+        StatusValidadeDocumentoOficial.Vencendo => doc.DiasParaVencimento.HasValue ? $"Vencendo ({doc.DiasParaVencimento}d)" : "Vencendo",
+        StatusValidadeDocumentoOficial.Vencido => "Vencido",
+        _ => "Sem validade"
+    };
+
+    private static BadgeStyle ObterCorStatusValidade(StatusValidadeDocumentoOficial status) => status switch
+    {
+        StatusValidadeDocumentoOficial.Valido => BadgeStyle.Success,
+        StatusValidadeDocumentoOficial.Vencendo => BadgeStyle.Warning,
+        StatusValidadeDocumentoOficial.Vencido => BadgeStyle.Danger,
+        _ => BadgeStyle.Light
+    };
 
     private RenderFragment RenderizarNoPedigree(NoPedigreeDto no, string rotulo) => builder =>
     {

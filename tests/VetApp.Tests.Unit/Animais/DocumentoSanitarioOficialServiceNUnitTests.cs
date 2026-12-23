@@ -220,6 +220,100 @@ public sealed class DocumentoSanitarioOficialServiceNUnitTests
         Assert.That(resumoApto.Value.Pendencias.Any(p => p.Impeditiva), Is.False);
     }
 
+    [Test]
+    public async Task ObterResumoGtaAsync_ComExamePositivo_DeveSinalizarPendenciaImpeditiva()
+    {
+        var hoje = DateOnly.FromDateTime(DateTime.UtcNow);
+        await _service.AnexarDocumentoAsync(
+            _equinoId, _proprietarioId, VetAppRoles.Proprietario,
+            new CriarDocumentoSanitarioOficialRequest(TipoDocumentoSanitarioOficial.ExameAie, "AIE-POS", "Lab", hoje, hoje.AddDays(60), ResultadoExameOficial.Positivo),
+            "%PDF-1.4"u8.ToArray(), "aie-pos.pdf", "application/pdf");
+        await _service.AnexarDocumentoAsync(
+            _equinoId, _proprietarioId, VetAppRoles.Proprietario,
+            new CriarDocumentoSanitarioOficialRequest(TipoDocumentoSanitarioOficial.ExameMormo, "MORMO-OK", "Lab", hoje, hoje.AddDays(60), ResultadoExameOficial.Negativo),
+            "%PDF-1.4"u8.ToArray(), "mormo-ok.pdf", "application/pdf");
+
+        var resumo = await _service.ObterResumoGtaAsync(_equinoId, _proprietarioId, VetAppRoles.Proprietario);
+
+        Assert.That(resumo.IsSuccess, Is.True);
+        Assert.That(resumo.Value.AptoParaTransito, Is.False);
+        Assert.That(resumo.Value.Pendencias.Any(p => p.Codigo == "GTA.ExamePositivoRegistrado" && p.Impeditiva), Is.True);
+    }
+
+    [Test]
+    public async Task ObterResumoGtaAsync_ComCarenciaMedicamentosaAtiva_DeveSinalizarAvisoNaoImpeditivo()
+    {
+        var hoje = DateOnly.FromDateTime(DateTime.UtcNow);
+        _vacinacaoApi.AdicionarCarencia(new CarenciaAtivaDto(
+            Origem: "Medicamento",
+            RegistroId: Guid.NewGuid(),
+            AnimalId: _equinoId,
+            NomeProduto: "Oxitetraciclina LA",
+            PrincipioAtivo: "Oxitetraciclina",
+            DataAplicacao: hoje.AddDays(-2),
+            CarenciaCarneDias: 14,
+            DataLiberacaoCarne: hoje.AddDays(12),
+            DiasRestantesCarne: 12,
+            CarenciaLeiteDias: 7,
+            DataLiberacaoLeite: hoje.AddDays(5),
+            DiasRestantesLeite: 5));
+
+        await _service.AnexarDocumentoAsync(
+            _equinoId, _proprietarioId, VetAppRoles.Proprietario,
+            new CriarDocumentoSanitarioOficialRequest(TipoDocumentoSanitarioOficial.ExameAie, "AIE-OK", "Lab", hoje, hoje.AddDays(60), ResultadoExameOficial.Negativo),
+            "%PDF-1.4"u8.ToArray(), "aie.pdf", "application/pdf");
+        await _service.AnexarDocumentoAsync(
+            _equinoId, _proprietarioId, VetAppRoles.Proprietario,
+            new CriarDocumentoSanitarioOficialRequest(TipoDocumentoSanitarioOficial.ExameMormo, "MORMO-OK", "Lab", hoje, hoje.AddDays(60), ResultadoExameOficial.Negativo),
+            "%PDF-1.4"u8.ToArray(), "mormo.pdf", "application/pdf");
+
+        var resumo = await _service.ObterResumoGtaAsync(_equinoId, _proprietarioId, VetAppRoles.Proprietario);
+
+        Assert.That(resumo.IsSuccess, Is.True);
+        Assert.That(resumo.Value.AptoParaTransito, Is.True);
+        Assert.That(resumo.Value.Pendencias.Any(p => p.Codigo == "GTA.CarenciaMedicamentosaAtiva" && !p.Impeditiva), Is.True);
+    }
+
+    [Test]
+    public async Task VeterinarioSomenteLeitura_DevePoderListarBaixarEConsultarGta_MasNaoExcluir()
+    {
+        var hoje = DateOnly.FromDateTime(DateTime.UtcNow);
+        var upload = await _service.AnexarDocumentoAsync(
+            _equinoId, _proprietarioId, VetAppRoles.Proprietario,
+            new CriarDocumentoSanitarioOficialRequest(TipoDocumentoSanitarioOficial.ExameAie, "AIE-RO", "Lab", hoje, hoje.AddDays(60), ResultadoExameOficial.Negativo),
+            "%PDF-1.4"u8.ToArray(), "aie-ro.pdf", "application/pdf");
+        Assert.That(upload.IsSuccess, Is.True);
+
+        var listar = await _service.ListarDocumentosAsync(_equinoId, _vetLeituraId, VetAppRoles.Veterinario);
+        var baixar = await _service.BaixarDocumentoAsync(_equinoId, upload.Value.Id, _vetLeituraId, VetAppRoles.Veterinario);
+        var gta = await _service.ObterResumoGtaAsync(_equinoId, _vetLeituraId, VetAppRoles.Veterinario);
+        var excluir = await _service.ExcluirDocumentoAsync(_equinoId, upload.Value.Id, _vetLeituraId, VetAppRoles.Veterinario);
+
+        Assert.That(listar.IsSuccess, Is.True);
+        Assert.That(baixar.IsSuccess, Is.True);
+        Assert.That(gta.IsSuccess, Is.True);
+        Assert.That(excluir.IsFailure, Is.True);
+        Assert.That(excluir.Error.Type, Is.EqualTo(ErrorType.Forbidden));
+    }
+
+    [Test]
+    public async Task GerarResumoGtaPdfAsync_DeveGerarArquivoPdfValido()
+    {
+        var hoje = DateOnly.FromDateTime(DateTime.UtcNow);
+        await _service.AnexarDocumentoAsync(
+            _equinoId, _proprietarioId, VetAppRoles.Proprietario,
+            new CriarDocumentoSanitarioOficialRequest(TipoDocumentoSanitarioOficial.ExameAie, "AIE-PDF", "Lab", hoje, hoje.AddDays(60), ResultadoExameOficial.Negativo),
+            "%PDF-1.4"u8.ToArray(), "aie.pdf", "application/pdf");
+
+        var pdfResult = await _service.GerarResumoGtaPdfAsync(_equinoId, _proprietarioId, VetAppRoles.Proprietario);
+
+        Assert.That(pdfResult.IsSuccess, Is.True);
+        Assert.That(pdfResult.Value.ContentType, Is.EqualTo("application/pdf"));
+        Assert.That(pdfResult.Value.NomeArquivo, Does.EndWith(".pdf"));
+        Assert.That(pdfResult.Value.Conteudo.Length, Is.GreaterThan(100));
+        Assert.That(System.Text.Encoding.ASCII.GetString(pdfResult.Value.Conteudo, 0, 5), Is.EqualTo("%PDF-"));
+    }
+
     private sealed class FakeFileStorageService : IFileStorageService
     {
         public Dictionary<string, (byte[] Bytes, string ContentType)> Arquivos { get; } = [];
@@ -318,11 +412,15 @@ public sealed class DocumentoSanitarioOficialServiceNUnitTests
 
     private sealed class FakeVacinacaoModuleApi : IVacinacaoModuleApi
     {
+        private readonly List<CarenciaAtivaDto> _carencias = [];
+
+        public void AdicionarCarencia(CarenciaAtivaDto carencia) => _carencias.Add(carencia);
+
         public Task<Result<IReadOnlyDictionary<Guid, ResumoSanitarioAnimalDto>>> ObterResumosSanitariosAnimaisAsync(IReadOnlyCollection<Guid> animalIds, CancellationToken cancellationToken = default) =>
             Task.FromResult(Result.Success<IReadOnlyDictionary<Guid, ResumoSanitarioAnimalDto>>(new Dictionary<Guid, ResumoSanitarioAnimalDto>()));
 
         public Task<Result<IReadOnlyList<CarenciaAtivaDto>>> ObterCarenciasAtivasAsync(Guid animalId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Result.Success<IReadOnlyList<CarenciaAtivaDto>>([]));
+            Task.FromResult(Result.Success<IReadOnlyList<CarenciaAtivaDto>>(_carencias.Where(c => c.AnimalId == animalId).ToList()));
 
         public Task<Result<IReadOnlyDictionary<Guid, ResumoCarenciasAnimalDto>>> ObterResumosCarenciasAnimaisAsync(IReadOnlyCollection<Guid> animalIds, CancellationToken cancellationToken = default) =>
             Task.FromResult(Result.Success<IReadOnlyDictionary<Guid, ResumoCarenciasAnimalDto>>(new Dictionary<Guid, ResumoCarenciasAnimalDto>()));

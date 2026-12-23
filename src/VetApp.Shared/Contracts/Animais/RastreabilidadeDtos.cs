@@ -164,6 +164,17 @@ public sealed record ResumoGtaAnimalDto(
     IReadOnlyList<PendenciaGtaDto> Pendencias);
 
 /// <summary>
+/// Arquivo PDF gerado contendo o resumo consolidado para conferência e preenchimento da Guia de Trânsito Animal (GTA).
+/// </summary>
+/// <param name="Conteudo">Bytes do arquivo PDF gerado.</param>
+/// <param name="ContentType">Tipo MIME do arquivo (<c>application/pdf</c>).</param>
+/// <param name="NomeArquivo">Nome sugerido para download do PDF.</param>
+public sealed record ResumoGtaPdfDto(
+    byte[] Conteudo,
+    string ContentType,
+    string NomeArquivo);
+
+/// <summary>
 /// Nó recursivo representando um animal (cadastrado ou ancestral externo) na árvore genealógica (pedigree).
 /// </summary>
 /// <param name="AnimalId">Identificador do animal cadastrado no sistema, ou <see langword="null"/> quando for ancestral externo informado apenas por nome.</param>
