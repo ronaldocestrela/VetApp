@@ -118,4 +118,25 @@ public sealed class PdfDownloadService
 
         return Result.Success(modo);
     }
+
+    /// <summary>
+    /// Inicia o download local de um arquivo arbitrário (ex.: calendário <c>.ics</c>) no navegador via JS Interop.
+    /// </summary>
+    /// <param name="conteudo">Bytes do arquivo.</param>
+    /// <param name="nomeArquivo">Nome sugerido para download.</param>
+    /// <param name="contentType">Tipo MIME do arquivo.</param>
+    /// <param name="cancellationToken">Token de cancelamento.</param>
+    public async Task BaixarArquivoAsync(
+        byte[] conteudo,
+        string nomeArquivo,
+        string contentType = "application/octet-stream",
+        CancellationToken cancellationToken = default)
+    {
+        await _jsRuntime.InvokeVoidAsync(
+            "vetAppOffline.baixarOuCompartilharPdf",
+            cancellationToken,
+            conteudo,
+            nomeArquivo,
+            nomeArquivo);
+    }
 }

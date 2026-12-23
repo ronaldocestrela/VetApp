@@ -308,6 +308,12 @@ public sealed class DocumentoSanitarioOficialServiceNUnitTests
 
         public Task<Result<string?>> ObterAssinaturaStorageKeyAsync(Guid veterinarioId, CancellationToken cancellationToken = default) =>
             Task.FromResult(Result.Success<string?>(null));
+
+        public Task<Result<VetApp.Shared.Contracts.Financeiro.DadosPixVeterinarioDto?>> ObterDadosPixVeterinarioAsync(Guid veterinarioId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success<VetApp.Shared.Contracts.Financeiro.DadosPixVeterinarioDto?>(null));
+
+        public Task<Result<StatusPlano>> ObterStatusPlanoEfetivoAsync(Guid userId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success(StatusPlano.Trial));
     }
 
     private sealed class FakeVacinacaoModuleApi : IVacinacaoModuleApi

@@ -183,6 +183,12 @@ namespace VetApp.Modules.Identidade.Data.Migrations
                     b.Property<DateTimeOffset>("DataCriacaoUtc")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<DateTime>("DataFimTrialUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("DataInicioTrialUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("Email")
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
@@ -220,6 +226,11 @@ namespace VetApp.Modules.Identidade.Data.Migrations
 
                     b.Property<string>("SecurityStamp")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("StatusPlano")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
 
                     b.Property<string>("Telefone")
                         .IsRequired()
@@ -298,10 +309,22 @@ namespace VetApp.Modules.Identidade.Data.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<string>("ChavePix")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("CidadePix")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
                     b.Property<string>("Crmv")
                         .IsRequired()
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("NomeBeneficiarioPix")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
 
                     b.Property<string>("UfCrmv")
                         .IsRequired()

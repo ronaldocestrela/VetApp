@@ -598,6 +598,16 @@ public sealed class VacinacaoServiceNUnitTests
             Guid veterinarioId,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(Result.Success<string?>(null));
+
+        public Task<Result<VetApp.Shared.Contracts.Financeiro.DadosPixVeterinarioDto?>> ObterDadosPixVeterinarioAsync(
+            Guid veterinarioId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success<VetApp.Shared.Contracts.Financeiro.DadosPixVeterinarioDto?>(null));
+
+        public Task<Result<StatusPlano>> ObterStatusPlanoEfetivoAsync(
+            Guid userId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success(StatusPlano.Trial));
     }
 
     private sealed class StubAcessoModuleApi : IAcessoModuleApi

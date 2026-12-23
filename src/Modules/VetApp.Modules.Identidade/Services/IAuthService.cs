@@ -47,4 +47,16 @@ public interface IAuthService
     Task<Result<UsuarioMeDto>> ObterPerfilAtualAsync(
         Guid userId,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Atualiza os dados de recebimento via Pix no perfil do médico veterinário autenticado.
+    /// </summary>
+    /// <param name="veterinarioId">Identificador do médico veterinário autenticado.</param>
+    /// <param name="request">Chave Pix, nome do beneficiário e cidade opcional.</param>
+    /// <param name="cancellationToken">Token de cancelamento da operação.</param>
+    /// <returns><see cref="Result{T}"/> com o <see cref="VeterinarioPerfilDto"/> atualizado.</returns>
+    Task<Result<VeterinarioPerfilDto>> AtualizarDadosPixVeterinarioAsync(
+        Guid veterinarioId,
+        AtualizarDadosPixVeterinarioRequest request,
+        CancellationToken cancellationToken = default);
 }

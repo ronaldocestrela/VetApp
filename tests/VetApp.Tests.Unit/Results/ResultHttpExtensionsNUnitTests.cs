@@ -64,6 +64,7 @@ public sealed class ResultHttpExtensionsNUnitTests
     /// </summary>
     [TestCase(ErrorType.Validation, StatusCodes.Status400BadRequest)]
     [TestCase(ErrorType.Unauthorized, StatusCodes.Status401Unauthorized)]
+    [TestCase(ErrorType.PaymentRequired, StatusCodes.Status402PaymentRequired)]
     [TestCase(ErrorType.Forbidden, StatusCodes.Status403Forbidden)]
     [TestCase(ErrorType.NotFound, StatusCodes.Status404NotFound)]
     [TestCase(ErrorType.Conflict, StatusCodes.Status409Conflict)]

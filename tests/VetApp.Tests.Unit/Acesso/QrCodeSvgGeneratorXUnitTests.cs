@@ -50,12 +50,12 @@ public sealed class QrCodeSvgGeneratorXUnitTests
     }
 
     /// <summary>
-    /// Garante rejeição quando o texto excede 106 bytes UTF-8.
+    /// Garante rejeição quando o texto excede 287 bytes UTF-8 (limite da versão 12 Nível M).
     /// </summary>
     [Fact]
     public void GerarSvg_QuandoTextoExcedeLimite_DeveRetornarValidation()
     {
-        var textoGrande = new string('A', 120);
+        var textoGrande = new string('A', 300);
         var result = QrCodeSvgGenerator.GerarSvg(textoGrande);
 
         Assert.True(result.IsFailure);

@@ -4,14 +4,14 @@ using VetApp.Shared.Results;
 namespace VetApp.Shared.QrCode;
 
 /// <summary>
-/// Gerador nativo em C# de códigos QR (ISO/IEC 18004, modo Byte, correção de erro Nível M, versões 1 a 6)
+/// Gerador nativo em C# de códigos QR (ISO/IEC 18004, modo Byte, correção de erro Nível M, versões 1 a 12)
 /// em formato SVG, sem dependências externas e compatível com execução 100% offline no Blazor WebAssembly.
 /// </summary>
 public static class QrCodeSvgGenerator
 {
     private const int QuietZone = 4;
 
-    // Capacidade de codewords de dados (Nível M) para versões 1..6: (totalDataCodewords, ecCodewordsPerBlock, numBlocks)
+    // Capacidade de codewords de dados (Nível M) para versões 1..12: (totalDataCodewords, ecCodewordsPerBlock, numBlocks)
     private static readonly (int DataCodewords, int EcPerBlock, int NumBlocks)[] VersionSpecs =
     [
         (0, 0, 0),       // índice 0 não usado
@@ -20,11 +20,32 @@ public static class QrCodeSvgGenerator
         (44, 26, 1),     // v3 (29x29) — até 42 bytes
         (64, 18, 2),     // v4 (33x33) — até 62 bytes
         (86, 24, 2),     // v5 (37x37) — até 84 bytes
-        (108, 16, 4)     // v6 (41x41) — até 106 bytes
+        (108, 16, 4),    // v6 (41x41) — até 106 bytes
+        (124, 18, 4),    // v7 (45x45) — até 122 bytes
+        (154, 22, 4),    // v8 (49x49) — até 152 bytes
+        (182, 22, 5),    // v9 (53x53) — até 180 bytes
+        (216, 26, 5),    // v10 (57x57) — até 213 bytes (contagem 16 bits)
+        (254, 30, 5),    // v11 (61x61) — até 251 bytes (contagem 16 bits)
+        (290, 22, 8)     // v12 (65x65) — até 287 bytes (contagem 16 bits)
     ];
 
-    // Centros dos padrões de alinhamento para versões 2..6
-    private static readonly int[] AlignmentCenter = [0, 0, 18, 22, 26, 30, 34];
+    // Coordenadas dos padrões de alinhamento conforme ISO/IEC 18004 para versões 1..12
+    private static readonly int[][] AlignmentCoords =
+    [
+        [],
+        [],
+        [6, 18],
+        [6, 22],
+        [6, 26],
+        [6, 30],
+        [6, 34],
+        [6, 22, 38],
+        [6, 24, 42],
+        [6, 26, 46],
+        [6, 28, 50],
+        [6, 30, 54],
+        [6, 32, 58]
+    ];
 
     // Tabela de logs/antilogs em GF(256) com polinômio primitivo 0x11D
     private static readonly byte[] GfExp = new byte[512];
@@ -68,7 +89,7 @@ public static class QrCodeSvgGenerator
         if (version == 0)
         {
             return Result.Failure<bool[,]>(
-                Error.Validation("QrCode.TextoMuitoLongo", "O conteúdo informado excede o limite suportado para o QR Code (106 bytes)."));
+                Error.Validation("QrCode.TextoMuitoLongo", "O conteúdo informado excede o limite suportado para o QR Code (287 bytes)."));
         }
 
         var codewords = ConstruirCodewords(payload, version);
@@ -151,10 +172,11 @@ public static class QrCodeSvgGenerator
 
     private static int EscolherVersao(int byteLength)
     {
-        // Modo Byte (4 bits) + contagem (8 bits para v1..v9) + payload*8 bits <= dataCodewords*8
+        // Modo Byte (4 bits) + contagem (8 bits para v1..v9; 16 bits para v10..v12) + payload*8 bits <= dataCodewords*8
         for (var v = 1; v < VersionSpecs.Length; v++)
         {
-            var maxBytes = VersionSpecs[v].DataCodewords - 2;
+            var overheadBytes = v <= 9 ? 2 : 3;
+            var maxBytes = VersionSpecs[v].DataCodewords - overheadBytes;
             if (byteLength <= maxBytes)
             {
                 return v;
@@ -168,10 +190,10 @@ public static class QrCodeSvgGenerator
     {
         var (dataCodewords, ecPerBlock, numBlocks) = VersionSpecs[version];
 
-        // 1. Fluxo de bits: indicador modo Byte (0100), comprimento (8 bits), bytes do payload, terminador (até 4 zeros)
+        // 1. Fluxo de bits: indicador modo Byte (0100), comprimento (8 ou 16 bits), bytes do payload, terminador (até 4 zeros)
         var bits = new List<bool>(dataCodewords * 8);
         AdicionarBits(bits, 0b0100, 4);
-        AdicionarBits(bits, payload.Length, 8);
+        AdicionarBits(bits, payload.Length, version <= 9 ? 8 : 16);
         foreach (var b in payload)
         {
             AdicionarBits(bits, b, 8);
@@ -322,16 +344,50 @@ public static class QrCodeSvgGenerator
         DesenharFinder(modules, isFunction, size - 4, 3, size);
         DesenharFinder(modules, isFunction, 3, size - 4, size);
 
-        // Alignment pattern (versões 2..6 possuem 1 padrão de alinhamento em (center, center))
+        // Alignment patterns (versões 2..12 conforme produto cartesiano de AlignmentCoords)
         if (version >= 2)
         {
-            var center = AlignmentCenter[version];
-            for (var dy = -2; dy <= 2; dy++)
+            var coords = AlignmentCoords[version];
+            var lastCoord = coords[^1];
+            foreach (var cy in coords)
             {
-                for (var dx = -2; dx <= 2; dx++)
+                foreach (var cx in coords)
                 {
-                    var dist = Math.Max(Math.Abs(dx), Math.Abs(dy));
-                    DefinirFuncao(modules, isFunction, center + dx, center + dy, dist != 1);
+                    // Ignora os 3 cantos já ocupados pelos Finder Patterns.
+                    if ((cx == 6 && cy == 6) || (cx == 6 && cy == lastCoord) || (cx == lastCoord && cy == 6))
+                    {
+                        continue;
+                    }
+
+                    for (var dy = -2; dy <= 2; dy++)
+                    {
+                        for (var dx = -2; dx <= 2; dx++)
+                        {
+                            var dist = Math.Max(Math.Abs(dx), Math.Abs(dy));
+                            DefinirFuncao(modules, isFunction, cx + dx, cy + dy, dist != 1);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Version Information (18 bits com Golay(18,6) obrigatório para versões >= 7)
+        if (version >= 7)
+        {
+            var rem = version;
+            for (var i = 0; i < 12; i++)
+            {
+                rem = (rem << 1) ^ ((rem >> 11) * 0x1F25);
+            }
+
+            var versionBits = (version << 12) | rem;
+            for (var i = 0; i < 6; i++)
+            {
+                for (var j = 0; j < 3; j++)
+                {
+                    var bit = ((versionBits >> ((i * 3) + j)) & 1) != 0;
+                    DefinirFuncao(modules, isFunction, i, size - 11 + j, bit);
+                    DefinirFuncao(modules, isFunction, size - 11 + j, i, bit);
                 }
             }
         }

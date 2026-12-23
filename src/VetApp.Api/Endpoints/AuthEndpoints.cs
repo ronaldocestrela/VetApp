@@ -91,6 +91,16 @@ public static class AuthEndpoints
             .Produces(StatusCodes.Status403Forbidden)
             .Produces<ProblemDetails>(StatusCodes.Status404NotFound);
 
+        group.MapPut("/veterinario/pix", AtualizarDadosPixVeterinarioAsync)
+            .RequireAuthorization(policy => policy.RequireRole(VetAppRoles.Veterinario))
+            .WithName("AtualizarDadosPixVeterinario")
+            .WithSummary("Cadastra ou atualiza os dados Pix (chave, beneficiário e cidade) do médico veterinário.")
+            .WithDescription("Os dados Pix são utilizados para exibir chave, Pix Copia e Cola e QR Code na seção de Resumo Financeiro da Visita do PDF.")
+            .Produces<VeterinarioPerfilDto>(StatusCodes.Status200OK)
+            .Produces<ProblemDetails>(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status403Forbidden);
+
         return app;
     }
 
@@ -203,5 +213,25 @@ public static class AuthEndpoints
         return result.IsSuccess
             ? Results.NoContent()
             : result.ToHttpResult();
+    }
+
+    private static async Task<IResult> AtualizarDadosPixVeterinarioAsync(
+        ClaimsPrincipal user,
+        AtualizarDadosPixVeterinarioRequest request,
+        IAuthService authService,
+        CancellationToken cancellationToken)
+    {
+        var usuario = user.ExtrairUsuarioAutenticado();
+        if (usuario.IsFailure)
+        {
+            return usuario.ToHttpResult();
+        }
+
+        var result = await authService.AtualizarDadosPixVeterinarioAsync(
+            usuario.Value.UserId,
+            request,
+            cancellationToken);
+
+        return result.ToHttpResult();
     }
 }

@@ -46,6 +46,7 @@ public static class ResultHttpExtensions
         {
             ErrorType.Validation => (StatusCodes.Status400BadRequest, "Requisição inválida"),
             ErrorType.Unauthorized => (StatusCodes.Status401Unauthorized, "Não autenticado"),
+            ErrorType.PaymentRequired => (StatusCodes.Status402PaymentRequired, "Plano expirado"),
             ErrorType.Forbidden => (StatusCodes.Status403Forbidden, "Acesso negado"),
             ErrorType.NotFound => (StatusCodes.Status404NotFound, "Recurso não encontrado"),
             ErrorType.Conflict => (StatusCodes.Status409Conflict, "Conflito de estado"),

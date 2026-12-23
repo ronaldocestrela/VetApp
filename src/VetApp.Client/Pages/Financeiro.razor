@@ -1,0 +1,307 @@
+@page "/financeiro"
+@attribute [Authorize(Roles = VetAppRoles.Proprietario)]
+@using System.Globalization
+@inject FinanceiroApiClient FinanceiroApiClient
+@inject AnimaisApiClient AnimaisApiClient
+@inject ManejoApiClient ManejoApiClient
+@inject NotificationService NotificationService
+@inject DialogService DialogService
+
+<PageTitle>Gestão Financeira — VetPorte</PageTitle>
+
+<RadzenStack Gap="1.25rem">
+    <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap" Gap="0.75rem">
+        <RadzenStack Gap="0.2rem">
+            <RadzenText TextStyle="TextStyle.H4" TagName="TagName.H1" class="rz-mb-0">
+                Gestão Financeira da Propriedade
+            </RadzenText>
+            <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">
+                Acompanhe custos por animal, rateio automático por lote e distribuição por categoria.
+            </RadzenText>
+        </RadzenStack>
+
+        <RadzenButton Text="Novo Lançamento"
+                      Icon="add"
+                      ButtonStyle="ButtonStyle.Primary"
+                      Click="@(() => _mostrarFormulario = !_mostrarFormulario)" />
+    </RadzenStack>
+
+    <RadzenCard>
+        <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.End" Gap="0.75rem" Wrap="FlexWrap.Wrap">
+            <RadzenStack Gap="0.25rem">
+                <RadzenLabel Text="Data Inicial" />
+                <RadzenDatePicker @bind-Value="_filtroInicio" DateFormat="dd/MM/yyyy" AllowClear="true" />
+            </RadzenStack>
+            <RadzenStack Gap="0.25rem">
+                <RadzenLabel Text="Data Final" />
+                <RadzenDatePicker @bind-Value="_filtroFim" DateFormat="dd/MM/yyyy" AllowClear="true" />
+            </RadzenStack>
+            <RadzenButton Text="Filtrar" Icon="filter_alt" ButtonStyle="ButtonStyle.Secondary" Click="@CarregarResumoAsync" IsBusy="@_carregando" />
+        </RadzenStack>
+    </RadzenCard>
+
+    @if (_mostrarFormulario)
+    {
+        <RadzenCard>
+            <RadzenStack Gap="0.9rem">
+                <RadzenText TextStyle="TextStyle.H6" class="rz-mb-0">Registrar Lançamento de Custo</RadzenText>
+
+                <RadzenRow Gap="0.75rem">
+                    <RadzenColumn Size="12" SizeMD="4">
+                        <RadzenLabel Text="Categoria *" />
+                        <RadzenDropDown @bind-Value="_novoLancamento.Categoria"
+                                        Data="@_categorias"
+                                        TextProperty="Rotulo"
+                                        ValueProperty="Valor"
+                                        Style="width: 100%;" />
+                    </RadzenColumn>
+                    <RadzenColumn Size="12" SizeMD="5">
+                        <RadzenLabel Text="Descrição *" />
+                        <RadzenTextBox @bind-Value="_novoLancamento.Descricao" MaxLength="200" Placeholder="Ex.: Ração mineral Lote Bezerros" Style="width: 100%;" />
+                    </RadzenColumn>
+                    <RadzenColumn Size="12" SizeMD="3">
+                        <RadzenLabel Text="Valor (R$) *" />
+                        <RadzenNumeric @bind-Value="_novoLancamento.Valor" Min="0.01m" Format="c2" Style="width: 100%;" />
+                    </RadzenColumn>
+                    <RadzenColumn Size="12" SizeMD="3">
+                        <RadzenLabel Text="Data *" />
+                        <RadzenDatePicker @bind-Value="_dataNovoLancamento" DateFormat="dd/MM/yyyy" Style="width: 100%;" />
+                    </RadzenColumn>
+                    <RadzenColumn Size="12" SizeMD="3">
+                        <RadzenLabel Text="Animal (opcional)" />
+                        <RadzenDropDown @bind-Value="_novoLancamento.AnimalId"
+                                        Data="@_animais"
+                                        TextProperty="Nome"
+                                        ValueProperty="Id"
+                                        AllowClear="true"
+                                        Placeholder="Nenhum"
+                                        Style="width: 100%;" />
+                    </RadzenColumn>
+                    <RadzenColumn Size="12" SizeMD="3">
+                        <RadzenLabel Text="Lote (opcional)" />
+                        <RadzenDropDown @bind-Value="_novoLancamento.LoteId"
+                                        Data="@_lotes"
+                                        TextProperty="Nome"
+                                        ValueProperty="Id"
+                                        AllowClear="true"
+                                        Placeholder="Nenhum"
+                                        Style="width: 100%;" />
+                    </RadzenColumn>
+                    <RadzenColumn Size="12" SizeMD="3" class="rz-display-flex rz-align-items-center rz-pt-4">
+                        <RadzenCheckBox @bind-Value="_novoLancamento.RatearPorLote" Name="chkRatear" Disabled="@(!_novoLancamento.LoteId.HasValue)" />
+                        <RadzenLabel Text="Ratear por cabeça do lote" Component="chkRatear" class="rz-ml-2" />
+                    </RadzenColumn>
+                </RadzenRow>
+
+                <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem">
+                    <RadzenButton Text="Salvar Lançamento" Icon="save" ButtonStyle="ButtonStyle.Primary" Click="@SalvarLancamentoAsync" IsBusy="@_salvando" />
+                    <RadzenButton Text="Cancelar" ButtonStyle="ButtonStyle.Light" Click="@(() => _mostrarFormulario = false)" />
+                </RadzenStack>
+            </RadzenStack>
+        </RadzenCard>
+    }
+
+    @if (_carregando)
+    {
+        <RadzenStack AlignItems="AlignItems.Center" class="rz-p-4">
+            <RadzenProgressBarCircular ShowValue="false" Mode="ProgressBarMode.Indeterminate" />
+        </RadzenStack>
+    }
+    else if (_resumo is not null)
+    {
+        <RadzenRow Gap="1rem">
+            <RadzenColumn Size="12" SizeMD="4">
+                <RadzenCard>
+                    <RadzenText TextStyle="TextStyle.Caption" class="rz-mb-0">Total no Período</RadzenText>
+                    <RadzenText TextStyle="TextStyle.H4" class="rz-mb-0">
+                        @_resumo.TotalGeral.ToString("C", CulturaPtBr)
+                    </RadzenText>
+                    <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">
+                        @_resumo.QuantidadeLancamentos lançamento(s)
+                    </RadzenText>
+                </RadzenCard>
+            </RadzenColumn>
+
+            <RadzenColumn Size="12" SizeMD="8">
+                <RadzenCard>
+                    <RadzenText TextStyle="TextStyle.H6" class="rz-mb-2">Distribuição por Categoria</RadzenText>
+                    @if (_dadosGrafico.Count > 0)
+                    {
+                        <RadzenChart Style="height: 240px;">
+                            <RadzenColumnSeries Data="@_dadosGrafico" CategoryProperty="Categoria" ValueProperty="Valor" Title="Custo (R$)" />
+                            <RadzenValueAxis FormatString="{0:C0}" />
+                            <RadzenLegend Visible="false" />
+                        </RadzenChart>
+                    }
+                    else
+                    {
+                        <RadzenText TextStyle="TextStyle.Body2">Nenhum lançamento registrado neste período.</RadzenText>
+                    }
+                </RadzenCard>
+            </RadzenColumn>
+        </RadzenRow>
+
+        <RadzenCard>
+            <RadzenText TextStyle="TextStyle.H6" class="rz-mb-2">Lançamentos Registrados</RadzenText>
+            <RadzenDataGrid Data="@_resumo.Lancamentos" TItem="LancamentoCustoDto" AllowPaging="true" PageSize="10" EmptyText="Nenhum lançamento encontrado.">
+                <Columns>
+                    <RadzenDataGridColumn TItem="LancamentoCustoDto" Property="DataLancamento" Title="Data" Width="110px">
+                        <Template Context="item">@item.DataLancamento.ToString("dd/MM/yyyy")</Template>
+                    </RadzenDataGridColumn>
+                    <RadzenDataGridColumn TItem="LancamentoCustoDto" Property="Categoria" Title="Categoria" Width="160px">
+                        <Template Context="item">@ObterRotuloCategoria(item.Categoria)</Template>
+                    </RadzenDataGridColumn>
+                    <RadzenDataGridColumn TItem="LancamentoCustoDto" Property="Descricao" Title="Descrição" />
+                    <RadzenDataGridColumn TItem="LancamentoCustoDto" Property="Valor" Title="Valor Total" Width="130px">
+                        <Template Context="item"><strong>@item.Valor.ToString("C", CulturaPtBr)</strong></Template>
+                    </RadzenDataGridColumn>
+                    <RadzenDataGridColumn TItem="LancamentoCustoDto" Title="Rateio" Width="160px">
+                        <Template Context="item">
+                            @if (item.RatearPorLote && item.ValorRateadoPorCabeca.HasValue)
+                            {
+                                <span>@item.ValorRateadoPorCabeca.Value.ToString("C", CulturaPtBr) / cab. (@item.TotalAnimaisNoLote)</span>
+                            }
+                            else
+                            {
+                                <span>Direto</span>
+                            }
+                        </Template>
+                    </RadzenDataGridColumn>
+                    <RadzenDataGridColumn TItem="LancamentoCustoDto" Title="Ações" Width="90px" Sortable="false">
+                        <Template Context="item">
+                            <RadzenButton Icon="delete" ButtonStyle="ButtonStyle.Danger" Variant="Variant.Text" Size="ButtonSize.Small" Click="@(() => ExcluirLancamentoAsync(item.Id))" />
+                        </Template>
+                    </RadzenDataGridColumn>
+                </Columns>
+            </RadzenDataGrid>
+        </RadzenCard>
+    }
+</RadzenStack>
+
+@code {
+    private static readonly CultureInfo CulturaPtBr = CultureInfo.GetCultureInfo("pt-BR");
+
+    private bool _carregando = true;
+    private bool _salvando;
+    private bool _mostrarFormulario;
+    private DateTime? _filtroInicio = DateTime.Today.AddDays(-30);
+    private DateTime? _filtroFim = DateTime.Today;
+    private DateTime _dataNovoLancamento = DateTime.Today;
+
+    private ResumoPropriedadeFinanceiroDto? _resumo;
+    private CriarLancamentoCustoRequest _novoLancamento = new();
+    private List<AnimalDto> _animais = [];
+    private List<LoteDto> _lotes = [];
+    private List<CategoriaGraficoItem> _dadosGrafico = [];
+
+    private readonly List<CategoriaOpcao> _categorias =
+    [
+        new(CategoriaCusto.Medicamento, "Medicamento"),
+        new(CategoriaCusto.RacaoAlimentacao, "Ração / Alimentação"),
+        new(CategoriaCusto.Insumo, "Insumo"),
+        new(CategoriaCusto.HonorarioVeterinario, "Honorário Veterinário"),
+        new(CategoriaCusto.Deslocamento, "Deslocamento"),
+        new(CategoriaCusto.Exame, "Exame"),
+        new(CategoriaCusto.Outro, "Outro")
+    ];
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        var animaisTask = AnimaisApiClient.ListarAsync();
+        var lotesTask = ManejoApiClient.ListarLotesAsync();
+        await Task.WhenAll(animaisTask, lotesTask);
+
+        if (animaisTask.Result.IsSuccess)
+        {
+            _animais = animaisTask.Result.Value.ToList();
+        }
+
+        if (lotesTask.Result.IsSuccess)
+        {
+            _lotes = lotesTask.Result.Value.ToList();
+        }
+
+        await CarregarResumoAsync();
+    }
+
+    private async Task CarregarResumoAsync()
+    {
+        _carregando = true;
+        var inicio = _filtroInicio.HasValue ? DateOnly.FromDateTime(_filtroInicio.Value) : (DateOnly?)null;
+        var fim = _filtroFim.HasValue ? DateOnly.FromDateTime(_filtroFim.Value) : (DateOnly?)null;
+
+        var res = await FinanceiroApiClient.ObterResumoPropriedadeAsync(inicio, fim);
+        if (res.IsSuccess)
+        {
+            _resumo = res.Value;
+            _dadosGrafico = res.Value.PorCategoria
+                .Select(c => new CategoriaGraficoItem(ObterRotuloCategoria(c.Categoria), (double)c.ValorTotal))
+                .ToList();
+        }
+        else
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Erro ao carregar financeiro", res.Error.Message);
+        }
+
+        _carregando = false;
+    }
+
+    private async Task SalvarLancamentoAsync()
+    {
+        _salvando = true;
+        _novoLancamento.DataLancamento = DateOnly.FromDateTime(_dataNovoLancamento);
+        if (!_novoLancamento.LoteId.HasValue)
+        {
+            _novoLancamento.RatearPorLote = false;
+        }
+
+        var res = await FinanceiroApiClient.CriarLancamentoAsync(_novoLancamento);
+        _salvando = false;
+
+        if (res.IsFailure)
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Falha ao salvar lançamento", res.Error.Message);
+            return;
+        }
+
+        NotificationService.Notify(NotificationSeverity.Success, "Lançamento salvo", "Custo registrado com sucesso.");
+        _novoLancamento = new CriarLancamentoCustoRequest();
+        _dataNovoLancamento = DateTime.Today;
+        _mostrarFormulario = false;
+        await CarregarResumoAsync();
+    }
+
+    private async Task ExcluirLancamentoAsync(Guid id)
+    {
+        var confirmar = await DialogService.Confirm("Deseja realmente excluir este lançamento de custo?", "Confirmar exclusão");
+        if (confirmar != true)
+        {
+            return;
+        }
+
+        var res = await FinanceiroApiClient.ExcluirLancamentoAsync(id);
+        if (res.IsFailure)
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Erro ao excluir", res.Error.Message);
+            return;
+        }
+
+        NotificationService.Notify(NotificationSeverity.Success, "Excluído", "Lançamento removido.");
+        await CarregarResumoAsync();
+    }
+
+    private static string ObterRotuloCategoria(CategoriaCusto categoria) => categoria switch
+    {
+        CategoriaCusto.Medicamento => "Medicamento",
+        CategoriaCusto.RacaoAlimentacao => "Ração / Alimentação",
+        CategoriaCusto.Insumo => "Insumo",
+        CategoriaCusto.HonorarioVeterinario => "Honorário Vet.",
+        CategoriaCusto.Deslocamento => "Deslocamento",
+        CategoriaCusto.Exame => "Exame",
+        _ => "Outro"
+    };
+
+    private sealed record CategoriaOpcao(CategoriaCusto Valor, string Rotulo);
+    private sealed record CategoriaGraficoItem(string Categoria, double Valor);
+}

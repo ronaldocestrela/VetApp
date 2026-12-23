@@ -31,4 +31,18 @@ public static class ClaimsPrincipalExtensions
 
         return Result.Success((userId, role));
     }
+
+    /// <summary>
+    /// Tenta extrair o identificador único (<c>sub</c> ou <c>NameIdentifier</c>) do usuário autenticado.
+    /// </summary>
+    /// <param name="user">Principal autenticado da requisição HTTP.</param>
+    /// <param name="userId">Identificador extraído quando a operação for bem-sucedida.</param>
+    /// <returns><see langword="true"/> quando o identificador GUID é válido; caso contrário, <see langword="false"/>.</returns>
+    public static bool TryObterUsuarioId(this ClaimsPrincipal user, out Guid userId)
+    {
+        var subject = user.FindFirstValue(JwtRegisteredClaimNames.Sub)
+            ?? user.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        return Guid.TryParse(subject, out userId);
+    }
 }

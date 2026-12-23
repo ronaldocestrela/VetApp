@@ -82,6 +82,18 @@ public static class EnvironmentConfigurationExtensions
             erros.Add("MINIO_USE_SSL deve ser 'true' ou 'false'.");
         }
 
+        // Variáveis opcionais do Google Calendar (validadas apenas quando preenchidas).
+        var googleClientId = LerOpcional(configuration, "GOOGLE_OAUTH_CLIENT_ID");
+        var googleClientSecret = LerOpcional(configuration, "GOOGLE_OAUTH_CLIENT_SECRET");
+        var googleRedirectUri = LerOpcional(configuration, "GOOGLE_OAUTH_REDIRECT_URI");
+        var googleTokenEncryptionKey = LerOpcional(configuration, "GOOGLE_TOKEN_ENCRYPTION_KEY");
+
+        if (!string.IsNullOrWhiteSpace(googleTokenEncryptionKey)
+            && Encoding.UTF8.GetByteCount(googleTokenEncryptionKey) < MinimumJwtSecretBytes)
+        {
+            erros.Add($"GOOGLE_TOKEN_ENCRYPTION_KEY deve possuir no mínimo {MinimumJwtSecretBytes} bytes (256 bits) quando informada.");
+        }
+
         if (erros.Count > 0)
         {
             var detalhes = string.Join(" ", erros);
@@ -100,7 +112,11 @@ public static class EnvironmentConfigurationExtensions
             MinioAccessKey: minioAccessKey,
             MinioSecretKey: minioSecretKey,
             MinioBucketName: minioBucketName,
-            MinioUseSsl: minioUseSsl);
+            MinioUseSsl: minioUseSsl,
+            GoogleOAuthClientId: googleClientId,
+            GoogleOAuthClientSecret: googleClientSecret,
+            GoogleOAuthRedirectUri: googleRedirectUri,
+            GoogleTokenEncryptionKey: googleTokenEncryptionKey);
     }
 
     /// <summary>
@@ -140,6 +156,12 @@ public static class EnvironmentConfigurationExtensions
         }
 
         return valor.Trim();
+    }
+
+    private static string? LerOpcional(IConfiguration configuration, string chave)
+    {
+        var valor = configuration[chave];
+        return string.IsNullOrWhiteSpace(valor) ? null : valor.Trim();
     }
 
     private sealed class VetAppCorsOptionsSetup(EnvironmentSettings settings) : IConfigureOptions<CorsOptions>

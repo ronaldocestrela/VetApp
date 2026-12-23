@@ -1,4 +1,5 @@
 using VetApp.Shared.Contracts.Acesso;
+using VetApp.Shared.Contracts.Financeiro;
 using VetApp.Shared.Contracts.Identidade;
 using VetApp.Shared.Results;
 
@@ -92,5 +93,25 @@ public interface IIdentidadeModuleApi
     /// <returns><see cref="Result{T}"/> com a chave lógica no storage ou <see langword="null"/> se não houver rubrica cadastrada.</returns>
     Task<Result<string?>> ObterAssinaturaStorageKeyAsync(
         Guid veterinarioId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Obtém os dados de recebimento via Pix cadastrados no perfil do médico veterinário, caso existam.
+    /// </summary>
+    /// <param name="veterinarioId">Identificador único do médico veterinário.</param>
+    /// <param name="cancellationToken">Token de cancelamento da operação.</param>
+    /// <returns><see cref="Result{T}"/> com <see cref="DadosPixVeterinarioDto"/> ou <see langword="null"/> se não houver chave Pix configurada.</returns>
+    Task<Result<DadosPixVeterinarioDto?>> ObterDadosPixVeterinarioAsync(
+        Guid veterinarioId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Calcula e retorna o status efetivo do plano/período de teste gratuito do usuário no instante atual.
+    /// </summary>
+    /// <param name="userId">Identificador único do usuário.</param>
+    /// <param name="cancellationToken">Token de cancelamento da operação.</param>
+    /// <returns><see cref="Result{T}"/> com o <see cref="StatusPlano"/> efetivo (<c>Trial</c>, <c>Ativo</c> ou <c>Expirado</c>).</returns>
+    Task<Result<StatusPlano>> ObterStatusPlanoEfetivoAsync(
+        Guid userId,
         CancellationToken cancellationToken = default);
 }

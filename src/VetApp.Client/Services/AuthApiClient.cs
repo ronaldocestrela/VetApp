@@ -149,6 +149,28 @@ public sealed class AuthApiClient
     }
 
     /// <summary>
+    /// Cadastra ou atualiza os dados de recebimento via Pix do médico veterinário autenticado.
+    /// </summary>
+    /// <param name="request">Chave Pix, beneficiário e cidade opcional.</param>
+    /// <param name="cancellationToken">Token de cancelamento.</param>
+    /// <returns><see cref="Result{T}"/> com o perfil veterinário atualizado.</returns>
+    public async Task<Result<VeterinarioPerfilDto>> AtualizarDadosPixVeterinarioAsync(
+        AtualizarDadosPixVeterinarioRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var response = await _httpClient.PutAsJsonAsync("api/v1/auth/veterinario/pix", request, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return Result.Failure<VeterinarioPerfilDto>(await ApiErrorReader.LerErroHttpAsync(response, cancellationToken));
+        }
+
+        var dto = await response.Content.ReadFromJsonAsync<VeterinarioPerfilDto>(cancellationToken: cancellationToken);
+        return dto is null
+            ? Result.Failure<VeterinarioPerfilDto>(Error.Failure("Auth.RespostaVazia", "Não foi possível ler os dados Pix atualizados."))
+            : Result.Success(dto);
+    }
+
+    /// <summary>
     /// Encerra a sessão local removendo o token JWT do <c>LocalStorage</c>.
     /// </summary>
     public Task LogoutAsync() => _authStateProvider.MarcarUsuarioDesconectadoAsync();

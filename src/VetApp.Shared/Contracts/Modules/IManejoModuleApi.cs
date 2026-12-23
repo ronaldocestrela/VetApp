@@ -27,4 +27,14 @@ public interface IManejoModuleApi
     Task<Result<int>> ContarAnimaisAtivosDoLoteAsync(
         Guid loteId,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Lista os identificadores dos lotes ativos em que o animal informado está atualmente alocado (<c>DataSaidaUtc == null</c>).
+    /// </summary>
+    /// <param name="animalId">Identificador único do animal.</param>
+    /// <param name="cancellationToken">Token de cancelamento da operação.</param>
+    /// <returns><see cref="Result{T}"/> contendo a lista de identificadores de lotes ativos.</returns>
+    Task<Result<IReadOnlyList<Guid>>> ListarLotesAtivosDoAnimalAsync(
+        Guid animalId,
+        CancellationToken cancellationToken = default);
 }

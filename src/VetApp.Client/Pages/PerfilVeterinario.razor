@@ -137,6 +137,50 @@
                 </RadzenTabs>
             </RadzenStack>
         </RadzenCard>
+
+        <RadzenCard>
+            <RadzenStack Gap="0.9rem">
+                <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap">
+                    <RadzenText TextStyle="TextStyle.H6" class="rz-mb-0">Dados para Recebimento via Pix</RadzenText>
+                    @if (!string.IsNullOrWhiteSpace(_perfil.Veterinario?.ChavePix))
+                    {
+                        <RadzenBadge BadgeStyle="BadgeStyle.Success" Text="Pix configurado" />
+                    }
+                    else
+                    {
+                        <RadzenBadge BadgeStyle="BadgeStyle.Light" Text="Não configurado" />
+                    }
+                </RadzenStack>
+
+                <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">
+                    Informe sua chave Pix para incluir automaticamente o QR Code e o código "Pix Copia e Cola" no Resumo Financeiro da Visita em PDF.
+                </RadzenText>
+
+                <RadzenRow Gap="0.75rem">
+                    <RadzenColumn Size="12" SizeMD="5">
+                        <RadzenLabel Text="Chave Pix (CPF, CNPJ, E-mail, Telefone ou Aleatória)" />
+                        <RadzenTextBox @bind-Value="_dadosPix.ChavePix" MaxLength="150" Style="width: 100%;" />
+                    </RadzenColumn>
+                    <RadzenColumn Size="12" SizeMD="4">
+                        <RadzenLabel Text="Nome do Beneficiário" />
+                        <RadzenTextBox @bind-Value="_dadosPix.NomeBeneficiarioPix" MaxLength="150" Style="width: 100%;" />
+                    </RadzenColumn>
+                    <RadzenColumn Size="12" SizeMD="3">
+                        <RadzenLabel Text="Cidade (padrão BR Code)" />
+                        <RadzenTextBox @bind-Value="_dadosPix.CidadePix" MaxLength="60" Placeholder="Ex.: Goiânia" Style="width: 100%;" />
+                    </RadzenColumn>
+                </RadzenRow>
+
+                <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem">
+                    <RadzenButton Text="Salvar Dados Pix"
+                                  Icon="pix"
+                                  ButtonStyle="ButtonStyle.Primary"
+                                  Size="ButtonSize.Small"
+                                  IsBusy="@_salvandoPix"
+                                  Click="@SalvarDadosPixAsync" />
+                </RadzenStack>
+            </RadzenStack>
+        </RadzenCard>
     }
 </RadzenStack>
 
@@ -145,9 +189,11 @@
 
     private bool _carregando = true;
     private bool _salvando;
+    private bool _salvandoPix;
     private int _abaSelecionada;
     private bool _canvasInicializado;
     private UsuarioMeDto? _perfil;
+    private AtualizarDadosPixVeterinarioRequest _dadosPix = new();
     private string? _previewAssinaturaDataUrl;
     private string? _erroUpload;
 
@@ -171,6 +217,12 @@
         if (perfilResult.IsSuccess)
         {
             _perfil = perfilResult.Value;
+            _dadosPix = new AtualizarDadosPixVeterinarioRequest
+            {
+                ChavePix = _perfil.Veterinario?.ChavePix,
+                NomeBeneficiarioPix = _perfil.Veterinario?.NomeBeneficiarioPix ?? _perfil.NomeCompleto,
+                CidadePix = _perfil.Veterinario?.CidadePix
+            };
             if (_perfil.Veterinario?.PossuiAssinaturaVisual == true)
             {
                 await CarregarPreviewAssinaturaAsync();
@@ -205,6 +257,26 @@
         }
 
         return Task.CompletedTask;
+    }
+
+    private async Task SalvarDadosPixAsync()
+    {
+        _salvandoPix = true;
+        var res = await AuthApiClient.AtualizarDadosPixVeterinarioAsync(_dadosPix);
+        _salvandoPix = false;
+
+        if (res.IsFailure)
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Erro ao salvar Pix", res.Error.Message);
+            return;
+        }
+
+        if (_perfil is not null)
+        {
+            _perfil = _perfil with { Veterinario = res.Value };
+        }
+
+        NotificationService.Notify(NotificationSeverity.Success, "Dados Pix salvos", "Suas informações Pix foram atualizadas.");
     }
 
     private async Task LimparCanvasAsync()

@@ -175,7 +175,10 @@ public sealed class AtendimentoClinicoPdfServiceNUnitTests
 
     private sealed class FakePdfGenerator : IAtendimentoClinicoPdfGenerator
     {
-        public byte[] GerarPdf(AtendimentoClinicoDetalheDto atendimento, byte[]? assinaturaRubricaPng = null) => "%PDF-1.4\nFAKE"u8.ToArray();
+        public byte[] GerarPdf(
+            AtendimentoClinicoDetalheDto atendimento,
+            byte[]? assinaturaRubricaPng = null,
+            VetApp.Shared.Contracts.Financeiro.ResumoFinanceiroVisitaDto? resumoFinanceiro = null) => "%PDF-1.4\nFAKE"u8.ToArray();
     }
 
     private sealed class FakeAnimaisModuleApi : IAnimaisModuleApi
@@ -286,6 +289,12 @@ public sealed class AtendimentoClinicoPdfServiceNUnitTests
 
         public Task<Result<string?>> ObterAssinaturaStorageKeyAsync(Guid veterinarioId, CancellationToken cancellationToken = default)
             => Task.FromResult(Result.Success<string?>(null));
+
+        public Task<Result<VetApp.Shared.Contracts.Financeiro.DadosPixVeterinarioDto?>> ObterDadosPixVeterinarioAsync(Guid veterinarioId, CancellationToken cancellationToken = default)
+            => Task.FromResult(Result.Success<VetApp.Shared.Contracts.Financeiro.DadosPixVeterinarioDto?>(null));
+
+        public Task<Result<StatusPlano>> ObterStatusPlanoEfetivoAsync(Guid userId, CancellationToken cancellationToken = default)
+            => Task.FromResult(Result.Success(StatusPlano.Trial));
     }
 
     private sealed class FakeTimeProvider(DateTimeOffset agora) : TimeProvider

@@ -1,0 +1,43 @@
+@page "/plano-expirado"
+@attribute [Authorize]
+@inject NavigationManager Navigation
+
+<PageTitle>Período de Teste Encerrado — VetPorte</PageTitle>
+
+<RadzenStack AlignItems="AlignItems.Center" JustifyContent="JustifyContent.Center" class="rz-p-4">
+    <RadzenCard Style="max-width: 620px; width: 100%;">
+        <RadzenStack Gap="1rem">
+            <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.75rem">
+                <span class="material-symbols-outlined" style="font-size: 36px; color: #b45309;" aria-hidden="true">hourglass_disabled</span>
+                <RadzenStack Gap="0.15rem">
+                    <RadzenText TextStyle="TextStyle.H5" TagName="TagName.H1" class="rz-mb-0">
+                        Seu período de teste de 14 dias foi encerrado
+                    </RadzenText>
+                    <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">
+                        Obrigado por experimentar o VetPorte em campo!
+                    </RadzenText>
+                </RadzenStack>
+            </RadzenStack>
+
+            <RadzenAlert AlertStyle="AlertStyle.Info" Variant="Variant.Flat" Shade="Shade.Lighter" AllowClose="false">
+                <strong>Seus dados continuam 100% seguros:</strong> você pode continuar consultando fichas, histórico clínico,
+                cartões de vacinação e exportando seus PDFs normalmente. Apenas novos cadastros e edições estão pausados até a ativação do plano.
+            </RadzenAlert>
+
+            <RadzenStack Gap="0.4rem">
+                <RadzenText TextStyle="TextStyle.Subtitle1" class="rz-mb-0">Como ativar seu plano?</RadzenText>
+                <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">
+                    Entre em contato com nossa equipe pelo e-mail <strong>suporte@vetporte.com.br</strong> ou WhatsApp comercial
+                    informando seu e-mail de cadastro para liberar o acesso integral imediatamente.
+                </RadzenText>
+            </RadzenStack>
+
+            <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem" Wrap="FlexWrap.Wrap">
+                <RadzenButton Text="Voltar ao Início (Somente Leitura)"
+                              Icon="home"
+                              ButtonStyle="ButtonStyle.Primary"
+                              Click="@(() => Navigation.NavigateTo("/"))" />
+            </RadzenStack>
+        </RadzenStack>
+    </RadzenCard>
+</RadzenStack>

@@ -18,6 +18,7 @@ public sealed class AuthService : IAuthService
     private readonly RoleManager<IdentityRole<Guid>> _roleManager;
     private readonly VetAppIdentityDbContext _dbContext;
     private readonly IJwtTokenService _jwtTokenService;
+    private readonly TimeProvider _timeProvider;
 
     /// <summary>
     /// Inicializa uma nova instância de <see cref="AuthService"/>.
@@ -26,16 +27,19 @@ public sealed class AuthService : IAuthService
     /// <param name="roleManager">Gerenciador de roles do ASP.NET Core Identity.</param>
     /// <param name="dbContext">Contexto EF Core isolado do módulo de Identidade.</param>
     /// <param name="jwtTokenService">Serviço gerador de tokens JWT.</param>
+    /// <param name="timeProvider">Provedor determinístico de data/hora UTC para cálculo do período de teste de 14 dias.</param>
     public AuthService(
         UserManager<ApplicationUser> userManager,
         RoleManager<IdentityRole<Guid>> roleManager,
         VetAppIdentityDbContext dbContext,
-        IJwtTokenService jwtTokenService)
+        IJwtTokenService jwtTokenService,
+        TimeProvider? timeProvider = null)
     {
         _userManager = userManager;
         _roleManager = roleManager;
         _dbContext = dbContext;
         _jwtTokenService = jwtTokenService;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     /// <inheritdoc />
@@ -106,6 +110,12 @@ public sealed class AuthService : IAuthService
             usuarioPendente.CadastroPendente = false;
             usuarioPendente.Ativo = true;
 
+            // Para proprietários pré-cadastrados, o período de teste gratuito de 14 dias inicia na ativação da conta.
+            var agoraAtivacao = _timeProvider.GetUtcNow().UtcDateTime;
+            usuarioPendente.StatusPlano = StatusPlano.Trial;
+            usuarioPendente.DataInicioTrialUtc = agoraAtivacao;
+            usuarioPendente.DataFimTrialUtc = agoraAtivacao.AddDays(14);
+
             var updateResult = await _userManager.UpdateAsync(usuarioPendente);
             if (!updateResult.Succeeded)
             {
@@ -160,6 +170,7 @@ public sealed class AuthService : IAuthService
                 cadastroPendenteReivindicado: true));
         }
 
+        var agoraProp = _timeProvider.GetUtcNow();
         var user = new ApplicationUser
         {
             Id = Guid.NewGuid(),
@@ -169,9 +180,12 @@ public sealed class AuthService : IAuthService
             Telefone = request.Telefone.Trim(),
             TelefoneNormalizado = telefoneNormalizado,
             TipoPerfil = TipoPerfilUsuario.Proprietario,
-            DataCriacaoUtc = DateTimeOffset.UtcNow,
+            DataCriacaoUtc = agoraProp,
             Ativo = true,
-            CadastroPendente = false
+            CadastroPendente = false,
+            StatusPlano = StatusPlano.Trial,
+            DataInicioTrialUtc = agoraProp.UtcDateTime,
+            DataFimTrialUtc = agoraProp.UtcDateTime.AddDays(14)
         };
 
         var createResult = await _userManager.CreateAsync(user, request.Senha);
@@ -247,6 +261,7 @@ public sealed class AuthService : IAuthService
 
         _ = IdentidadeValidacoes.TryNormalizarTelefone(request.Telefone, out var telefoneNormalizado);
 
+        var agoraVet = _timeProvider.GetUtcNow();
         var user = new ApplicationUser
         {
             Id = Guid.NewGuid(),
@@ -256,9 +271,12 @@ public sealed class AuthService : IAuthService
             Telefone = request.Telefone.Trim(),
             TelefoneNormalizado = telefoneNormalizado,
             TipoPerfil = TipoPerfilUsuario.Veterinario,
-            DataCriacaoUtc = DateTimeOffset.UtcNow,
+            DataCriacaoUtc = agoraVet,
             Ativo = true,
-            CadastroPendente = false
+            CadastroPendente = false,
+            StatusPlano = StatusPlano.Trial,
+            DataInicioTrialUtc = agoraVet.UtcDateTime,
+            DataFimTrialUtc = agoraVet.UtcDateTime.AddDays(14)
         };
 
         var createResult = await _userManager.CreateAsync(user, request.Senha);
@@ -349,6 +367,9 @@ public sealed class AuthService : IAuthService
         }
 
         var role = VetAppRoles.FromTipoPerfil(user.TipoPerfil);
+        var agoraUtc = _timeProvider.GetUtcNow().UtcDateTime;
+        var statusEfetivo = user.ObterStatusPlanoEfetivo(agoraUtc);
+        var diasRestantes = user.ObterDiasRestantesTrial(agoraUtc);
 
         var dto = new UsuarioMeDto(
             Id: user.Id,
@@ -371,9 +392,71 @@ public sealed class AuthService : IAuthService
                 : new VeterinarioPerfilDto(
                     user.VeterinarioPerfil.Crmv,
                     user.VeterinarioPerfil.UfCrmv,
-                    !string.IsNullOrWhiteSpace(user.VeterinarioPerfil.AssinaturaStorageKey)));
+                    !string.IsNullOrWhiteSpace(user.VeterinarioPerfil.AssinaturaStorageKey),
+                    user.VeterinarioPerfil.ChavePix,
+                    user.VeterinarioPerfil.NomeBeneficiarioPix,
+                    user.VeterinarioPerfil.CidadePix),
+            StatusPlano: statusEfetivo,
+            DataInicioTrialUtc: user.DataInicioTrialUtc,
+            DataFimTrialUtc: user.DataFimTrialUtc,
+            DiasRestantesTrial: diasRestantes);
 
         return Result.Success(dto);
+    }
+
+    /// <inheritdoc />
+    public async Task<Result<VeterinarioPerfilDto>> AtualizarDadosPixVeterinarioAsync(
+        Guid veterinarioId,
+        AtualizarDadosPixVeterinarioRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (request is null)
+        {
+            return Result.Failure<VeterinarioPerfilDto>(Error.Validation(
+                "Identidade.DadosPixObrigatorios",
+                "Os dados de recebimento via Pix são obrigatórios."));
+        }
+
+        var erroValidacao = ValidarDataAnnotations(request);
+        if (erroValidacao is not null)
+        {
+            return Result.Failure<VeterinarioPerfilDto>(erroValidacao);
+        }
+
+        var perfil = await _dbContext.VeterinariosPerfis
+            .Include(v => v.Usuario)
+            .FirstOrDefaultAsync(v => v.UserId == veterinarioId, cancellationToken);
+
+        if (perfil is null)
+        {
+            return Result.Failure<VeterinarioPerfilDto>(Error.NotFound(
+                "Identidade.VeterinarioNaoEncontrado",
+                "Perfil de médico veterinário não encontrado."));
+        }
+
+        var chavePix = NullSeVazio(request.ChavePix);
+        if (chavePix is null)
+        {
+            perfil.ChavePix = null;
+            perfil.NomeBeneficiarioPix = null;
+            perfil.CidadePix = null;
+        }
+        else
+        {
+            perfil.ChavePix = chavePix;
+            perfil.NomeBeneficiarioPix = NullSeVazio(request.NomeBeneficiarioPix) ?? perfil.Usuario.NomeCompleto;
+            perfil.CidadePix = NullSeVazio(request.CidadePix);
+        }
+
+        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        return Result.Success(new VeterinarioPerfilDto(
+            Crmv: perfil.Crmv,
+            UfCrmv: perfil.UfCrmv,
+            PossuiAssinaturaVisual: !string.IsNullOrWhiteSpace(perfil.AssinaturaStorageKey),
+            ChavePix: perfil.ChavePix,
+            NomeBeneficiarioPix: perfil.NomeBeneficiarioPix,
+            CidadePix: perfil.CidadePix));
     }
 
     private AuthResponseDto CriarAuthResponse(
@@ -383,12 +466,18 @@ public sealed class AuthService : IAuthService
         string? ufCrmv,
         bool cadastroPendenteReivindicado = false)
     {
+        var agoraUtc = _timeProvider.GetUtcNow().UtcDateTime;
+        var statusEfetivo = user.ObterStatusPlanoEfetivo(agoraUtc);
+        var diasRestantes = user.ObterDiasRestantesTrial(agoraUtc);
+
         var tokenResult = _jwtTokenService.GerarToken(new JwtTokenUserData(
             UserId: user.Id,
             Email: user.Email ?? string.Empty,
             NomeCompleto: user.NomeCompleto,
             Role: role,
-            Crmv: crmv));
+            Crmv: crmv,
+            StatusPlano: statusEfetivo,
+            DataFimTrialUtc: user.DataFimTrialUtc));
 
         var resumo = new UsuarioResumoDto(
             Id: user.Id,
@@ -398,7 +487,10 @@ public sealed class AuthService : IAuthService
             Role: role,
             Crmv: crmv,
             UfCrmv: ufCrmv,
-            CadastroPendente: user.CadastroPendente);
+            CadastroPendente: user.CadastroPendente,
+            StatusPlano: statusEfetivo,
+            DataFimTrialUtc: user.DataFimTrialUtc,
+            DiasRestantesTrial: diasRestantes);
 
         return new AuthResponseDto(
             tokenResult.AccessToken,

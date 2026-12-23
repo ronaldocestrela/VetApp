@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Tokens;
 using VetApp.Modules.Identidade.Configuration;
 using VetApp.Modules.Identidade.Contracts;
@@ -32,6 +33,7 @@ public static class IdentidadeModuleExtensions
         Func<IServiceProvider, string> connectionStringFactory,
         Func<IServiceProvider, JwtSettings> jwtSettingsFactory)
     {
+        services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton(jwtSettingsFactory);
 
         services.AddDbContext<VetAppIdentityDbContext>((sp, options) =>

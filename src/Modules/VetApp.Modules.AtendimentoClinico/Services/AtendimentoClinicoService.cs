@@ -26,6 +26,7 @@ public sealed class AtendimentoClinicoService : IAtendimentoClinicoService
     private readonly IAtendimentoClinicoPdfGenerator _pdfGenerator;
     private readonly IClassificadorFuncoesVitais _classificadorFuncoesVitais;
     private readonly IFileStorageService? _fileStorageService;
+    private readonly IFinanceiroModuleApi? _financeiroModuleApi;
 
     /// <summary>
     /// Inicializa uma nova instância de <see cref="AtendimentoClinicoService"/>.
@@ -38,6 +39,7 @@ public sealed class AtendimentoClinicoService : IAtendimentoClinicoService
     /// <param name="pdfGenerator">Gerador de PDF da ficha clínica (opcional em testes unitários que não exercitam PDF).</param>
     /// <param name="classificadorFuncoesVitais">Serviço de classificação automática de funções vitais por espécie.</param>
     /// <param name="fileStorageService">Serviço de storage (MinIO/S3) opcional para carregar a rubrica PNG do veterinário no PDF.</param>
+    /// <param name="financeiroModuleApi">Contrato público opcional do módulo Financeiro para incluir resumo da visita e Pix no PDF.</param>
     public AtendimentoClinicoService(
         AtendimentoClinicoDbContext dbContext,
         IAnimaisModuleApi animaisModuleApi,
@@ -46,7 +48,8 @@ public sealed class AtendimentoClinicoService : IAtendimentoClinicoService
         TimeProvider timeProvider,
         IAtendimentoClinicoPdfGenerator? pdfGenerator = null,
         IClassificadorFuncoesVitais? classificadorFuncoesVitais = null,
-        IFileStorageService? fileStorageService = null)
+        IFileStorageService? fileStorageService = null,
+        IFinanceiroModuleApi? financeiroModuleApi = null)
     {
         _dbContext = dbContext;
         _animaisModuleApi = animaisModuleApi;
@@ -56,6 +59,7 @@ public sealed class AtendimentoClinicoService : IAtendimentoClinicoService
         _pdfGenerator = pdfGenerator ?? new QuestPdfAtendimentoClinicoGenerator();
         _classificadorFuncoesVitais = classificadorFuncoesVitais ?? new ClassificadorFuncoesVitais();
         _fileStorageService = fileStorageService;
+        _financeiroModuleApi = financeiroModuleApi;
     }
 
     /// <inheritdoc />
@@ -320,7 +324,17 @@ public sealed class AtendimentoClinicoService : IAtendimentoClinicoService
             }
         }
 
-        var bytes = _pdfGenerator.GerarPdf(detalhe, rubricaBytes);
+        VetApp.Shared.Contracts.Financeiro.ResumoFinanceiroVisitaDto? resumoFinanceiro = null;
+        if (_financeiroModuleApi is not null)
+        {
+            var financeiroResult = await _financeiroModuleApi.ObterResumoFinanceiroVisitaAsync(detalhe.Id, cancellationToken);
+            if (financeiroResult.IsSuccess && financeiroResult.Value is { IncluirNoPdf: true })
+            {
+                resumoFinanceiro = financeiroResult.Value;
+            }
+        }
+
+        var bytes = _pdfGenerator.GerarPdf(detalhe, rubricaBytes, resumoFinanceiro);
         var nomeArquivo = PdfArquivoHelper.GerarNomeArquivo(detalhe.NomeAnimal, detalhe.DataAtendimentoUtc);
 
         return Result.Success(new DocumentoPdfResult(bytes, nomeArquivo));

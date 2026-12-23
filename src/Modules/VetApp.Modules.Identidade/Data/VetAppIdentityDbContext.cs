@@ -70,6 +70,16 @@ public sealed class VetAppIdentityDbContext : IdentityDbContext<ApplicationUser,
                 .IsRequired()
                 .HasDefaultValue(false);
 
+            entity.Property(u => u.StatusPlano)
+                .IsRequired()
+                .HasDefaultValue(VetApp.Shared.Contracts.Identidade.StatusPlano.Trial);
+
+            entity.Property(u => u.DataInicioTrialUtc)
+                .IsRequired();
+
+            entity.Property(u => u.DataFimTrialUtc)
+                .IsRequired();
+
             entity.HasIndex(u => u.TelefoneNormalizado)
                 .HasDatabaseName("IX_AspNetUsers_TelefoneNormalizado");
 
@@ -117,6 +127,15 @@ public sealed class VetAppIdentityDbContext : IdentityDbContext<ApplicationUser,
 
             entity.Property(v => v.AssinaturaStorageKey)
                 .HasMaxLength(500);
+
+            entity.Property(v => v.ChavePix)
+                .HasMaxLength(150);
+
+            entity.Property(v => v.NomeBeneficiarioPix)
+                .HasMaxLength(150);
+
+            entity.Property(v => v.CidadePix)
+                .HasMaxLength(60);
 
             // Regra de negócio: o número do CRMV é único por Unidade Federativa (CRMV + UF_CRMV).
             entity.HasIndex(v => new { v.Crmv, v.UfCrmv })

@@ -5,6 +5,7 @@ using VetApp.Modules.Identidade.Data;
 using VetApp.Modules.Identidade.Data.Entities;
 using VetApp.Modules.Identidade.Validation;
 using VetApp.Shared.Contracts.Acesso;
+using VetApp.Shared.Contracts.Financeiro;
 using VetApp.Shared.Contracts.Identidade;
 using VetApp.Shared.Contracts.Modules;
 using VetApp.Shared.Results;
@@ -21,6 +22,7 @@ public sealed class IdentidadeModuleApi : IIdentidadeModuleApi
     private readonly VetAppIdentityDbContext _dbContext;
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly RoleManager<IdentityRole<Guid>> _roleManager;
+    private readonly TimeProvider _timeProvider;
 
     /// <summary>
     /// Inicializa uma nova instância de <see cref="IdentidadeModuleApi"/>.
@@ -28,14 +30,17 @@ public sealed class IdentidadeModuleApi : IIdentidadeModuleApi
     /// <param name="dbContext">Contexto isolado do módulo de Identidade.</param>
     /// <param name="userManager">Gerenciador de usuários do ASP.NET Core Identity.</param>
     /// <param name="roleManager">Gerenciador de roles do ASP.NET Core Identity.</param>
+    /// <param name="timeProvider">Provedor determinístico de data/hora UTC.</param>
     public IdentidadeModuleApi(
         VetAppIdentityDbContext dbContext,
         UserManager<ApplicationUser> userManager,
-        RoleManager<IdentityRole<Guid>> roleManager)
+        RoleManager<IdentityRole<Guid>> roleManager,
+        TimeProvider? timeProvider = null)
     {
         _dbContext = dbContext;
         _userManager = userManager;
         _roleManager = roleManager;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     /// <inheritdoc />
@@ -477,6 +482,47 @@ public sealed class IdentidadeModuleApi : IIdentidadeModuleApi
         }
 
         return Result.Success<string?>(perfil.AssinaturaStorageKey);
+    }
+
+    /// <inheritdoc />
+    public async Task<Result<DadosPixVeterinarioDto?>> ObterDadosPixVeterinarioAsync(
+        Guid veterinarioId,
+        CancellationToken cancellationToken = default)
+    {
+        var perfil = await _dbContext.VeterinariosPerfis
+            .AsNoTracking()
+            .Include(v => v.Usuario)
+            .FirstOrDefaultAsync(v => v.UserId == veterinarioId, cancellationToken);
+
+        if (perfil is null || string.IsNullOrWhiteSpace(perfil.ChavePix))
+        {
+            return Result.Success<DadosPixVeterinarioDto?>(null);
+        }
+
+        return Result.Success<DadosPixVeterinarioDto?>(new DadosPixVeterinarioDto(
+            ChavePix: perfil.ChavePix,
+            NomeBeneficiarioPix: string.IsNullOrWhiteSpace(perfil.NomeBeneficiarioPix)
+                ? perfil.Usuario.NomeCompleto
+                : perfil.NomeBeneficiarioPix,
+            CidadePix: perfil.CidadePix));
+    }
+
+    /// <inheritdoc />
+    public async Task<Result<StatusPlano>> ObterStatusPlanoEfetivoAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        var user = await _dbContext.Users
+            .AsNoTracking()
+            .FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
+
+        if (user is null)
+        {
+            return Result.Failure<StatusPlano>(
+                Error.NotFound("Identidade.UsuarioNaoEncontrado", "Usuário não encontrado."));
+        }
+
+        return Result.Success(user.ObterStatusPlanoEfetivo(_timeProvider.GetUtcNow().UtcDateTime));
     }
 
     private static ProprietarioPendenteDto MapearProprietarioPendente(ApplicationUser user) =>

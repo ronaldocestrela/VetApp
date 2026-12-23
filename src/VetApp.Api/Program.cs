@@ -5,8 +5,11 @@ using VetApp.Api.Endpoints;
 using VetApp.Api.Infrastructure.Storage;
 using VetApp.Api.OpenApi;
 using VetApp.Modules.Acesso;
+using VetApp.Modules.Agenda;
+using VetApp.Modules.Agenda.Configuration;
 using VetApp.Modules.Animais;
 using VetApp.Modules.AtendimentoClinico;
+using VetApp.Modules.Financeiro;
 using VetApp.Modules.Identidade;
 using VetApp.Modules.Identidade.Configuration;
 using VetApp.Modules.Manejo;
@@ -61,6 +64,21 @@ builder.Services.AddManejoModule(
 builder.Services.AddReproducaoModule(
     connectionStringFactory: sp => sp.GetRequiredService<EnvironmentSettings>().DbConnectionString);
 
+builder.Services.AddFinanceiroModule(
+    connectionStringFactory: sp => sp.GetRequiredService<EnvironmentSettings>().DbConnectionString);
+
+builder.Services.AddAgendaModule(
+    connectionStringFactory: sp => sp.GetRequiredService<EnvironmentSettings>().DbConnectionString,
+    googleSettingsFactory: sp =>
+    {
+        var env = sp.GetRequiredService<EnvironmentSettings>();
+        return new GoogleCalendarSettings(
+            ClientId: env.GoogleOAuthClientId,
+            ClientSecret: env.GoogleOAuthClientSecret,
+            RedirectUri: env.GoogleOAuthRedirectUri,
+            TokenEncryptionKey: env.GoogleTokenEncryptionKey);
+    });
+
 // OpenAPI nativo do .NET 10 com esquema de segurança Bearer JWT e exemplos de payload para o Scalar.
 builder.Services.AddOpenApi("v1", options =>
 {
@@ -92,6 +110,7 @@ app.UseHttpsRedirection();
 app.UseCors(EnvironmentConfigurationExtensions.DefaultCorsPolicyName);
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseMiddleware<TrialStatusMiddleware>();
 
 app.MapHealthEndpoints();
 app.MapAuthEndpoints();
@@ -102,6 +121,8 @@ app.MapAtendimentoClinicoEndpoints();
 app.MapDocumentoClinicoEndpoints();
 app.MapManejoEndpoints();
 app.MapReproducaoEndpoints();
+app.MapFinanceiroEndpoints();
+app.MapAgendaEndpoints();
 
 app.Run();
 

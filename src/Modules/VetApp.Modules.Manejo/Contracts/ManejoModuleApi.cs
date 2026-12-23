@@ -69,4 +69,23 @@ public sealed class ManejoModuleApi : IManejoModuleApi
 
         return Result.Success(total);
     }
+
+    /// <inheritdoc />
+    public async Task<Result<IReadOnlyList<Guid>>> ListarLotesAtivosDoAnimalAsync(
+        Guid animalId,
+        CancellationToken cancellationToken = default)
+    {
+        IReadOnlyList<Guid> loteIds = await _dbContext.LotesAnimais
+            .AsNoTracking()
+            .Where(la => la.AnimalId == animalId && la.DataSaidaUtc == null)
+            .Join(
+                _dbContext.Lotes.AsNoTracking().Where(l => l.Ativo),
+                la => la.LoteId,
+                l => l.Id,
+                (la, _) => la.LoteId)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+
+        return Result.Success(loteIds);
+    }
 }

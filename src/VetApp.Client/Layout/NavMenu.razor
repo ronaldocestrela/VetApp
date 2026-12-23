@@ -17,6 +17,10 @@
                         <span class="material-symbols-outlined" style="font-size: 20px;" aria-hidden="true">pets</span>
                         <span>Meus Animais</span>
                     </NavLink>
+                    <NavLink class="vet-nav-link" href="financeiro">
+                        <span class="material-symbols-outlined" style="font-size: 20px;" aria-hidden="true">payments</span>
+                        <span>Financeiro</span>
+                    </NavLink>
                 </Authorized>
             </AuthorizeView>
 
@@ -39,6 +43,10 @@
 
             <AuthorizeView Roles="@($"{VetAppRoles.Proprietario},{VetAppRoles.Veterinario}")">
                 <Authorized>
+                    <NavLink class="vet-nav-link" href="agenda">
+                        <span class="material-symbols-outlined" style="font-size: 20px;" aria-hidden="true">event_note</span>
+                        <span>Agenda</span>
+                    </NavLink>
                     <NavLink class="vet-nav-link" href="lotes">
                         <span class="material-symbols-outlined" style="font-size: 20px;" aria-hidden="true">fence</span>
                         <span>Lotes e Manejo</span>

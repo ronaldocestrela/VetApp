@@ -41,6 +41,16 @@ public static class DatabaseSchemas
     public const string Reproducao = "reproducao";
 
     /// <summary>
+    /// Schema dedicado ao módulo financeiro (custos por animal/lote e resumo financeiro da visita).
+    /// </summary>
+    public const string Financeiro = "financeiro";
+
+    /// <summary>
+    /// Schema dedicado ao módulo de agenda de visitas, exportação <c>.ics</c> e integração Google Calendar.
+    /// </summary>
+    public const string Agenda = "agenda";
+
+    /// <summary>
     /// Lista somente leitura contendo todos os schemas registrados para os módulos do VetApp.
     /// </summary>
     public static IReadOnlyList<string> All { get; } =
@@ -51,6 +61,8 @@ public static class DatabaseSchemas
         Acesso,
         Clinico,
         Manejo,
-        Reproducao
+        Reproducao,
+        Financeiro,
+        Agenda
     ];
 }

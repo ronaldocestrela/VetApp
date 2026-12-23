@@ -233,58 +233,58 @@ Este documento especifica em profundidade cada fase, tarefa macro e subtarefa pa
 *Objetivo: Introduzir visão financeira por animal/lote e cobrança no PDF da visita, agenda integrada ao Google Calendar e controle de período de teste gratuito de 14 dias.*
 
 ### 5.1. Novo Módulo `Financeiro` (Schema `financeiro`)
-* [ ] **5.1.1. Setup do Projeto `src/Modules/VetApp.Modules.Financeiro`**
+* [x] **5.1.1. Setup do Projeto `src/Modules/VetApp.Modules.Financeiro`**
   * **Especificação:** Criar `FinanceiroDbContext` (schema `financeiro`), DI extension `AddFinanceiroModule()`, contrato `IFinanceiroModuleApi` e migrations iniciais.
-* [ ] **5.1.2. Custo por Cabeça e por Lote**
+* [x] **5.1.2. Custo por Cabeça e por Lote**
   * **Enum `CategoriaCusto`:** `Medicamento = 1`, `RacaoAlimentacao = 2`, `Insumo = 3`, `HonorarioVeterinario = 4`, `Deslocamento = 5`, `Exame = 6`, `Outro = 99`.
   * **Entidade `LancamentoCusto`:** `Id`, `ProprietarioId`, `AnimalId?`, `LoteId?`, `AtendimentoId?`, `Categoria` (`CategoriaCusto`), `Descricao` (max 200), `Valor` (`decimal(18,2) > 0`), `DataLancamento` (`DateOnly`), `RatearPorLote` (`bool`), `RegistradoPorUserId`.
   * **Regras de negócio:** Quando vinculado a um `LoteId` com `RatearPorLote = true`, calcular automaticamente o custo rateado por cabeça com base nos animais ativos do lote (`IManejoModuleApi`).
   * **Endpoints (`/api/v1/financeiro`):** CRUD de lançamentos + `GET /api/v1/financeiro/custo-animal/{animalId}` e `GET /api/v1/financeiro/resumo-propriedade?inicio=...&fim=...`.
-* [ ] **5.1.3. Resumo Financeiro da Visita no PDF (com Pix)**
+* [x] **5.1.3. Resumo Financeiro da Visita no PDF (com Pix)**
   * **Especificação:**
-    * Adicionar `ChavePix` (max 150) e `NomeBeneficiarioPix` (max 150) em `VeterinarioPerfil` (`Identidade`).
+    * Adicionar `ChavePix` (max 150), `NomeBeneficiarioPix` (max 150) e `CidadePix` (max 60, opcional) em `VeterinarioPerfil` (`Identidade`).
     * Criar entidade `ResumoFinanceiroVisita` (`Id`, `AtendimentoId`, `VeterinarioId`, `ValorConsulta`, `ValorMedicacoes`, `ValorDeslocamento`, `Desconto`, `ValorTotal`, `ObservacoesPagamento`, `IncluirNoPdf` [`bool`]).
     * Estender o gerador de PDF (QuestPDF) em `AtendimentoClinico` para consultar `IFinanceiroModuleApi` e anexar a seção "Resumo Financeiro da Visita" com tabela de itens, total e bloco de pagamento **Pix** (chave + payload/QR Code Pix copia e cola) quando `IncluirNoPdf == true`.
-* [ ] **5.1.4. Interface Financeira (Blazor + Radzen)**
+* [x] **5.1.4. Interface Financeira (Blazor + Radzen)**
   * Tela `/financeiro` para o proprietário (custos por animal, por lote e gráfico por categoria com `RadzenChart`).
   * Seção opcional de cobrança/honorários na etapa final da ficha clínica do veterinário.
-* [ ] **5.1.5. Testes (TDD)**
+* [x] **5.1.5. Testes (TDD)**
   * Rateio de custo de lote por cabeça, cálculo de `ValorTotal` da visita, rejeição de valores negativos e geração do PDF com e sem resumo financeiro.
 
 ### 5.2. Novo Módulo `Agenda` e Integração Google Calendar (Schema `agenda`)
-* [ ] **5.2.1. Setup do Projeto `src/Modules/VetApp.Modules.Agenda`**
+* [x] **5.2.1. Setup do Projeto `src/Modules/VetApp.Modules.Agenda`**
   * **Especificação:** Criar `AgendaDbContext` (schema `agenda`), DI extension `AddAgendaModule()` e migrations iniciais.
-* [ ] **5.2.2. Modelagem de Visitas e Retornos**
+* [x] **5.2.2. Modelagem de Visitas e Retornos**
   * **Enum `StatusVisita`:** `Agendada = 1`, `Confirmada = 2`, `Concluida = 3`, `Cancelada = 4`.
   * **Entidade `AgendamentoVisita`:** `Id`, `VeterinarioId`, `ProprietarioId`, `AnimalId?`, `Titulo` (max 150), `Descricao` (max 500), `LocalPropriedade` (max 300), `InicioUtc` (`DateTime`), `FimUtc` (`DateTime`), `Status` (`StatusVisita`), `GoogleEventId` (string?), `DataCriacaoUtc`.
   * **Endpoints (`/api/v1/agenda`):** CRUD de agendamentos, mudança de status e `GET /api/v1/agenda/visitas/{id}/ics` (gera arquivo `.ics` padrão RFC 5545 para importação offline ou em qualquer calendário).
-* [ ] **5.2.3. Integração Opcional com Google Calendar (OAuth 2.0)**
+* [x] **5.2.3. Integração Opcional com Google Calendar (OAuth 2.0)**
   * **Especificação:**
     * **Variáveis obrigatórias no `.env.example`:** `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_OAUTH_REDIRECT_URI`, `GOOGLE_TOKEN_ENCRYPTION_KEY`.
     * **Entidade `IntegracaoGoogleCalendar`:** `UserId`, `AccessTokenCriptografado`, `RefreshTokenCriptografado`, `ExpiraEmUtc`, `CalendarId` (`"primary"`), `SincronizacaoAtiva` (`bool`).
     * **Fluxo:** Endpoints `GET /api/v1/agenda/google/conectar`, `GET /api/v1/agenda/google/callback` e `DELETE /api/v1/agenda/google/desconectar`. Ao criar, editar ou cancelar uma visita, sincronizar com a Google Calendar API (de forma resiliente: falhas externas não bloqueiam o agendamento local, retornando aviso e permitindo nova tentativa).
-* [ ] **5.2.4. Interface da Agenda (Blazor + Radzen)**
+* [x] **5.2.4. Interface da Agenda (Blazor + Radzen)**
   * Tela `/agenda` usando `RadzenScheduler` (visão dia/semana/mês), criação rápida de retorno a partir da ficha clínica, botão "Conectar Google Calendar" e botão "Exportar `.ics`".
-* [ ] **5.2.5. Testes (TDD)**
+* [x] **5.2.5. Testes (TDD)**
   * Validação de intervalo (`FimUtc > InicioUtc`), geração de `.ics` válido, isolamento de agendamentos por usuário e testes com mock do cliente HTTP da Google Calendar API.
 
 ### 5.3. Período de Teste Gratuito de 14 Dias (`Identidade` — Schema `identity`)
-* [ ] **5.3.1. Modelagem de Trial e Status do Plano**
+* [x] **5.3.1. Modelagem de Trial e Status do Plano**
   * **Especificação:** Substituindo o modo `/demo` sem login, todo novo usuário (`Proprietario` ou `Veterinario`) recebe automaticamente **14 dias de acesso completo gratuito** ao criar a conta.
   * **Enum `StatusPlano`:** `Trial = 1`, `Ativo = 2`, `Expirado = 3`.
   * **Campos em `ApplicationUser`:** `StatusPlano` (`StatusPlano`), `DataInicioTrialUtc` (`DateTime`), `DataFimTrialUtc` (`DateTime` = `DataInicioTrialUtc.AddDays(14)`).
-* [ ] **5.3.2. Middleware/Filtro de Verificação e Claims**
+* [x] **5.3.2. Middleware/Filtro de Verificação e Claims**
   * **Especificação:** Incluir claims `plan_status` e `trial_ends_at` no JWT e retornar `DiasRestantesTrial` em `GET /api/v1/auth/me`.
-  * **Bloqueio gracioso após 14 dias:** Quando `StatusPlano == Trial` e `UtcNow > DataFimTrialUtc`, atualizar estado efetivo para `Expirado`, mantendo leitura básica de perfil/exportação de dados mas bloqueando novas operações de escrita (`402 Payment Required` ou `403 Forbidden` com `ErrorCode = "TRIAL_EXPIRED"`).
-* [ ] **5.3.3. Interface de Acompanhamento do Trial (Blazor + Radzen)**
+  * **Bloqueio gracioso após 14 dias:** Quando `StatusPlano == Trial` e `UtcNow > DataFimTrialUtc`, atualizar estado efetivo para `Expirado`, mantendo leitura básica de perfil/exportação de dados mas bloqueando novas operações de escrita (`402 Payment Required` com `ErrorCode = "TRIAL_EXPIRED"`).
+* [x] **5.3.3. Interface de Acompanhamento do Trial (Blazor + Radzen)**
   * Banner discreto no `MainLayout.razor` exibindo "Período de teste: restam X dias" (destacado nos últimos 3 dias).
   * Tela `/plano-expirado` amigável explicando o término dos 14 dias de teste e canais de ativação/contato (sem gateway de pagamento nesta versão).
-* [ ] **5.3.4. Testes (TDD)**
+* [x] **5.3.4. Testes (TDD)**
   * Criação de usuário definindo exatamente 14 dias de trial; cálculo de dias restantes; bloqueio de escrita após expiração e liberação integral quando `StatusPlano == Ativo`.
-* [ ] **5.3.5. ADRs da Fase 5 (`docs/adr/`)**
-  * `0015-modulo-financeiro-e-resumo-visita-pix.md`
-  * `0016-modulo-agenda-google-calendar-oauth-e-ics.md`
-  * `0017-periodo-de-teste-14-dias-identidade.md`
+* [x] **5.3.5. ADRs da Fase 5 (`docs/adr/`)**
+  * `0016-modulo-financeiro-e-resumo-visita-pix.md`
+  * `0017-modulo-agenda-google-calendar-oauth-e-ics.md`
+  * `0018-periodo-de-teste-14-dias-identidade.md`
 
 ---
 

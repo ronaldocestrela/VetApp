@@ -156,6 +156,9 @@ public sealed record AuthResponseDto(
 /// <param name="NomePropriedade">Nome da fazenda, sítio ou propriedade rural, quando aplicável ao perfil proprietário.</param>
 /// <param name="Cidade">Cidade da propriedade, quando informada.</param>
 /// <param name="Estado">Sigla da Unidade Federativa (UF) da propriedade, quando informada.</param>
+/// <param name="StatusPlano">Status efetivo do plano ou período de teste gratuito do usuário.</param>
+/// <param name="DataFimTrialUtc">Instante UTC de término do período de teste gratuito de 14 dias.</param>
+/// <param name="DiasRestantesTrial">Quantidade de dias restantes no período de teste gratuito (0 quando expirado ou plano ativo).</param>
 public sealed record UsuarioResumoDto(
     Guid Id,
     string NomeCompleto,
@@ -167,7 +170,10 @@ public sealed record UsuarioResumoDto(
     bool CadastroPendente = false,
     string? NomePropriedade = null,
     string? Cidade = null,
-    string? Estado = null);
+    string? Estado = null,
+    StatusPlano StatusPlano = StatusPlano.Trial,
+    DateTime? DataFimTrialUtc = null,
+    int DiasRestantesTrial = 0);
 
 /// <summary>
 /// Dados informados pelo médico veterinário para pré-cadastrar um proprietário que ainda não possui conta no VetApp.
@@ -228,10 +234,40 @@ public sealed record ProprietarioPerfilDto(
 /// <param name="Crmv">Número de registro no CRMV.</param>
 /// <param name="UfCrmv">Unidade Federativa do CRMV.</param>
 /// <param name="PossuiAssinaturaVisual">Indica se o veterinário já possui uma assinatura visual (rubrica PNG) cadastrada.</param>
+/// <param name="ChavePix">Chave Pix opcional cadastrada para recebimento no resumo financeiro em PDF.</param>
+/// <param name="NomeBeneficiarioPix">Nome do beneficiário Pix exibido no comprovante/BR Code.</param>
+/// <param name="CidadePix">Cidade do beneficiário Pix utilizada no BR Code EMVCo.</param>
 public sealed record VeterinarioPerfilDto(
     string Crmv,
     string UfCrmv,
-    bool PossuiAssinaturaVisual = false);
+    bool PossuiAssinaturaVisual = false,
+    string? ChavePix = null,
+    string? NomeBeneficiarioPix = null,
+    string? CidadePix = null);
+
+/// <summary>
+/// Dados enviados pelo médico veterinário para cadastrar ou atualizar suas informações de recebimento via Pix.
+/// </summary>
+public sealed class AtualizarDadosPixVeterinarioRequest
+{
+    /// <summary>
+    /// Chave Pix do veterinário (CPF, CNPJ, e-mail, telefone ou chave aleatória; máximo 150 caracteres). Deixe vazio para remover.
+    /// </summary>
+    [StringLength(150, ErrorMessage = "A chave Pix deve ter no máximo 150 caracteres.")]
+    public string? ChavePix { get; set; }
+
+    /// <summary>
+    /// Nome do beneficiário Pix exibido no comprovante e BR Code (máximo 150 caracteres).
+    /// </summary>
+    [StringLength(150, ErrorMessage = "O nome do beneficiário Pix deve ter no máximo 150 caracteres.")]
+    public string? NomeBeneficiarioPix { get; set; }
+
+    /// <summary>
+    /// Cidade do beneficiário Pix para o padrão EMVCo (opcional, máximo 60 caracteres; fallback <c>BRASIL</c>).
+    /// </summary>
+    [StringLength(60, ErrorMessage = "A cidade Pix deve ter no máximo 60 caracteres.")]
+    public string? CidadePix { get; set; }
+}
 
 /// <summary>
 /// Estado atualizado da assinatura visual (rubrica) do médico veterinário após envio ou consulta.
@@ -257,6 +293,10 @@ public sealed record VeterinarioAssinaturaStatusDto(
 /// <param name="DataCriacaoUtc">Data e hora UTC de criação da conta.</param>
 /// <param name="Proprietario">Dados complementares de proprietário, quando aplicável.</param>
 /// <param name="Veterinario">Dados complementares de veterinário, quando aplicável.</param>
+/// <param name="StatusPlano">Status efetivo do plano ou período de teste gratuito do usuário.</param>
+/// <param name="DataInicioTrialUtc">Instante UTC de início do período de teste gratuito.</param>
+/// <param name="DataFimTrialUtc">Instante UTC de término do período de teste gratuito de 14 dias.</param>
+/// <param name="DiasRestantesTrial">Quantidade de dias restantes no período de teste gratuito.</param>
 public sealed record UsuarioMeDto(
     Guid Id,
     string NomeCompleto,
@@ -267,4 +307,8 @@ public sealed record UsuarioMeDto(
     bool Ativo,
     DateTimeOffset DataCriacaoUtc,
     ProprietarioPerfilDto? Proprietario = null,
-    VeterinarioPerfilDto? Veterinario = null);
+    VeterinarioPerfilDto? Veterinario = null,
+    StatusPlano StatusPlano = StatusPlano.Trial,
+    DateTime? DataInicioTrialUtc = null,
+    DateTime? DataFimTrialUtc = null,
+    int DiasRestantesTrial = 0);

@@ -3,8 +3,10 @@ using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
 using VetApp.Shared.Contracts.Acesso;
+using VetApp.Shared.Contracts.Agenda;
 using VetApp.Shared.Contracts.Animais;
 using VetApp.Shared.Contracts.AtendimentoClinico;
+using VetApp.Shared.Contracts.Financeiro;
 using VetApp.Shared.Contracts.Identidade;
 using VetApp.Shared.Contracts.Manejo;
 using VetApp.Shared.Contracts.Reproducao;
@@ -94,6 +96,132 @@ public sealed class PayloadExamplesSchemaTransformer : IOpenApiSchemaTransformer
                 PossuiAssinaturaVisual: true,
                 TamanhoBytes: 18432,
                 ContentType: "image/png"),
+            [typeof(AtualizarDadosPixVeterinarioRequest)] = () => new AtualizarDadosPixVeterinarioRequest
+            {
+                ChavePix = "maria.vet@exemplo.com",
+                NomeBeneficiarioPix = "Dra. Maria Oliveira",
+                CidadePix = "Uberaba"
+            },
+            [typeof(VeterinarioPerfilDto)] = () => new VeterinarioPerfilDto(
+                Crmv: "12345",
+                UfCrmv: "MG",
+                PossuiAssinaturaVisual: true,
+                ChavePix: "maria.vet@exemplo.com",
+                NomeBeneficiarioPix: "Dra. Maria Oliveira",
+                CidadePix: "Uberaba"),
+            [typeof(CriarLancamentoCustoRequest)] = () => new CriarLancamentoCustoRequest
+            {
+                AnimalId = ExemploAnimalId,
+                Categoria = CategoriaCusto.Medicamento,
+                Descricao = "Antibiótico injetável 50 mL",
+                Valor = 185.50m,
+                DataLancamento = new DateOnly(2026, 6, 15),
+                RatearPorLote = false
+            },
+            [typeof(AtualizarLancamentoCustoRequest)] = () => new AtualizarLancamentoCustoRequest
+            {
+                AnimalId = ExemploAnimalId,
+                Categoria = CategoriaCusto.Medicamento,
+                Descricao = "Antibiótico injetável 50 mL (revisado)",
+                Valor = 190.00m,
+                DataLancamento = new DateOnly(2026, 6, 15),
+                RatearPorLote = false
+            },
+            [typeof(LancamentoCustoDto)] = () => new LancamentoCustoDto(
+                Id: ExemploRegistroId,
+                ProprietarioId: ExemploUsuarioId,
+                AnimalId: ExemploAnimalId,
+                LoteId: null,
+                AtendimentoId: null,
+                Categoria: CategoriaCusto.Medicamento,
+                Descricao: "Antibiótico injetável 50 mL",
+                Valor: 185.50m,
+                DataLancamento: new DateOnly(2026, 6, 15),
+                RatearPorLote: false,
+                ValorRateadoPorCabeca: null,
+                TotalAnimaisNoLote: null,
+                RegistradoPorUserId: ExemploUsuarioId,
+                DataCriacaoUtc: ExemploDataOffsetUtc),
+            [typeof(CustoAnimalResumoDto)] = () => new CustoAnimalResumoDto(
+                AnimalId: ExemploAnimalId,
+                NomeAnimal: "Égua Aurora",
+                TotalCustosDiretos: 185.50m,
+                TotalCustosRateadosLote: 120.00m,
+                CustoTotal: 305.50m,
+                PorCategoria: [new CustoPorCategoriaDto(CategoriaCusto.Medicamento, 185.50m, 1)],
+                LancamentosDiretos: []),
+            [typeof(ResumoPropriedadeFinanceiroDto)] = () => new ResumoPropriedadeFinanceiroDto(
+                DataInicio: new DateOnly(2026, 6, 1),
+                DataFim: new DateOnly(2026, 6, 30),
+                TotalGeral: 1250.00m,
+                QuantidadeLancamentos: 4,
+                PorCategoria: [new CustoPorCategoriaDto(CategoriaCusto.RacaoAlimentacao, 1250.00m, 4)],
+                Lancamentos: []),
+            [typeof(SalvarResumoFinanceiroVisitaRequest)] = () => new SalvarResumoFinanceiroVisitaRequest
+            {
+                ValorConsulta = 350.00m,
+                ValorMedicacoes = 120.00m,
+                ValorDeslocamento = 80.00m,
+                Desconto = 20.00m,
+                ObservacoesPagamento = "Pagamento via Pix na entrega do laudo.",
+                IncluirNoPdf = true
+            },
+            [typeof(ResumoFinanceiroVisitaDto)] = () => new ResumoFinanceiroVisitaDto(
+                Id: ExemploRegistroId,
+                AtendimentoId: ExemploAtendimentoId,
+                VeterinarioId: ExemploVeterinarioId,
+                ValorConsulta: 350.00m,
+                ValorMedicacoes: 120.00m,
+                ValorDeslocamento: 80.00m,
+                Desconto: 20.00m,
+                ValorTotal: 530.00m,
+                ObservacoesPagamento: "Pagamento via Pix na entrega do laudo.",
+                IncluirNoPdf: true,
+                DadosPix: new DadosPixVeterinarioDto("maria.vet@exemplo.com", "Dra. Maria Oliveira", "Uberaba", "000201...")),
+            [typeof(CriarAgendamentoVisitaRequest)] = () => new CriarAgendamentoVisitaRequest
+            {
+                ProprietarioId = ExemploUsuarioId,
+                AnimalId = ExemploAnimalId,
+                Titulo = "Retorno pós-operatório",
+                Descricao = "Avaliar cicatrização e retirar pontos.",
+                LocalPropriedade = "Fazenda Boa Vista",
+                InicioUtc = ExemploDataUtc,
+                FimUtc = ExemploDataUtc.AddHours(1)
+            },
+            [typeof(AtualizarAgendamentoVisitaRequest)] = () => new AtualizarAgendamentoVisitaRequest
+            {
+                AnimalId = ExemploAnimalId,
+                Titulo = "Retorno pós-operatório (reagendado)",
+                Descricao = "Avaliar cicatrização e retirar pontos.",
+                LocalPropriedade = "Fazenda Boa Vista",
+                InicioUtc = ExemploDataUtc.AddDays(1),
+                FimUtc = ExemploDataUtc.AddDays(1).AddHours(1)
+            },
+            [typeof(AtualizarStatusVisitaRequest)] = () => new AtualizarStatusVisitaRequest
+            {
+                Status = StatusVisita.Confirmada
+            },
+            [typeof(AgendamentoVisitaDto)] = () => new AgendamentoVisitaDto(
+                Id: ExemploRegistroId,
+                VeterinarioId: ExemploVeterinarioId,
+                NomeVeterinario: "Dra. Maria Oliveira",
+                ProprietarioId: ExemploUsuarioId,
+                NomeProprietario: "João da Silva",
+                AnimalId: ExemploAnimalId,
+                NomeAnimal: "Égua Aurora",
+                Titulo: "Retorno pós-operatório",
+                Descricao: "Avaliar cicatrização e retirar pontos.",
+                LocalPropriedade: "Fazenda Boa Vista",
+                InicioUtc: ExemploDataUtc,
+                FimUtc: ExemploDataUtc.AddHours(1),
+                Status: StatusVisita.Agendada,
+                GoogleEventId: null,
+                DataCriacaoUtc: ExemploDataOffsetUtc),
+            [typeof(StatusIntegracaoGoogleDto)] = () => new StatusIntegracaoGoogleDto(
+                GoogleOAuthConfigurado: true,
+                Conectado: false),
+            [typeof(GoogleConectarResponseDto)] = () => new GoogleConectarResponseDto(
+                AuthorizationUrl: "https://accounts.google.com/o/oauth2/v2/auth?client_id=exemplo"),
             [typeof(CriarIdentificadorAnimalRequest)] = () => new CriarIdentificadorAnimalRequest(
                 Tipo: TipoIdentificadorFisico.ChipRfid,
                 Codigo: "982000123456789"),

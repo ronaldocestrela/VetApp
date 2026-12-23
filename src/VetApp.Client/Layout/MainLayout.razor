@@ -71,6 +71,30 @@
         </header>
 
         <main class="vet-page-body">
+            @if (_mostrarBannerTrial)
+            {
+                <div class="rz-mb-3">
+                    <RadzenAlert AlertStyle="@(_trialExpirado ? AlertStyle.Danger : (_diasRestantesTrial <= 3 ? AlertStyle.Warning : AlertStyle.Info))"
+                                 Variant="Variant.Flat"
+                                 Shade="Shade.Lighter"
+                                 AllowClose="false"
+                                 Size="AlertSize.Small">
+                        @if (_trialExpirado)
+                        {
+                            <span>
+                                <strong>Período de teste encerrado:</strong> sua conta está em modo somente leitura.
+                                <a href="/plano-expirado" style="font-weight: 600; text-decoration: underline;">Ver opções de ativação</a>
+                            </span>
+                        }
+                        else
+                        {
+                            <span>
+                                <strong>Período de teste gratuito:</strong> restam <strong>@_diasRestantesTrial dia(s)</strong> de acesso completo.
+                            </span>
+                        }
+                    </RadzenAlert>
+                </div>
+            }
             @Body
         </main>
     </div>
@@ -127,6 +151,9 @@
 @code {
     private int _pendentesEnvio;
     private Guid? _veterinarioIdAtual;
+    private bool _mostrarBannerTrial;
+    private bool _trialExpirado;
+    private int _diasRestantesTrial;
 
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
@@ -188,6 +215,7 @@
     {
         var authState = await AuthStateProvider.GetAuthenticationStateAsync();
         var user = authState.User;
+        AtualizarBannerTrial(user);
         if (user.Identity?.IsAuthenticated == true)
         {
             var sub = user.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? user.FindFirst("sub")?.Value;
@@ -212,6 +240,57 @@
 
         _veterinarioIdAtual = null;
         _pendentesEnvio = 0;
+    }
+
+    private void AtualizarBannerTrial(ClaimsPrincipal user)
+    {
+        if (user.Identity?.IsAuthenticated != true)
+        {
+            _mostrarBannerTrial = false;
+            _trialExpirado = false;
+            _diasRestantesTrial = 0;
+            return;
+        }
+
+        var planStatus = user.FindFirst("plan_status")?.Value;
+        var trialEndsRaw = user.FindFirst("trial_ends_at")?.Value;
+
+        if (string.Equals(planStatus, StatusPlano.Ativo.ToString(), StringComparison.OrdinalIgnoreCase))
+        {
+            _mostrarBannerTrial = false;
+            _trialExpirado = false;
+            _diasRestantesTrial = 0;
+            return;
+        }
+
+        if (string.Equals(planStatus, StatusPlano.Expirado.ToString(), StringComparison.OrdinalIgnoreCase))
+        {
+            _mostrarBannerTrial = true;
+            _trialExpirado = true;
+            _diasRestantesTrial = 0;
+            return;
+        }
+
+        if (DateTime.TryParse(trialEndsRaw, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal, out var trialEndsUtc))
+        {
+            var restante = trialEndsUtc - DateTime.UtcNow;
+            if (restante <= TimeSpan.Zero)
+            {
+                _mostrarBannerTrial = true;
+                _trialExpirado = true;
+                _diasRestantesTrial = 0;
+            }
+            else
+            {
+                _mostrarBannerTrial = true;
+                _trialExpirado = false;
+                _diasRestantesTrial = (int)Math.Ceiling(restante.TotalDays);
+            }
+        }
+        else
+        {
+            _mostrarBannerTrial = false;
+        }
     }
 
     private Task SincronizarManualAsync() => ExecutarSincronizacaoAsync(silenciosoSeVazio: false);
