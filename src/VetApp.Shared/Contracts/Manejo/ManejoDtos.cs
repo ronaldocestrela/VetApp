@@ -194,6 +194,17 @@ public sealed record RegistrarPesagemRequest(
     Guid? ClientRequestId = null);
 
 /// <summary>
+/// Requisição para edição de um registro de pesagem existente de um animal.
+/// </summary>
+/// <param name="PesoKg">Novo peso aferido em quilogramas (maior que zero).</param>
+/// <param name="DataPesagem">Nova data da pesagem (não pode ser futura nem conflitar com outra pesagem do animal).</param>
+/// <param name="Observacoes">Observações opcionais atualizadas (máximo de 500 caracteres).</param>
+public sealed record AtualizarPesagemRequest(
+    decimal PesoKg,
+    DateOnly DataPesagem,
+    string? Observacoes = null);
+
+/// <summary>
 /// Representação de um registro persistido de pesagem de um animal.
 /// </summary>
 /// <param name="Id">Identificador único da pesagem.</param>
@@ -224,6 +235,8 @@ public sealed record RegistroPesagemDto(
 /// <param name="GmdKgPorDia">Ganho de Peso Médio Diário em kg/dia no intervalo.</param>
 /// <param name="AlertaPerdaPeso">Indica se houve perda de peso (GMD negativo ou queda percentual atípica).</param>
 /// <param name="MotivoAlerta">Descrição do motivo do alerta de perda de peso, quando aplicável.</param>
+/// <param name="Observacoes">Observações registradas nesta pesagem, quando informadas.</param>
+/// <param name="LoteId">Identificador do lote associado à pesagem, quando aplicável.</param>
 public sealed record PontoCurvaGmdDto(
     Guid PesagemId,
     DateOnly DataPesagem,
@@ -233,7 +246,9 @@ public sealed record PontoCurvaGmdDto(
     decimal? VariacaoPercentual,
     decimal? GmdKgPorDia,
     bool AlertaPerdaPeso,
-    string? MotivoAlerta);
+    string? MotivoAlerta,
+    string? Observacoes = null,
+    Guid? LoteId = null);
 
 /// <summary>
 /// Resposta consolidada da curva de pesagens e GMD de um animal no período consultado.

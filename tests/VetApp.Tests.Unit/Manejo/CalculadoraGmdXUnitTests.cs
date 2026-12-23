@@ -87,12 +87,67 @@ public sealed class CalculadoraGmdXUnitTests
         Assert.False(unica.PossuiAlertaPerdaAtiva);
     }
 
-    private static RegistroPesagem CriarPesagem(Guid animalId, decimal pesoKg, DateOnly data) => new()
+    /// <summary>
+    /// Garante que observações e identificador de lote de cada pesagem são preservados nos pontos da curva GMD.
+    /// </summary>
+    [Fact]
+    public void Calcular_DevePreservarObservacoesELoteIdNosPontos()
+    {
+        var animalId = Guid.NewGuid();
+        var loteId = Guid.NewGuid();
+        var pesagens = new[]
+        {
+            CriarPesagem(animalId, 310m, new DateOnly(2026, 5, 1), "Entrada no piquete", loteId),
+            CriarPesagem(animalId, 325m, new DateOnly(2026, 5, 16), "Pesagem de conferência", loteId)
+        };
+
+        var curva = _sut.Calcular(animalId, "Novilha Nelore", pesagens);
+
+        Assert.Equal(2, curva.Pontos.Count);
+        Assert.Equal("Entrada no piquete", curva.Pontos[0].Observacoes);
+        Assert.Equal(loteId, curva.Pontos[0].LoteId);
+        Assert.Equal("Pesagem de conferência", curva.Pontos[1].Observacoes);
+        Assert.Equal(loteId, curva.Pontos[1].LoteId);
+    }
+
+    /// <summary>
+    /// Garante que perda leve (abaixo do limiar percentual configurado) sinaliza GMD negativo,
+    /// enquanto perda igual/acima do limiar customizado sinaliza perda atípica.
+    /// </summary>
+    [Fact]
+    public void Calcular_ComLimiarCustomizadoEPerdaLeve_DeveClassificarMotivoCorretamente()
+    {
+        var animalId = Guid.NewGuid();
+        var pesagens = new[]
+        {
+            CriarPesagem(animalId, 400m, new DateOnly(2026, 6, 1)),
+            CriarPesagem(animalId, 388m, new DateOnly(2026, 6, 11)) // -12 kg (-3.0%) em 10 dias => -1.200 kg/dia
+        };
+
+        var curvaLimiarAlto = _sut.Calcular(animalId, "Touro", pesagens, limiarPerdaPercentual: 10m);
+        Assert.True(curvaLimiarAlto.PossuiAlertaPerdaAtiva);
+        Assert.Equal(10m, curvaLimiarAlto.LimiarPerdaPercentual);
+        Assert.Contains("GMD negativo", curvaLimiarAlto.Pontos[1].MotivoAlerta, StringComparison.OrdinalIgnoreCase);
+
+        var curvaLimiarBaixo = _sut.Calcular(animalId, "Touro", pesagens, limiarPerdaPercentual: 3m);
+        Assert.True(curvaLimiarBaixo.PossuiAlertaPerdaAtiva);
+        Assert.Equal(3m, curvaLimiarBaixo.LimiarPerdaPercentual);
+        Assert.Contains("atípica", curvaLimiarBaixo.Pontos[1].MotivoAlerta, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static RegistroPesagem CriarPesagem(
+        Guid animalId,
+        decimal pesoKg,
+        DateOnly data,
+        string? observacoes = null,
+        Guid? loteId = null) => new()
     {
         Id = Guid.NewGuid(),
         AnimalId = animalId,
+        LoteId = loteId,
         PesoKg = pesoKg,
         DataPesagem = data,
+        Observacoes = observacoes,
         RegistradoPorUserId = Guid.NewGuid(),
         RegistradoEmUtc = DateTime.UtcNow
     };

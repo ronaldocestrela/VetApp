@@ -141,6 +141,16 @@ public static class ManejoEndpoints
             .Produces<ProblemDetails>(StatusCodes.Status403Forbidden)
             .Produces<ProblemDetails>(StatusCodes.Status404NotFound);
 
+        pesagensGroup.MapPut("/pesagens/{id:guid}", AtualizarPesagemAsync)
+            .WithName("AtualizarPesagemAnimal")
+            .WithSummary("Atualiza peso, data e observações de um registro de pesagem do animal.")
+            .WithDescription("Permitido ao proprietário dono do animal ou ao autor do registro com permissão de edição, ressincronizando o peso atual quando necessário.")
+            .Produces<RegistroPesagemDto>(StatusCodes.Status200OK)
+            .Produces<ProblemDetails>(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces<ProblemDetails>(StatusCodes.Status403Forbidden)
+            .Produces<ProblemDetails>(StatusCodes.Status404NotFound);
+
         pesagensGroup.MapDelete("/pesagens/{id:guid}", ExcluirPesagemAsync)
             .WithName("ExcluirPesagemAnimal")
             .WithSummary("Remove um registro de pesagem do animal.")
@@ -369,6 +379,31 @@ public static class ManejoEndpoints
         return result.IsSuccess
             ? result.ToCreatedHttpResult($"/api/v1/animais/{animalId}/pesagens/{result.Value.Id}")
             : result.ToHttpResult();
+    }
+
+    private static async Task<IResult> AtualizarPesagemAsync(
+        Guid animalId,
+        Guid id,
+        [FromBody] AtualizarPesagemRequest request,
+        ClaimsPrincipal user,
+        IManejoService manejoService,
+        CancellationToken cancellationToken)
+    {
+        var usuario = user.ExtrairUsuarioAutenticado();
+        if (usuario.IsFailure)
+        {
+            return usuario.ToHttpResult();
+        }
+
+        var result = await manejoService.AtualizarPesagemAsync(
+            animalId,
+            id,
+            usuario.Value.UserId,
+            usuario.Value.Role,
+            request,
+            cancellationToken);
+
+        return result.ToHttpResult();
     }
 
     private static async Task<IResult> ExcluirPesagemAsync(

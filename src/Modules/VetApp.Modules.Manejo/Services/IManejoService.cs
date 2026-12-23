@@ -108,6 +108,24 @@ public interface IManejoService
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Atualiza um registro de pesagem existente de um animal e ressincroniza o peso atual no módulo <c>Animais</c>.
+    /// </summary>
+    /// <param name="animalId">Identificador único do animal.</param>
+    /// <param name="pesagemId">Identificador único da pesagem a atualizar.</param>
+    /// <param name="usuarioId">Identificador do usuário autenticado.</param>
+    /// <param name="role">Papel do usuário autenticado.</param>
+    /// <param name="request">Novos dados da pesagem (peso, data e observações).</param>
+    /// <param name="cancellationToken">Token de cancelamento.</param>
+    /// <returns><see cref="Result{T}"/> com o <see cref="RegistroPesagemDto"/> atualizado ou erro de validação/autorização/não encontrado.</returns>
+    Task<Result<RegistroPesagemDto>> AtualizarPesagemAsync(
+        Guid animalId,
+        Guid pesagemId,
+        Guid usuarioId,
+        string role,
+        AtualizarPesagemRequest request,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Remove um registro de pesagem de um animal (permitido ao proprietário dono ou ao autor com permissão de edição).
     /// </summary>
     Task<Result> ExcluirPesagemAsync(

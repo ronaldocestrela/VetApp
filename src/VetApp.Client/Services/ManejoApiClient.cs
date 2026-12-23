@@ -208,6 +208,25 @@ public sealed class ManejoApiClient : IManejoApiClient, IPesagemOfflineSyncClien
     }
 
     /// <inheritdoc />
+    public async Task<Result<RegistroPesagemDto>> AtualizarPesagemAsync(
+        Guid animalId,
+        Guid pesagemId,
+        AtualizarPesagemRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var response = await _httpClient.PutAsJsonAsync($"api/v1/animais/{animalId}/pesagens/{pesagemId}", request, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return Result.Failure<RegistroPesagemDto>(await ApiErrorReader.LerErroHttpAsync(response, cancellationToken));
+        }
+
+        var dto = await response.Content.ReadFromJsonAsync<RegistroPesagemDto>(cancellationToken: cancellationToken);
+        return dto is null
+            ? Result.Failure<RegistroPesagemDto>(Error.Failure("Manejo.RespostaVazia", "Resposta inválida ao atualizar pesagem."))
+            : Result.Success(dto);
+    }
+
+    /// <inheritdoc />
     public async Task<Result> ExcluirPesagemAsync(Guid animalId, Guid pesagemId, CancellationToken cancellationToken = default)
     {
         var response = await _httpClient.DeleteAsync($"api/v1/animais/{animalId}/pesagens/{pesagemId}", cancellationToken);

@@ -79,6 +79,15 @@ public interface IManejoApiClient
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Atualiza um registro de pesagem existente de um animal.
+    /// </summary>
+    Task<Result<RegistroPesagemDto>> AtualizarPesagemAsync(
+        Guid animalId,
+        Guid pesagemId,
+        AtualizarPesagemRequest request,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Remove um registro de pesagem de um animal.
     /// </summary>
     Task<Result> ExcluirPesagemAsync(

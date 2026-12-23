@@ -56,7 +56,9 @@ public sealed class CalculadoraGmdService : ICalculadoraGmdService
                     VariacaoPercentual: null,
                     GmdKgPorDia: null,
                     AlertaPerdaPeso: false,
-                    MotivoAlerta: null));
+                    MotivoAlerta: null,
+                    Observacoes: atual.Observacoes,
+                    LoteId: atual.LoteId));
                 anterior = atual;
                 continue;
             }
@@ -95,7 +97,9 @@ public sealed class CalculadoraGmdService : ICalculadoraGmdService
                 VariacaoPercentual: variacaoPercentual,
                 GmdKgPorDia: gmd,
                 AlertaPerdaPeso: alerta,
-                MotivoAlerta: motivoAlerta));
+                MotivoAlerta: motivoAlerta,
+                Observacoes: atual.Observacoes,
+                LoteId: atual.LoteId));
 
             anterior = atual;
         }

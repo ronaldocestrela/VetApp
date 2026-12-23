@@ -183,6 +183,59 @@ public sealed class ManejoEndpointsIntegrationTests
         Assert.Equal(HttpStatusCode.Created, pesarPermitido.StatusCode);
     }
 
+    /// <summary>
+    /// Valida o ciclo completo de edição (PUT) e exclusão (DELETE) de pesagens,
+    /// confirmando ressincronização automática de PesoKg no módulo Animais e retorno de observações na curva GMD.
+    /// </summary>
+    [Fact]
+    public async Task EdicaoEExclusaoPesagem_DeveRessincronizarPesoNoModuloAnimaisECurvaGmd()
+    {
+        await using var factory = new VetAppWebApplicationFactory();
+        using var clientProp = factory.CreateClient();
+
+        var tokenProp = await RegistrarEAutenticarProprietarioAsync(clientProp, "prop.edicao.gmd@vetapp.test");
+        clientProp.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", tokenProp);
+
+        var animal = await CriarAnimalAsync(clientProp, "Novilho GMD", EspecieAnimal.Bovino, 300m);
+        var hoje = DateOnly.FromDateTime(DateTime.UtcNow);
+
+        var p1 = (await (await clientProp.PostAsJsonAsync(
+            $"/api/v1/animais/{animal.Id}/pesagens",
+            new RegistrarPesagemRequest(320m, hoje.AddDays(-15), "Primeira balança")))
+            .Content.ReadFromJsonAsync<RegistroPesagemDto>())!;
+
+        var p2 = (await (await clientProp.PostAsJsonAsync(
+            $"/api/v1/animais/{animal.Id}/pesagens",
+            new RegistrarPesagemRequest(350m, hoje.AddDays(-5), "Segunda balança")))
+            .Content.ReadFromJsonAsync<RegistroPesagemDto>())!;
+
+        // Edita p2 corrigindo peso e observação
+        var putResp = await clientProp.PutAsJsonAsync(
+            $"/api/v1/animais/{animal.Id}/pesagens/{p2.Id}",
+            new AtualizarPesagemRequest(345m, hoje.AddDays(-4), "Peso conferido"));
+        Assert.Equal(HttpStatusCode.OK, putResp.StatusCode);
+
+        var animalAposPut = await clientProp.GetFromJsonAsync<AnimalDto>($"/api/v1/animais/{animal.Id}");
+        Assert.Equal(345m, animalAposPut!.PesoKg);
+
+        var curvaAposPut = await clientProp.GetFromJsonAsync<CurvaGmdResponseDto>(
+            $"/api/v1/animais/{animal.Id}/gmd?limiarPerdaPercentual=3");
+        Assert.NotNull(curvaAposPut);
+        Assert.Equal(3m, curvaAposPut!.LimiarPerdaPercentual);
+        Assert.Equal("Peso conferido", curvaAposPut.Pontos[1].Observacoes);
+
+        // Exclui p2 (mais recente) -> PesoKg do animal volta para p1 (320 kg)
+        var delResp = await clientProp.DeleteAsync($"/api/v1/animais/{animal.Id}/pesagens/{p2.Id}");
+        Assert.Equal(HttpStatusCode.NoContent, delResp.StatusCode);
+
+        var animalAposDel = await clientProp.GetFromJsonAsync<AnimalDto>($"/api/v1/animais/{animal.Id}");
+        Assert.Equal(320m, animalAposDel!.PesoKg);
+
+        var curvaFinal = await clientProp.GetFromJsonAsync<CurvaGmdResponseDto>($"/api/v1/animais/{animal.Id}/gmd");
+        Assert.Single(curvaFinal!.Pontos);
+        Assert.Equal(p1.Id, curvaFinal.Pontos[0].PesagemId);
+    }
+
     private static async Task<string> RegistrarEAutenticarProprietarioAsync(HttpClient client, string email)
     {
         var resp = await client.PostAsJsonAsync("/api/v1/auth/registrar-proprietario", new RegistrarProprietarioRequest

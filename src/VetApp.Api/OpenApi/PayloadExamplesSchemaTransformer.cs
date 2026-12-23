@@ -652,6 +652,10 @@ public sealed class PayloadExamplesSchemaTransformer : IOpenApiSchemaTransformer
                 Observacoes: "Pesagem individual na balança eletrônica.",
                 LoteId: ExemploRegistroId,
                 ClientRequestId: ExemploExameSistemaId),
+            [typeof(AtualizarPesagemRequest)] = () => new AtualizarPesagemRequest(
+                PesoKg: 438.5m,
+                DataPesagem: new DateOnly(2026, 6, 15),
+                Observacoes: "Peso revisado após conferência na balança eletrônica."),
             [typeof(RegistroPesagemDto)] = () => new RegistroPesagemDto(
                 Id: ExemploRegistroId,
                 AnimalId: ExemploAnimalId,

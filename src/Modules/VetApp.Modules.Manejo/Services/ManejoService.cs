@@ -828,11 +828,37 @@ public sealed class ManejoService : IManejoService
                 $"Já existe uma pesagem registrada para este animal na data {request.DataPesagem:dd/MM/yyyy}."));
         }
 
+        // Resolve ou valida o LoteId associado à pesagem para rastreabilidade zootécnica.
+        var loteIdResolvido = request.LoteId;
+        if (loteIdResolvido.HasValue)
+        {
+            var loteValido = await _dbContext.Lotes
+                .AsNoTracking()
+                .AnyAsync(
+                    l => l.Id == loteIdResolvido.Value && l.Ativo && l.ProprietarioId == acessoResult.Value.ProprietarioId,
+                    cancellationToken);
+
+            if (!loteValido)
+            {
+                return Result.Failure<RegistroPesagemDto>(Error.NotFound(
+                    "Manejo.LoteNaoEncontrado",
+                    "Lote informado na pesagem não encontrado ou inativo."));
+            }
+        }
+        else
+        {
+            loteIdResolvido = await _dbContext.LotesAnimais
+                .AsNoTracking()
+                .Where(la => la.AnimalId == animalId && la.DataSaidaUtc == null)
+                .Select(la => (Guid?)la.LoteId)
+                .FirstOrDefaultAsync(cancellationToken);
+        }
+
         var pesagem = new RegistroPesagem
         {
             Id = Guid.NewGuid(),
             AnimalId = animalId,
-            LoteId = request.LoteId,
+            LoteId = loteIdResolvido,
             PesoKg = request.PesoKg,
             DataPesagem = request.DataPesagem,
             Observacoes = NormalizarOpcional(request.Observacoes),
@@ -850,6 +876,72 @@ public sealed class ManejoService : IManejoService
                 [animalId] = (pesagem.PesoKg, pesagem.DataPesagem)
             },
             cancellationToken);
+
+        return Result.Success(MapearPesagemDto(pesagem));
+    }
+
+    /// <inheritdoc />
+    public async Task<Result<RegistroPesagemDto>> AtualizarPesagemAsync(
+        Guid animalId,
+        Guid pesagemId,
+        Guid usuarioId,
+        string role,
+        AtualizarPesagemRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var hoje = DateOnly.FromDateTime(_timeProvider.GetUtcNow().UtcDateTime);
+        var validacao = ManejoValidacoes.ValidarPesagem(request.PesoKg, request.DataPesagem, request.Observacoes, hoje);
+        if (validacao.IsFailure)
+        {
+            return Result.Failure<RegistroPesagemDto>(validacao.Error);
+        }
+
+        var acessoResult = await ValidarAcessoAnimalAsync(animalId, usuarioId, role, requerEdicao: true, cancellationToken);
+        if (acessoResult.IsFailure)
+        {
+            return Result.Failure<RegistroPesagemDto>(acessoResult.Error);
+        }
+
+        var pesagem = await _dbContext.RegistrosPesagens
+            .FirstOrDefaultAsync(p => p.Id == pesagemId && p.AnimalId == animalId, cancellationToken);
+
+        if (pesagem is null)
+        {
+            return Result.Failure<RegistroPesagemDto>(Error.NotFound("Manejo.PesagemNaoEncontrada", "Registro de pesagem não encontrado."));
+        }
+
+        var ehProprietarioDono = string.Equals(role, VetAppRoles.Proprietario, StringComparison.Ordinal)
+                                 && acessoResult.Value.ProprietarioId == usuarioId;
+
+        if (!ehProprietarioDono && pesagem.RegistradoPorUserId != usuarioId)
+        {
+            return Result.Failure<RegistroPesagemDto>(Error.Forbidden(
+                "Manejo.EdicaoPesagemNegada",
+                "Apenas o proprietário do animal ou o autor do registro pode editar esta pesagem."));
+        }
+
+        if (request.DataPesagem != pesagem.DataPesagem)
+        {
+            var conflitoData = await _dbContext.RegistrosPesagens
+                .AsNoTracking()
+                .AnyAsync(
+                    p => p.AnimalId == animalId && p.DataPesagem == request.DataPesagem && p.Id != pesagemId,
+                    cancellationToken);
+
+            if (conflitoData)
+            {
+                return Result.Failure<RegistroPesagemDto>(Error.Validation(
+                    "Manejo.PesagemDuplicadaNaData",
+                    $"Já existe uma pesagem registrada para este animal na data {request.DataPesagem:dd/MM/yyyy}."));
+            }
+        }
+
+        pesagem.PesoKg = request.PesoKg;
+        pesagem.DataPesagem = request.DataPesagem;
+        pesagem.Observacoes = NormalizarOpcional(request.Observacoes);
+
+        await _dbContext.SaveChangesAsync(cancellationToken);
+        await RessincronizarPesoAtualComUltimaPesagemAsync(animalId, cancellationToken);
 
         return Result.Success(MapearPesagemDto(pesagem));
     }
@@ -888,6 +980,9 @@ public sealed class ManejoService : IManejoService
 
         _dbContext.RegistrosPesagens.Remove(pesagem);
         await _dbContext.SaveChangesAsync(cancellationToken);
+
+        // Ressincroniza o peso atual no módulo Animais com a nova pesagem mais recente (se existir).
+        await RessincronizarPesoAtualComUltimaPesagemAsync(animalId, cancellationToken);
 
         return Result.Success();
     }
@@ -1142,6 +1237,27 @@ public sealed class ManejoService : IManejoService
         if (pesosParaAtualizar.Count > 0)
         {
             await _animaisModuleApi.AtualizarPesosEmLoteAsync(pesosParaAtualizar, cancellationToken);
+        }
+    }
+
+    private async Task RessincronizarPesoAtualComUltimaPesagemAsync(
+        Guid animalId,
+        CancellationToken cancellationToken)
+    {
+        var maisRecente = await _dbContext.RegistrosPesagens
+            .AsNoTracking()
+            .Where(p => p.AnimalId == animalId)
+            .OrderByDescending(p => p.DataPesagem)
+            .ThenByDescending(p => p.RegistradoEmUtc)
+            .Select(p => (decimal?)p.PesoKg)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        // Regra aprovada: quando não resta nenhuma pesagem no histórico, preserva o peso cadastral atual do animal.
+        if (maisRecente.HasValue)
+        {
+            await _animaisModuleApi.AtualizarPesosEmLoteAsync(
+                new Dictionary<Guid, decimal> { [animalId] = maisRecente.Value },
+                cancellationToken);
         }
     }
 
