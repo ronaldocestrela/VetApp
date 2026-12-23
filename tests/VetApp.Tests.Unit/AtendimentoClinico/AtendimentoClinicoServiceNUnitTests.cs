@@ -209,6 +209,106 @@ public sealed class AtendimentoClinicoServiceNUnitTests
         Assert.That(criacao.Error.Type, Is.EqualTo(ErrorType.Forbidden));
     }
 
+    /// <summary>
+    /// Garante classificação automática de funções vitais conforme a espécie quando o cliente omite a classificação.
+    /// </summary>
+    [Test]
+    public async Task CriarAsync_DeveClassificarFuncoesVitaisAutomaticamentePorEspecie_QuandoOmitidas()
+    {
+        // _animalId é Equino (FC normal 28-44, FR normal 8-16, Temp normal 37.5-38.5).
+        var request = CriarRequestCompleto(_animalId) with
+        {
+            FrequenciaCardiacaBpm = 24,
+            ClassificacaoFC = null,
+            FrequenciaRespiratoriaMpm = 12,
+            ClassificacaoFR = null,
+            TemperaturaCelsius = 39.2m,
+            ClassificacaoTemp = null
+        };
+
+        var result = await _service.CriarAsync(_veterinarioId, request);
+
+        Assert.That(result.IsSuccess, Is.True);
+        Assert.That(result.Value.ClassificacaoFC, Is.EqualTo(ClassificacaoFrequenciaCardiaca.Bradicardia));
+        Assert.That(result.Value.ClassificacaoFR, Is.EqualTo(ClassificacaoFrequenciaRespiratoria.Normopneia));
+        Assert.That(result.Value.ClassificacaoTemp, Is.EqualTo(ClassificacaoTemperatura.Hipertermia));
+    }
+
+    /// <summary>
+    /// Garante preservação da classificação manual informada pelo veterinário mesmo quando diverge da faixa fisiológica padrão.
+    /// </summary>
+    [Test]
+    public async Task CriarAsync_DevePreservarClassificacaoManual_QuandoVeterinarioSobrescrever()
+    {
+        // Equino com FC 36 (seria Normocardia pela faixa), mas veterinário classificou manualmente como Taquicardia.
+        var request = CriarRequestCompleto(_animalId) with
+        {
+            FrequenciaCardiacaBpm = 36,
+            ClassificacaoFC = ClassificacaoFrequenciaCardiaca.Taquicardia,
+            FrequenciaRespiratoriaMpm = 12,
+            ClassificacaoFR = ClassificacaoFrequenciaRespiratoria.Bradipneia,
+            TemperaturaCelsius = 38.0m,
+            ClassificacaoTemp = ClassificacaoTemperatura.Hipotermia
+        };
+
+        var result = await _service.CriarAsync(_veterinarioId, request);
+
+        Assert.That(result.IsSuccess, Is.True);
+        Assert.That(result.Value.ClassificacaoFC, Is.EqualTo(ClassificacaoFrequenciaCardiaca.Taquicardia));
+        Assert.That(result.Value.ClassificacaoFR, Is.EqualTo(ClassificacaoFrequenciaRespiratoria.Bradipneia));
+        Assert.That(result.Value.ClassificacaoTemp, Is.EqualTo(ClassificacaoTemperatura.Hipotermia));
+    }
+
+    /// <summary>
+    /// Garante que espécie Outro mantém classificações nulas quando não informadas manualmente.
+    /// </summary>
+    [Test]
+    public async Task CriarAsync_DeveManterClassificacaoNula_QuandoEspecieForOutroEOmitida()
+    {
+        var outroAnimalId = Guid.NewGuid();
+        _animaisApi.Adicionar(new AnimalResumoDto(outroAnimalId, _proprietarioId, "Lama", EspecieAnimal.Outro, null, true));
+        _acessoApi.Conceder(_veterinarioId, outroAnimalId);
+
+        var request = CriarRequestCompleto(outroAnimalId) with
+        {
+            FrequenciaCardiacaBpm = 70,
+            ClassificacaoFC = null,
+            FrequenciaRespiratoriaMpm = 20,
+            ClassificacaoFR = null,
+            TemperaturaCelsius = 38.5m,
+            ClassificacaoTemp = null
+        };
+
+        var result = await _service.CriarAsync(_veterinarioId, request);
+
+        Assert.That(result.IsSuccess, Is.True);
+        Assert.That(result.Value.ClassificacaoFC, Is.Null);
+        Assert.That(result.Value.ClassificacaoFR, Is.Null);
+        Assert.That(result.Value.ClassificacaoTemp, Is.Null);
+    }
+
+    /// <summary>
+    /// Garante persistência e recuperação de exames dos sistemas Gênito-urinário e Reprodutor simultaneamente.
+    /// </summary>
+    [Test]
+    public async Task CriarAsync_DevePersistirERecuperarSistemaReprodutorEGenitoUrinario()
+    {
+        var request = CriarRequestCompleto(_animalId) with
+        {
+            ExamesSistemas =
+            [
+                new ExameSistemaRequest(SistemaCorporal.GenitoUrinario, "Urina límpida", null, null, null),
+                new ExameSistemaRequest(SistemaCorporal.Reprodutor, "Sem secreção vulvar", null, "Ovários simétricos", null)
+            ]
+        };
+
+        var criacao = await _service.CriarAsync(_veterinarioId, request);
+
+        Assert.That(criacao.IsSuccess, Is.True);
+        Assert.That(criacao.Value.ExamesSistemas.Select(e => e.Sistema),
+            Is.EquivalentTo(new[] { SistemaCorporal.GenitoUrinario, SistemaCorporal.Reprodutor }));
+    }
+
     private static CriarAtendimentoClinicoRequest CriarRequestCompleto(Guid animalId) => new(
         AnimalId: animalId,
         DataAtendimentoUtc: null,

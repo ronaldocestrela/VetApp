@@ -1,5 +1,6 @@
 @page "/pacientes/{AnimalId:guid}/novo-atendimento"
 @using System.Security.Claims
+@implements IAsyncDisposable
 @attribute [Authorize(Roles = VetAppRoles.Veterinario)]
 @inject AnimaisApiClient AnimaisApiClient
 @inject AcessoApiClient AcessoApiClient
@@ -8,6 +9,8 @@
 @inject IConnectivityService ConnectivityService
 @inject IOfflineSyncService OfflineSyncService
 @inject PdfDownloadService PdfDownloadService
+@inject IClassificadorFuncoesVitais ClassificadorFuncoesVitais
+@inject ISpeechRecognitionService SpeechRecognitionService
 @inject AuthenticationStateProvider AuthStateProvider
 @inject NavigationManager NavigationManager
 @inject NotificationService NotificationService
@@ -159,31 +162,77 @@
                 <RadzenStepsItem Text="Anamnese">
                     <RadzenCard>
                         <RadzenStack Gap="1rem">
-                            <RadzenText TextStyle="TextStyle.H6" class="rz-mb-0">Anamnese Geral</RadzenText>
+                            <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap" Gap="0.5rem">
+                                <RadzenText TextStyle="TextStyle.H6" class="rz-mb-0">Anamnese Geral</RadzenText>
+                                @if (!string.IsNullOrEmpty(_campoDitadoAtivo))
+                                {
+                                    <RadzenBadge BadgeStyle="BadgeStyle.Danger" Text="Ouvindo (pt-BR)..." />
+                                }
+                            </RadzenStack>
 
-                            <RadzenFormField Text="Queixa Principal *" Variant="Variant.Outlined" Style="width: 100%;">
-                                <RadzenTextArea @bind-Value="_queixaPrincipal"
-                                                Rows="3"
-                                                MaxLength="1000"
-                                                Placeholder="Descreva o motivo principal do atendimento..."
-                                                Style="width: 100%;" />
-                            </RadzenFormField>
+                            <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Start" Gap="0.5rem">
+                                <RadzenFormField Text="Queixa Principal *" Variant="Variant.Outlined" Style="flex: 1; width: 100%;">
+                                    <RadzenTextArea @bind-Value="_queixaPrincipal"
+                                                    Rows="3"
+                                                    MaxLength="1000"
+                                                    Placeholder="Descreva o motivo principal do atendimento..."
+                                                    Style="width: 100%;" />
+                                </RadzenFormField>
+                                <RadzenButton Icon="@(EstaGravandoCampo(CampoQueixaPrincipal) ? "stop_circle" : "mic")"
+                                              ButtonStyle="@(EstaGravandoCampo(CampoQueixaPrincipal) ? ButtonStyle.Danger : ButtonStyle.Secondary)"
+                                              Variant="@(EstaGravandoCampo(CampoQueixaPrincipal) ? Variant.Filled : Variant.Outlined)"
+                                              Size="ButtonSize.Medium"
+                                              Disabled="@(!_speechSuportado)"
+                                              class="@(EstaGravandoCampo(CampoQueixaPrincipal) ? "vetapp-mic-recording rz-mt-1" : "rz-mt-1")"
+                                              title="@ObterTooltipMicrofone(CampoQueixaPrincipal)"
+                                              aria-label="Ditar Queixa Principal por voz"
+                                              Click="@(() => AlternarDitadoAsync(CampoQueixaPrincipal))" />
+                            </RadzenStack>
 
-                            <RadzenFormField Text="Histórico Médico Pregresso" Variant="Variant.Outlined" Style="width: 100%;">
-                                <RadzenTextArea @bind-Value="_historicoPregresso"
-                                                Rows="3"
-                                                MaxLength="2000"
-                                                Placeholder="Doenças anteriores, tratamentos recentes, manejo, alimentação..."
-                                                Style="width: 100%;" />
-                            </RadzenFormField>
+                            <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Start" Gap="0.5rem">
+                                <RadzenFormField Text="Histórico Médico Pregresso" Variant="Variant.Outlined" Style="flex: 1; width: 100%;">
+                                    <RadzenTextArea @bind-Value="_historicoPregresso"
+                                                    Rows="3"
+                                                    MaxLength="2000"
+                                                    Placeholder="Doenças anteriores, tratamentos recentes, manejo, alimentação..."
+                                                    Style="width: 100%;" />
+                                </RadzenFormField>
+                                <RadzenButton Icon="@(EstaGravandoCampo(CampoHistoricoPregresso) ? "stop_circle" : "mic")"
+                                              ButtonStyle="@(EstaGravandoCampo(CampoHistoricoPregresso) ? ButtonStyle.Danger : ButtonStyle.Secondary)"
+                                              Variant="@(EstaGravandoCampo(CampoHistoricoPregresso) ? Variant.Filled : Variant.Outlined)"
+                                              Size="ButtonSize.Medium"
+                                              Disabled="@(!_speechSuportado)"
+                                              class="@(EstaGravandoCampo(CampoHistoricoPregresso) ? "vetapp-mic-recording rz-mt-1" : "rz-mt-1")"
+                                              title="@ObterTooltipMicrofone(CampoHistoricoPregresso)"
+                                              aria-label="Ditar Histórico Médico Pregresso por voz"
+                                              Click="@(() => AlternarDitadoAsync(CampoHistoricoPregresso))" />
+                            </RadzenStack>
 
-                            <RadzenFormField Text="Forma de Contenção" Variant="Variant.Outlined" Style="width: 100%;">
-                                <RadzenTextArea @bind-Value="_formaContencao"
-                                                Rows="2"
-                                                MaxLength="300"
-                                                Placeholder="Ex.: Tronco de contenção, cabresto, sedação leve..."
-                                                Style="width: 100%;" />
-                            </RadzenFormField>
+                            <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Start" Gap="0.5rem">
+                                <RadzenFormField Text="Forma de Contenção" Variant="Variant.Outlined" Style="flex: 1; width: 100%;">
+                                    <RadzenTextArea @bind-Value="_formaContencao"
+                                                    Rows="2"
+                                                    MaxLength="300"
+                                                    Placeholder="Ex.: Tronco de contenção, cabresto, sedação leve..."
+                                                    Style="width: 100%;" />
+                                </RadzenFormField>
+                                <RadzenButton Icon="@(EstaGravandoCampo(CampoFormaContencao) ? "stop_circle" : "mic")"
+                                              ButtonStyle="@(EstaGravandoCampo(CampoFormaContencao) ? ButtonStyle.Danger : ButtonStyle.Secondary)"
+                                              Variant="@(EstaGravandoCampo(CampoFormaContencao) ? Variant.Filled : Variant.Outlined)"
+                                              Size="ButtonSize.Medium"
+                                              Disabled="@(!_speechSuportado)"
+                                              class="@(EstaGravandoCampo(CampoFormaContencao) ? "vetapp-mic-recording rz-mt-1" : "rz-mt-1")"
+                                              title="@ObterTooltipMicrofone(CampoFormaContencao)"
+                                              aria-label="Ditar Forma de Contenção por voz"
+                                              Click="@(() => AlternarDitadoAsync(CampoFormaContencao))" />
+                            </RadzenStack>
+
+                            @if (!string.IsNullOrWhiteSpace(_transcricaoParcial))
+                            {
+                                <RadzenText TextStyle="TextStyle.Caption" class="rz-mb-0" Style="color: var(--rz-text-secondary-color);">
+                                    <em>Transcrevendo: @_transcricaoParcial</em>
+                                </RadzenText>
+                            }
                         </RadzenStack>
                     </RadzenCard>
                 </RadzenStepsItem>
@@ -253,45 +302,75 @@
                                 <RadzenColumn Size="12" SizeMD="4">
                                     <RadzenStack Gap="0.5rem">
                                         <RadzenFormField Text="Freq. Cardíaca (bpm)" Variant="Variant.Outlined" Style="width: 100%;">
-                                            <RadzenNumeric @bind-Value="_frequenciaCardiacaBpm" TValue="int?" Min="1" Max="300" Style="width: 100%;" />
+                                            <RadzenNumeric Value="@_frequenciaCardiacaBpm" ValueChanged="@AoAlterarFrequenciaCardiaca" TValue="int?" Min="1" Max="300" Style="width: 100%;" />
                                         </RadzenFormField>
-                                        <RadzenSelectBar @bind-Value="_classificacaoFC" TValue="ClassificacaoFrequenciaCardiaca?" Size="ButtonSize.Small" AllowClear="true">
+                                        <RadzenSelectBar Value="@_classificacaoFC" ValueChanged="@AoAlterarClassificacaoFCManual" TValue="ClassificacaoFrequenciaCardiaca?" Size="ButtonSize.Small" AllowClear="true">
                                             <Items>
                                                 <RadzenSelectBarItem Text="Bradi" Value="@((ClassificacaoFrequenciaCardiaca?)ClassificacaoFrequenciaCardiaca.Bradicardia)" />
                                                 <RadzenSelectBarItem Text="Normo" Value="@((ClassificacaoFrequenciaCardiaca?)ClassificacaoFrequenciaCardiaca.Normocardia)" />
                                                 <RadzenSelectBarItem Text="Taqui" Value="@((ClassificacaoFrequenciaCardiaca?)ClassificacaoFrequenciaCardiaca.Taquicardia)" />
                                             </Items>
                                         </RadzenSelectBar>
+                                        @if (ObterFaixasEspecieAtual() is { } faixasFc)
+                                        {
+                                            <RadzenText TextStyle="TextStyle.Caption" class="rz-mb-0" Style="color: var(--rz-text-secondary-color);">
+                                                Ref. @ObterRotuloEspecie(_animal.Especie): @faixasFc.FrequenciaCardiacaBpm.Minimo–@faixasFc.FrequenciaCardiacaBpm.Maximo bpm
+                                                @if (_classificacaoFCManual)
+                                                {
+                                                    <span> · ajuste manual</span>
+                                                }
+                                            </RadzenText>
+                                        }
                                     </RadzenStack>
                                 </RadzenColumn>
 
                                 <RadzenColumn Size="12" SizeMD="4">
                                     <RadzenStack Gap="0.5rem">
                                         <RadzenFormField Text="Freq. Respiratória (mpm)" Variant="Variant.Outlined" Style="width: 100%;">
-                                            <RadzenNumeric @bind-Value="_frequenciaRespiratoriaMpm" TValue="int?" Min="1" Max="200" Style="width: 100%;" />
+                                            <RadzenNumeric Value="@_frequenciaRespiratoriaMpm" ValueChanged="@AoAlterarFrequenciaRespiratoria" TValue="int?" Min="1" Max="200" Style="width: 100%;" />
                                         </RadzenFormField>
-                                        <RadzenSelectBar @bind-Value="_classificacaoFR" TValue="ClassificacaoFrequenciaRespiratoria?" Size="ButtonSize.Small" AllowClear="true">
+                                        <RadzenSelectBar Value="@_classificacaoFR" ValueChanged="@AoAlterarClassificacaoFRManual" TValue="ClassificacaoFrequenciaRespiratoria?" Size="ButtonSize.Small" AllowClear="true">
                                             <Items>
                                                 <RadzenSelectBarItem Text="Bradi" Value="@((ClassificacaoFrequenciaRespiratoria?)ClassificacaoFrequenciaRespiratoria.Bradipneia)" />
                                                 <RadzenSelectBarItem Text="Normo" Value="@((ClassificacaoFrequenciaRespiratoria?)ClassificacaoFrequenciaRespiratoria.Normopneia)" />
                                                 <RadzenSelectBarItem Text="Taqui" Value="@((ClassificacaoFrequenciaRespiratoria?)ClassificacaoFrequenciaRespiratoria.Taquipneia)" />
                                             </Items>
                                         </RadzenSelectBar>
+                                        @if (ObterFaixasEspecieAtual() is { } faixasFr)
+                                        {
+                                            <RadzenText TextStyle="TextStyle.Caption" class="rz-mb-0" Style="color: var(--rz-text-secondary-color);">
+                                                Ref. @ObterRotuloEspecie(_animal.Especie): @faixasFr.FrequenciaRespiratoriaMpm.Minimo–@faixasFr.FrequenciaRespiratoriaMpm.Maximo mpm
+                                                @if (_classificacaoFRManual)
+                                                {
+                                                    <span> · ajuste manual</span>
+                                                }
+                                            </RadzenText>
+                                        }
                                     </RadzenStack>
                                 </RadzenColumn>
 
                                 <RadzenColumn Size="12" SizeMD="4">
                                     <RadzenStack Gap="0.5rem">
                                         <RadzenFormField Text="Temperatura (°C)" Variant="Variant.Outlined" Style="width: 100%;">
-                                            <RadzenNumeric @bind-Value="_temperaturaCelsius" TValue="decimal?" Step="0.1" Min="25" Max="46" Style="width: 100%;" />
+                                            <RadzenNumeric Value="@_temperaturaCelsius" ValueChanged="@AoAlterarTemperatura" TValue="decimal?" Step="0.1" Min="25" Max="46" Style="width: 100%;" />
                                         </RadzenFormField>
-                                        <RadzenSelectBar @bind-Value="_classificacaoTemp" TValue="ClassificacaoTemperatura?" Size="ButtonSize.Small" AllowClear="true">
+                                        <RadzenSelectBar Value="@_classificacaoTemp" ValueChanged="@AoAlterarClassificacaoTempManual" TValue="ClassificacaoTemperatura?" Size="ButtonSize.Small" AllowClear="true">
                                             <Items>
                                                 <RadzenSelectBarItem Text="Hipo" Value="@((ClassificacaoTemperatura?)ClassificacaoTemperatura.Hipotermia)" />
                                                 <RadzenSelectBarItem Text="Normo" Value="@((ClassificacaoTemperatura?)ClassificacaoTemperatura.Normotermia)" />
                                                 <RadzenSelectBarItem Text="Hiper" Value="@((ClassificacaoTemperatura?)ClassificacaoTemperatura.Hipertermia)" />
                                             </Items>
                                         </RadzenSelectBar>
+                                        @if (ObterFaixasEspecieAtual() is { } faixasTemp)
+                                        {
+                                            <RadzenText TextStyle="TextStyle.Caption" class="rz-mb-0" Style="color: var(--rz-text-secondary-color);">
+                                                Ref. @ObterRotuloEspecie(_animal.Especie): @faixasTemp.TemperaturaCelsius.Minimo.ToString("0.0")–@faixasTemp.TemperaturaCelsius.Maximo.ToString("0.0") °C
+                                                @if (_classificacaoTempManual)
+                                                {
+                                                    <span> · ajuste manual</span>
+                                                }
+                                            </RadzenText>
+                                        }
                                     </RadzenStack>
                                 </RadzenColumn>
                             </RadzenRow>
@@ -441,7 +520,13 @@
     private bool _baixandoPdf;
     private AtendimentoClinicoDetalheDto? _atendimentoConcluido;
 
-    // Anamnese
+    // Anamnese e Ditado por Voz
+    private const string CampoQueixaPrincipal = "QueixaPrincipal";
+    private const string CampoHistoricoPregresso = "HistoricoMedicoPregresso";
+    private const string CampoFormaContencao = "FormaContencao";
+    private bool _speechSuportado;
+    private string? _campoDitadoAtivo;
+    private string? _transcricaoParcial;
     private string _queixaPrincipal = string.Empty;
     private string? _historicoPregresso;
     private string? _formaContencao;
@@ -455,10 +540,13 @@
     // Funções Vitais
     private int? _frequenciaCardiacaBpm;
     private ClassificacaoFrequenciaCardiaca? _classificacaoFC;
+    private bool _classificacaoFCManual;
     private int? _frequenciaRespiratoriaMpm;
     private ClassificacaoFrequenciaRespiratoria? _classificacaoFR;
+    private bool _classificacaoFRManual;
     private decimal? _temperaturaCelsius;
     private ClassificacaoTemperatura? _classificacaoTemp;
+    private bool _classificacaoTempManual;
     private string? _hidratacao;
     private string? _mucosa;
     private string? _globoOcular;
@@ -473,6 +561,7 @@
         new(SistemaCorporal.Cardiaco),
         new(SistemaCorporal.Digestorio),
         new(SistemaCorporal.GenitoUrinario),
+        new(SistemaCorporal.Reprodutor),
         new(SistemaCorporal.Locomotor),
         new(SistemaCorporal.Neurologico)
     ];
@@ -534,6 +623,7 @@
             await CarregarAnimalDoCacheOfflineAsync();
         }
 
+        _speechSuportado = await SpeechRecognitionService.IsSupportedAsync();
         _carregando = false;
     }
 
@@ -619,6 +709,11 @@
 
     private async Task AoMudarEtapaAsync(int novaEtapa)
     {
+        if (!string.IsNullOrEmpty(_campoDitadoAtivo))
+        {
+            await EncerrarDitadoAsync();
+        }
+
         _etapaAtual = novaEtapa;
 
         // Auto-salva rascunho em SQLite ao avançar de etapa se já houver queixa preenchida.
@@ -626,6 +721,166 @@
         {
             await PersistirRascunhoNoSqliteAsync(StatusSincronizacao.Rascunho, exibirNotificacao: false);
         }
+    }
+
+    private FaixasFisiologicasEspecie? ObterFaixasEspecieAtual()
+        => _animal is null ? null : ClassificadorFuncoesVitais.ObterFaixasReferencia(_animal.Especie);
+
+    private void AoAlterarFrequenciaCardiaca(int? novoValor)
+    {
+        _frequenciaCardiacaBpm = novoValor;
+        if (_animal is not null && !_classificacaoFCManual)
+        {
+            _classificacaoFC = ClassificadorFuncoesVitais.ClassificarFrequenciaCardiaca(_animal.Especie, novoValor);
+        }
+    }
+
+    private void AoAlterarClassificacaoFCManual(ClassificacaoFrequenciaCardiaca? novaClassificacao)
+    {
+        _classificacaoFC = novaClassificacao;
+        _classificacaoFCManual = novaClassificacao.HasValue;
+    }
+
+    private void AoAlterarFrequenciaRespiratoria(int? novoValor)
+    {
+        _frequenciaRespiratoriaMpm = novoValor;
+        if (_animal is not null && !_classificacaoFRManual)
+        {
+            _classificacaoFR = ClassificadorFuncoesVitais.ClassificarFrequenciaRespiratoria(_animal.Especie, novoValor);
+        }
+    }
+
+    private void AoAlterarClassificacaoFRManual(ClassificacaoFrequenciaRespiratoria? novaClassificacao)
+    {
+        _classificacaoFR = novaClassificacao;
+        _classificacaoFRManual = novaClassificacao.HasValue;
+    }
+
+    private void AoAlterarTemperatura(decimal? novoValor)
+    {
+        _temperaturaCelsius = novoValor;
+        if (_animal is not null && !_classificacaoTempManual)
+        {
+            _classificacaoTemp = ClassificadorFuncoesVitais.ClassificarTemperatura(_animal.Especie, novoValor);
+        }
+    }
+
+    private void AoAlterarClassificacaoTempManual(ClassificacaoTemperatura? novaClassificacao)
+    {
+        _classificacaoTemp = novaClassificacao;
+        _classificacaoTempManual = novaClassificacao.HasValue;
+    }
+
+    private bool EstaGravandoCampo(string campo)
+        => string.Equals(_campoDitadoAtivo, campo, StringComparison.Ordinal);
+
+    private string ObterTooltipMicrofone(string campo)
+    {
+        if (!_speechSuportado)
+        {
+            return "Ditado por voz não suportado neste navegador";
+        }
+
+        return EstaGravandoCampo(campo)
+            ? "Parar ditado por voz"
+            : "Iniciar ditado por voz (pt-BR)";
+    }
+
+    private async Task AlternarDitadoAsync(string campo)
+    {
+        if (!_speechSuportado)
+        {
+            return;
+        }
+
+        if (EstaGravandoCampo(campo))
+        {
+            await EncerrarDitadoAsync();
+            return;
+        }
+
+        _campoDitadoAtivo = campo;
+        _transcricaoParcial = null;
+
+        var resultado = await SpeechRecognitionService.StartListeningAsync(
+            onTranscript: (texto, isFinal) =>
+            {
+                if (isFinal)
+                {
+                    AnexarTextoDitado(campo, texto);
+                    _transcricaoParcial = null;
+                }
+                else
+                {
+                    _transcricaoParcial = texto;
+                }
+
+                return InvokeAsync(StateHasChanged);
+            },
+            onError: mensagem =>
+            {
+                _campoDitadoAtivo = null;
+                _transcricaoParcial = null;
+                NotificationService.Notify(NotificationSeverity.Warning, "Ditado por voz", mensagem);
+                return InvokeAsync(StateHasChanged);
+            },
+            onEnded: () =>
+            {
+                _campoDitadoAtivo = null;
+                _transcricaoParcial = null;
+                return InvokeAsync(StateHasChanged);
+            });
+
+        if (resultado.IsFailure)
+        {
+            _campoDitadoAtivo = null;
+            _transcricaoParcial = null;
+            NotificationService.Notify(NotificationSeverity.Warning, "Ditado por voz", resultado.Error.Message);
+        }
+    }
+
+    private async Task EncerrarDitadoAsync()
+    {
+        _campoDitadoAtivo = null;
+        _transcricaoParcial = null;
+        await SpeechRecognitionService.StopListeningAsync();
+    }
+
+    private void AnexarTextoDitado(string campo, string texto)
+    {
+        if (string.IsNullOrWhiteSpace(texto))
+        {
+            return;
+        }
+
+        var trecho = texto.Trim();
+        switch (campo)
+        {
+            case CampoQueixaPrincipal:
+                _queixaPrincipal = CombinarRespeitandoLimite(_queixaPrincipal, trecho, 1000);
+                break;
+            case CampoHistoricoPregresso:
+                _historicoPregresso = CombinarRespeitandoLimite(_historicoPregresso, trecho, 2000);
+                break;
+            case CampoFormaContencao:
+                _formaContencao = CombinarRespeitandoLimite(_formaContencao, trecho, 300);
+                break;
+        }
+    }
+
+    private static string CombinarRespeitandoLimite(string? atual, string novoTrecho, int limite)
+    {
+        var combinado = string.IsNullOrWhiteSpace(atual)
+            ? novoTrecho
+            : $"{atual.TrimEnd()} {novoTrecho}";
+
+        return combinado.Length <= limite ? combinado : combinado[..limite];
+    }
+
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        await SpeechRecognitionService.StopListeningAsync();
     }
 
     private async Task SalvarRascunhoManualAsync()
@@ -805,6 +1060,7 @@
         SistemaCorporal.GenitoUrinario => "Gênito-urinário",
         SistemaCorporal.Locomotor => "Locomotor",
         SistemaCorporal.Neurologico => "Neurológico",
+        SistemaCorporal.Reprodutor => "Reprodutor",
         _ => sistema.ToString()
     };
 

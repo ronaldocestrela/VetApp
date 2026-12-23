@@ -47,15 +47,15 @@ Este documento especifica em profundidade cada fase, tarefa macro e subtarefa pa
   * Concessão direta por CRMV/e-mail e fluxo completo de solicitação → aprovação/recusa.
 
 ### 1.2. Evolução da Ficha Clínica Digital (`AtendimentoClinico` — Schema `clinico`)
-* [ ] **1.2.1. Sistema Reprodutor nos Exames Físicos por Sistemas**
+* [x] **1.2.1. Sistema Reprodutor nos Exames Físicos por Sistemas**
   * **Especificação:** Evoluir `SistemaCorporal` em `VetApp.Shared` para contemplar explicitamente `Urinario` / `GenitoUrinario` e `Reprodutor` (garantindo compatibilidade com registros existentes no banco). Atualizar o `RadzenAccordion` da Etapa 5 da ficha clínica.
-* [ ] **1.2.2. Classificação Automática de Funções Vitais por Espécie**
+* [x] **1.2.2. Classificação Automática de Funções Vitais por Espécie**
   * **Especificação:** Criar serviço de domínio `IClassificadorFuncoesVitais` com faixas fisiológicas de referência por `EspecieAnimal` (`Bovino`, `Equino`, `Caprino`) para **Frequência Cardíaca**, **Frequência Respiratória** e **Temperatura**.
   * **Detalhes técnicos:** Ao digitar o valor numérico no frontend (ou ao validar no backend quando a classificação não é sobrescrita), sugerir automaticamente `Bradicardia/Normocardia/Taquicardia`, `Bradipneia/Normopneia/Taquipneia` e `Hipotermia/Normotermia/Hipertermia`, preservando a opção de ajuste manual pelo veterinário.
-* [ ] **1.2.3. Ditado por Voz na Anamnese Geral (*Web Speech API*)**
+* [x] **1.2.3. Ditado por Voz na Anamnese Geral (*Web Speech API*)**
   * **Especificação:** Criar módulo JS interop (`speechInterop.js`) usando `SpeechRecognition` / `webkitSpeechRecognition` (`lang = "pt-BR"`) integrado aos campos `QueixaPrincipal`, `HistoricoMedicoPregresso` e `FormaContencao` na Etapa 2 do Wizard.
   * **Critério de aceite:** Botão de microfone ao lado dos campos `RadzenTextArea` com indicador visual de gravação e fallback gracioso (oculto/desabilitado com tooltip) em navegadores sem suporte à *Web Speech API*.
-* [ ] **1.2.4. Testes (TDD)**
+* [x] **1.2.4. Testes (TDD)**
   * Testes unitários das faixas fisiológicas por espécie (limites inferiores, normais e superiores) e preservação de classificação manual.
 
 ### 1.3. Infraestrutura de Storage (MinIO) e Documentos PDF com Assinatura Visual

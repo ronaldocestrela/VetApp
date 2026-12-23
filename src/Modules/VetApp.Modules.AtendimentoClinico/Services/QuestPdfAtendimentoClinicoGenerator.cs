@@ -523,6 +523,7 @@ public sealed class QuestPdfAtendimentoClinicoGenerator : IAtendimentoClinicoPdf
         SistemaCorporal.GenitoUrinario => "Sistema Gênito-urinário",
         SistemaCorporal.Locomotor => "Sistema Locomotor",
         SistemaCorporal.Neurologico => "Sistema Neurológico",
+        SistemaCorporal.Reprodutor => "Sistema Reprodutor",
         _ => sistema.ToString()
     };
 }

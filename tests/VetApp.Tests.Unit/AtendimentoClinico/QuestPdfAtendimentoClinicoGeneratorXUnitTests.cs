@@ -65,6 +65,13 @@ public sealed class QuestPdfAtendimentoClinicoGeneratorXUnitTests
                     null,
                     "Bulhas normofonéticas sem sopros",
                     null,
+                    null),
+                new ExameSistemaDto(
+                    Guid.NewGuid(),
+                    SistemaCorporal.Reprodutor,
+                    "Genitália externa íntegra",
+                    null,
+                    "Palpação retal sem alterações",
                     null)
             ],
             SuspeitaClinica: "Compactação de cólon maior.",

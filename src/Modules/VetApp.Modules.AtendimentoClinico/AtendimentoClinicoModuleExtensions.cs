@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using VetApp.Modules.AtendimentoClinico.Data;
 using VetApp.Modules.AtendimentoClinico.Services;
+using VetApp.Shared.Contracts.AtendimentoClinico;
 using VetApp.Shared.Database;
 
 namespace VetApp.Modules.AtendimentoClinico;
@@ -31,6 +32,7 @@ public static class AtendimentoClinicoModuleExtensions
                 sql.MigrationsHistoryTable("__EFMigrationsHistory", DatabaseSchemas.Clinico));
         });
 
+        services.TryAddSingleton<IClassificadorFuncoesVitais, ClassificadorFuncoesVitais>();
         services.TryAddSingleton<IAtendimentoClinicoPdfGenerator, QuestPdfAtendimentoClinicoGenerator>();
         services.AddScoped<IAtendimentoClinicoService, AtendimentoClinicoService>();
         services.AddScoped<IModuleDatabaseMigrator, AtendimentoClinicoDatabaseMigrator>();

@@ -23,6 +23,7 @@ public sealed class AtendimentoClinicoService : IAtendimentoClinicoService
     private readonly IIdentidadeModuleApi _identidadeModuleApi;
     private readonly TimeProvider _timeProvider;
     private readonly IAtendimentoClinicoPdfGenerator _pdfGenerator;
+    private readonly IClassificadorFuncoesVitais _classificadorFuncoesVitais;
 
     /// <summary>
     /// Inicializa uma nova instância de <see cref="AtendimentoClinicoService"/>.
@@ -33,13 +34,15 @@ public sealed class AtendimentoClinicoService : IAtendimentoClinicoService
     /// <param name="identidadeModuleApi">Contrato público do módulo de Identidade.</param>
     /// <param name="timeProvider">Provedor determinístico de data/hora UTC.</param>
     /// <param name="pdfGenerator">Gerador de PDF da ficha clínica (opcional em testes unitários que não exercitam PDF).</param>
+    /// <param name="classificadorFuncoesVitais">Serviço de classificação automática de funções vitais por espécie.</param>
     public AtendimentoClinicoService(
         AtendimentoClinicoDbContext dbContext,
         IAnimaisModuleApi animaisModuleApi,
         IAcessoModuleApi acessoModuleApi,
         IIdentidadeModuleApi identidadeModuleApi,
         TimeProvider timeProvider,
-        IAtendimentoClinicoPdfGenerator? pdfGenerator = null)
+        IAtendimentoClinicoPdfGenerator? pdfGenerator = null,
+        IClassificadorFuncoesVitais? classificadorFuncoesVitais = null)
     {
         _dbContext = dbContext;
         _animaisModuleApi = animaisModuleApi;
@@ -47,6 +50,7 @@ public sealed class AtendimentoClinicoService : IAtendimentoClinicoService
         _identidadeModuleApi = identidadeModuleApi;
         _timeProvider = timeProvider;
         _pdfGenerator = pdfGenerator ?? new QuestPdfAtendimentoClinicoGenerator();
+        _classificadorFuncoesVitais = classificadorFuncoesVitais ?? new ClassificadorFuncoesVitais();
     }
 
     /// <inheritdoc />
@@ -114,11 +118,15 @@ public sealed class AtendimentoClinicoService : IAtendimentoClinicoService
             Postura = request.Postura,
             EstadoNutricional = request.EstadoNutricional,
             FrequenciaCardiacaBpm = request.FrequenciaCardiacaBpm,
-            ClassificacaoFC = request.ClassificacaoFC,
+            // Classifica automaticamente conforme a espécie apenas quando o veterinário não informou classificação manual.
+            ClassificacaoFC = request.ClassificacaoFC
+                ?? _classificadorFuncoesVitais.ClassificarFrequenciaCardiaca(animal.Especie, request.FrequenciaCardiacaBpm),
             FrequenciaRespiratoriaMpm = request.FrequenciaRespiratoriaMpm,
-            ClassificacaoFR = request.ClassificacaoFR,
+            ClassificacaoFR = request.ClassificacaoFR
+                ?? _classificadorFuncoesVitais.ClassificarFrequenciaRespiratoria(animal.Especie, request.FrequenciaRespiratoriaMpm),
             TemperaturaCelsius = request.TemperaturaCelsius,
-            ClassificacaoTemp = request.ClassificacaoTemp,
+            ClassificacaoTemp = request.ClassificacaoTemp
+                ?? _classificadorFuncoesVitais.ClassificarTemperatura(animal.Especie, request.TemperaturaCelsius),
             Hidratacao = NormalizarOpcional(request.Hidratacao),
             Mucosa = NormalizarOpcional(request.Mucosa),
             GloboOcular = NormalizarOpcional(request.GloboOcular),
