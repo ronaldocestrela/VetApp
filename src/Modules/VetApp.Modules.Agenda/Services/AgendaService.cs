@@ -101,19 +101,15 @@ public sealed class AgendaService : IAgendaService
             return Result.Failure<AgendamentoVisitaDto>(proprietarioResult.Error);
         }
 
-        if (request.AnimalId.HasValue)
-        {
-            var acessoResult = await _acessoModuleApi.VeterinarioPossuiAcessoAsync(
-                veterinarioId,
-                request.AnimalId.Value,
-                cancellationToken);
+        var validacaoAnimal = await ValidarVinculoAnimalAsync(
+            veterinarioId,
+            request.ProprietarioId,
+            request.AnimalId,
+            cancellationToken);
 
-            if (acessoResult.IsFailure || !acessoResult.Value)
-            {
-                return Result.Failure<AgendamentoVisitaDto>(Error.Forbidden(
-                    "Agenda.AnimalSemAcesso",
-                    "Você não possui autorização para agendar visita vinculada a este animal."));
-            }
+        if (validacaoAnimal.IsFailure)
+        {
+            return Result.Failure<AgendamentoVisitaDto>(validacaoAnimal.Error);
         }
 
         var local = string.IsNullOrWhiteSpace(request.LocalPropriedade)
@@ -129,8 +125,8 @@ public sealed class AgendaService : IAgendaService
             Titulo = request.Titulo.Trim(),
             Descricao = string.IsNullOrWhiteSpace(request.Descricao) ? null : request.Descricao.Trim(),
             LocalPropriedade = string.IsNullOrWhiteSpace(local) ? null : local.Trim(),
-            InicioUtc = DateTime.SpecifyKind(request.InicioUtc, DateTimeKind.Utc),
-            FimUtc = DateTime.SpecifyKind(request.FimUtc, DateTimeKind.Utc),
+            InicioUtc = NormalizarUtc(request.InicioUtc),
+            FimUtc = NormalizarUtc(request.FimUtc),
             Status = StatusVisita.Agendada,
             DataCriacaoUtc = _timeProvider.GetUtcNow()
         };
@@ -253,12 +249,23 @@ public sealed class AgendaService : IAgendaService
             return Result.Failure<AgendamentoVisitaDto>(validacao.Error);
         }
 
+        var validacaoAnimal = await ValidarVinculoAnimalAsync(
+            veterinarioId,
+            entidade.ProprietarioId,
+            request.AnimalId,
+            cancellationToken);
+
+        if (validacaoAnimal.IsFailure)
+        {
+            return Result.Failure<AgendamentoVisitaDto>(validacaoAnimal.Error);
+        }
+
         entidade.AnimalId = request.AnimalId;
         entidade.Titulo = request.Titulo.Trim();
         entidade.Descricao = string.IsNullOrWhiteSpace(request.Descricao) ? null : request.Descricao.Trim();
         entidade.LocalPropriedade = string.IsNullOrWhiteSpace(request.LocalPropriedade) ? null : request.LocalPropriedade.Trim();
-        entidade.InicioUtc = DateTime.SpecifyKind(request.InicioUtc, DateTimeKind.Utc);
-        entidade.FimUtc = DateTime.SpecifyKind(request.FimUtc, DateTimeKind.Utc);
+        entidade.InicioUtc = NormalizarUtc(request.InicioUtc);
+        entidade.FimUtc = NormalizarUtc(request.FimUtc);
 
         await _dbContext.SaveChangesAsync(cancellationToken);
 
@@ -408,7 +415,10 @@ public sealed class AgendaService : IAgendaService
                 "Conecte sua conta do Google Calendar antes de sincronizar visitas."));
         }
 
-        var aviso = await TentarSincronizarComGoogleAsync(entidade, cancellationToken);
+        // Se a visita foi cancelada e ainda possui evento pendente no Google Calendar, remove o evento em vez de recriá-lo.
+        var aviso = entidade.Status == StatusVisita.Cancelada
+            ? await TentarExcluirEventoGoogleAsync(entidade, cancellationToken)
+            : await TentarSincronizarComGoogleAsync(entidade, cancellationToken);
         if (!string.IsNullOrWhiteSpace(aviso))
         {
             return Result.Failure<AgendamentoVisitaDto>(Error.Failure("Agenda.GoogleSyncFalhou", aviso));
@@ -515,7 +525,8 @@ public sealed class AgendaService : IAgendaService
         }
         else
         {
-            refreshEncValue = accessEnc.Value;
+            // Não reaproveita access token como refresh token; força reconexão limpa caso o token expire sem refresh.
+            refreshEncValue = string.Empty;
         }
 
         var agora = _timeProvider.GetUtcNow();
@@ -666,6 +677,13 @@ public sealed class AgendaService : IAgendaService
             return _tokenCrypto.Unprotect(integracao.AccessTokenCriptografado);
         }
 
+        if (string.IsNullOrWhiteSpace(integracao.RefreshTokenCriptografado))
+        {
+            return Result.Failure<string>(Error.Unauthorized(
+                "Agenda.GoogleRefreshAusente",
+                "Sua sessão do Google Calendar expirou. Reconecte sua conta do Google Calendar."));
+        }
+
         var refreshResult = _tokenCrypto.Unprotect(integracao.RefreshTokenCriptografado);
         if (refreshResult.IsFailure)
         {
@@ -738,6 +756,50 @@ public sealed class AgendaService : IAgendaService
         return Convert.ToHexString(hash);
     }
 
+    private async Task<Result> ValidarVinculoAnimalAsync(
+        Guid veterinarioId,
+        Guid proprietarioId,
+        Guid? animalId,
+        CancellationToken cancellationToken)
+    {
+        if (!animalId.HasValue)
+        {
+            return Result.Success();
+        }
+
+        var acessoResult = await _acessoModuleApi.VeterinarioPossuiAcessoAsync(
+            veterinarioId,
+            animalId.Value,
+            cancellationToken);
+
+        if (acessoResult.IsFailure || !acessoResult.Value)
+        {
+            return Result.Failure(Error.Forbidden(
+                "Agenda.AnimalSemAcesso",
+                "Você não possui autorização para agendar visita vinculada a este animal."));
+        }
+
+        var animalResult = await _animaisModuleApi.ObterResumoAnimalAsync(animalId.Value, cancellationToken);
+        if (animalResult.IsFailure)
+        {
+            return Result.Failure(animalResult.Error);
+        }
+
+        if (animalResult.Value.ProprietarioId != proprietarioId)
+        {
+            return Result.Failure(Error.Validation(
+                "Agenda.AnimalProprietarioIncompativel",
+                "O animal informado não pertence ao proprietário selecionado para esta visita."));
+        }
+
+        return Result.Success();
+    }
+
+    private static DateTime NormalizarUtc(DateTime data) =>
+        data.Kind == DateTimeKind.Local
+            ? data.ToUniversalTime()
+            : DateTime.SpecifyKind(data, DateTimeKind.Utc);
+
     private static bool UsuarioTemAcessoVisita(AgendamentoVisita visita, Guid userId, bool isVeterinario) =>
         isVeterinario ? visita.VeterinarioId == userId : visita.ProprietarioId == userId;
 
@@ -770,12 +832,21 @@ public sealed class AgendaService : IAgendaService
             : new Dictionary<Guid, UsuarioResumoDto>();
 
         var nomesAnimais = new Dictionary<Guid, string>();
-        foreach (var animalId in visitas.Where(v => v.AnimalId.HasValue).Select(v => v.AnimalId!.Value).Distinct())
+        var animalIds = visitas
+            .Where(v => v.AnimalId.HasValue)
+            .Select(v => v.AnimalId!.Value)
+            .Distinct()
+            .ToArray();
+
+        if (animalIds.Length > 0)
         {
-            var animalRes = await _animaisModuleApi.ObterResumoAnimalAsync(animalId, cancellationToken);
-            if (animalRes.IsSuccess)
+            var animaisRes = await _animaisModuleApi.ListarResumosAnimaisAsync(animalIds, cancellationToken);
+            if (animaisRes.IsSuccess)
             {
-                nomesAnimais[animalId] = animalRes.Value.Nome;
+                foreach (var animal in animaisRes.Value)
+                {
+                    nomesAnimais[animal.Id] = animal.Nome;
+                }
             }
         }
 

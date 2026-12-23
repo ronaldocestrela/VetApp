@@ -80,6 +80,52 @@ public sealed class AgendaApiClient
     }
 
     /// <summary>
+    /// Atualiza título, animal, descrição, local ou horário de uma visita agendada pelo veterinário.
+    /// </summary>
+    /// <param name="visitaId">Identificador único da visita.</param>
+    /// <param name="request">Novos dados do agendamento.</param>
+    /// <param name="cancellationToken">Token de cancelamento.</param>
+    /// <returns><see cref="Result{T}"/> com o agendamento atualizado.</returns>
+    public async Task<Result<AgendamentoVisitaDto>> AtualizarVisitaAsync(
+        Guid visitaId,
+        AtualizarAgendamentoVisitaRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var response = await _httpClient.PutAsJsonAsync($"api/v1/agenda/visitas/{visitaId}", request, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return Result.Failure<AgendamentoVisitaDto>(await ApiErrorReader.LerErroHttpAsync(response, cancellationToken));
+        }
+
+        var dto = await response.Content.ReadFromJsonAsync<AgendamentoVisitaDto>(cancellationToken: cancellationToken);
+        return dto is null
+            ? Result.Failure<AgendamentoVisitaDto>(Error.Failure("Agenda.RespostaVazia", "Não foi possível ler o agendamento atualizado."))
+            : Result.Success(dto);
+    }
+
+    /// <summary>
+    /// Reexecuta manualmente a sincronização de uma visita com o Google Calendar do veterinário.
+    /// </summary>
+    /// <param name="visitaId">Identificador único da visita.</param>
+    /// <param name="cancellationToken">Token de cancelamento.</param>
+    /// <returns><see cref="Result{T}"/> com o agendamento sincronizado.</returns>
+    public async Task<Result<AgendamentoVisitaDto>> SincronizarVisitaGoogleAsync(
+        Guid visitaId,
+        CancellationToken cancellationToken = default)
+    {
+        var response = await _httpClient.PostAsync($"api/v1/agenda/visitas/{visitaId}/sincronizar-google", null, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return Result.Failure<AgendamentoVisitaDto>(await ApiErrorReader.LerErroHttpAsync(response, cancellationToken));
+        }
+
+        var dto = await response.Content.ReadFromJsonAsync<AgendamentoVisitaDto>(cancellationToken: cancellationToken);
+        return dto is null
+            ? Result.Failure<AgendamentoVisitaDto>(Error.Failure("Agenda.RespostaVazia", "Não foi possível ler o resultado da sincronização."))
+            : Result.Success(dto);
+    }
+
+    /// <summary>
     /// Atualiza o status de uma visita agendada.
     /// </summary>
     /// <param name="visitaId">Identificador da visita.</param>

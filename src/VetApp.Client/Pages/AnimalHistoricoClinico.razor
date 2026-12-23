@@ -37,6 +37,12 @@
                                   Size="ButtonSize.Small"
                                   Click="@(() => NavigationManager.NavigateTo($"/pacientes/{AnimalId}/novo-atendimento"))" />
 
+                    <RadzenButton Text="Agendar Retorno"
+                                  Icon="event_repeat"
+                                  ButtonStyle="ButtonStyle.Info"
+                                  Size="ButtonSize.Small"
+                                  Click="@AbrirModalAgendarRetornoAsync" />
+
                     <RadzenButton Text="Emitir Receita / Laudo / Atestado"
                                   Icon="description"
                                   ButtonStyle="ButtonStyle.Secondary"
@@ -393,6 +399,25 @@
                 _documentos = docsResult.Value.ToList();
             }
         }
+    }
+
+    private async Task AbrirModalAgendarRetornoAsync()
+    {
+        if (_animal is null)
+        {
+            return;
+        }
+
+        await DialogService.OpenAsync<AgendarRetornoDialog>(
+            "Agendar Retorno Clínico",
+            new Dictionary<string, object?>
+            {
+                [nameof(AgendarRetornoDialog.ProprietarioId)] = _animal.ProprietarioId,
+                [nameof(AgendarRetornoDialog.AnimalId)] = _animal.Id,
+                [nameof(AgendarRetornoDialog.NomeAnimal)] = _animal.Nome,
+                [nameof(AgendarRetornoDialog.TituloSugerido)] = $"Retorno clínico — {_animal.Nome}"
+            },
+            new DialogOptions { Width = "640px", Resizable = true, Draggable = true });
     }
 
     private async Task BaixarDocumentoPdfAsync(DocumentoClinicoResumoDto doc)

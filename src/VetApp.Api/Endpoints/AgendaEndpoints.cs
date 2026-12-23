@@ -58,6 +58,7 @@ public static class AgendaEndpoints
             .WithDescription("Atualiza os dados locais do agendamento e sincroniza a alteração com o evento no Google Calendar quando conectado.")
             .Produces<AgendamentoVisitaDto>(StatusCodes.Status200OK)
             .Produces<ProblemDetails>(StatusCodes.Status400BadRequest)
+            .Produces<ProblemDetails>(StatusCodes.Status402PaymentRequired)
             .Produces<ProblemDetails>(StatusCodes.Status403Forbidden)
             .Produces<ProblemDetails>(StatusCodes.Status404NotFound);
 
@@ -68,6 +69,7 @@ public static class AgendaEndpoints
             .WithDescription("Transiciona o status da visita no ciclo Agendada/Confirmada/Concluida/Cancelada, removendo o evento do Google Calendar em caso de cancelamento.")
             .Produces<AgendamentoVisitaDto>(StatusCodes.Status200OK)
             .Produces<ProblemDetails>(StatusCodes.Status400BadRequest)
+            .Produces<ProblemDetails>(StatusCodes.Status402PaymentRequired)
             .Produces<ProblemDetails>(StatusCodes.Status403Forbidden)
             .Produces<ProblemDetails>(StatusCodes.Status404NotFound);
 
@@ -77,6 +79,7 @@ public static class AgendaEndpoints
             .WithSummary("Remove uma visita agendada e seu evento sincronizado no Google Calendar.")
             .WithDescription("Exclui permanentemente o agendamento do veterinário titular e remove o evento correspondente no Google Calendar se sincronizado.")
             .Produces(StatusCodes.Status204NoContent)
+            .Produces<ProblemDetails>(StatusCodes.Status402PaymentRequired)
             .Produces<ProblemDetails>(StatusCodes.Status403Forbidden)
             .Produces<ProblemDetails>(StatusCodes.Status404NotFound);
 
@@ -296,12 +299,26 @@ public static class AgendaEndpoints
     }
 
     private static async Task<IResult> CallbackGoogleAsync(
+        HttpRequest httpRequest,
         string? code,
         string? state,
         IAgendaService service,
         CancellationToken cancellationToken)
     {
         var result = await service.ProcessarCallbackGoogleAsync(code ?? string.Empty, state ?? string.Empty, cancellationToken);
+
+        // Quando o callback é aberto por um navegador (redirecionamento OAuth do Google), redireciona de volta para /agenda.
+        var acceptHeader = httpRequest.Headers.Accept.ToString();
+        var isNavegador = acceptHeader.Contains("text/html", StringComparison.OrdinalIgnoreCase)
+            && !acceptHeader.Contains("application/json", StringComparison.OrdinalIgnoreCase);
+
+        if (isNavegador)
+        {
+            return result.IsSuccess
+                ? Results.Redirect("/agenda?google=conectado")
+                : Results.Redirect($"/agenda?google=erro&mensagem={Uri.EscapeDataString(result.Error.Message)}");
+        }
+
         return result.ToHttpResult();
     }
 

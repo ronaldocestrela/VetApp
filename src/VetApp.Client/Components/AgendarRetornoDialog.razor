@@ -1,0 +1,277 @@
+@using VetApp.Shared.Results
+@inject AgendaApiClient AgendaApiClient
+@inject DialogService DialogService
+@inject NotificationService NotificationService
+
+<RadzenStack Gap="0.9rem">
+    @if (!string.IsNullOrWhiteSpace(NomeAnimal) || !string.IsNullOrWhiteSpace(NomeProprietario))
+    {
+        <RadzenAlert AlertStyle="AlertStyle.Info" Variant="Variant.Flat" Shade="Shade.Lighter" AllowClose="false">
+            <RadzenStack Gap="0.15rem">
+                @if (!string.IsNullOrWhiteSpace(NomeProprietario))
+                {
+                    <span><strong>Proprietário:</strong> @NomeProprietario</span>
+                }
+                @if (!string.IsNullOrWhiteSpace(NomeAnimal))
+                {
+                    <span><strong>Paciente:</strong> @NomeAnimal</span>
+                }
+            </RadzenStack>
+        </RadzenAlert>
+    }
+
+    <RadzenRow Gap="0.75rem">
+        <RadzenColumn Size="12">
+            <RadzenLabel Text="Título da Visita / Retorno *" />
+            <RadzenTextBox @bind-Value="_titulo"
+                           MaxLength="150"
+                           Placeholder="Ex.: Retorno clínico — reavaliação"
+                           Style="width: 100%;" />
+        </RadzenColumn>
+
+        @if (VisitaParaEdicao is null)
+        {
+            <RadzenColumn Size="12">
+                <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.4rem" Wrap="FlexWrap.Wrap">
+                    <RadzenText TextStyle="TextStyle.Caption" class="rz-m-0">Atalho de retorno:</RadzenText>
+                    <RadzenButton Text="+3 dias" Size="ButtonSize.ExtraSmall" ButtonStyle="ButtonStyle.Light" Click="@(() => AplicarAtalhoDias(3))" />
+                    <RadzenButton Text="+7 dias" Size="ButtonSize.ExtraSmall" ButtonStyle="ButtonStyle.Light" Click="@(() => AplicarAtalhoDias(7))" />
+                    <RadzenButton Text="+15 dias" Size="ButtonSize.ExtraSmall" ButtonStyle="ButtonStyle.Light" Click="@(() => AplicarAtalhoDias(15))" />
+                    <RadzenButton Text="+30 dias" Size="ButtonSize.ExtraSmall" ButtonStyle="ButtonStyle.Light" Click="@(() => AplicarAtalhoDias(30))" />
+                </RadzenStack>
+            </RadzenColumn>
+        }
+
+        <RadzenColumn Size="12" SizeMD="6">
+            <RadzenLabel Text="Início *" />
+            <RadzenDatePicker @bind-Value="_inicioLocal"
+                              ShowTime="true"
+                              DateFormat="dd/MM/yyyy HH:mm"
+                              Style="width: 100%;" />
+        </RadzenColumn>
+
+        <RadzenColumn Size="12" SizeMD="6">
+            <RadzenLabel Text="Término *" />
+            <RadzenDatePicker @bind-Value="_fimLocal"
+                              ShowTime="true"
+                              DateFormat="dd/MM/yyyy HH:mm"
+                              Style="width: 100%;" />
+        </RadzenColumn>
+
+        @if (AnimaisDisponiveis is { Count: > 0 })
+        {
+            <RadzenColumn Size="12" SizeMD="6">
+                <RadzenLabel Text="Animal (opcional)" />
+                <RadzenDropDown @bind-Value="_animalId"
+                                Data="@AnimaisDisponiveis"
+                                TextProperty="NomeAnimal"
+                                ValueProperty="AnimalId"
+                                AllowClear="true"
+                                Placeholder="Visita geral na propriedade"
+                                Style="width: 100%;" />
+            </RadzenColumn>
+        }
+
+        <RadzenColumn Size="12" SizeMD="@(AnimaisDisponiveis is { Count: > 0 } ? 6 : 12)">
+            <RadzenLabel Text="Local / Propriedade" />
+            <RadzenTextBox @bind-Value="_localPropriedade"
+                           MaxLength="300"
+                           Placeholder="Nome da fazenda ou endereço"
+                           Style="width: 100%;" />
+        </RadzenColumn>
+
+        <RadzenColumn Size="12">
+            <RadzenLabel Text="Observações" />
+            <RadzenTextArea @bind-Value="_descricao"
+                            Rows="3"
+                            MaxLength="500"
+                            Placeholder="Orientações, medicamentos ou exames previstos para o retorno..."
+                            Style="width: 100%;" />
+        </RadzenColumn>
+    </RadzenRow>
+
+    @if (!string.IsNullOrWhiteSpace(_erroValidacao))
+    {
+        <RadzenAlert AlertStyle="AlertStyle.Danger" Variant="Variant.Flat" AllowClose="false">
+            @_erroValidacao
+        </RadzenAlert>
+    }
+
+    <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End" Gap="0.5rem">
+        <RadzenButton Text="Cancelar"
+                      ButtonStyle="ButtonStyle.Light"
+                      Click="@(() => DialogService.Close(null))" />
+        <RadzenButton Text="@(VisitaParaEdicao is null ? "Agendar Visita" : "Salvar Alterações")"
+                      Icon="event_available"
+                      ButtonStyle="ButtonStyle.Primary"
+                      IsBusy="@_salvando"
+                      Click="@SalvarAsync" />
+    </RadzenStack>
+</RadzenStack>
+
+@code {
+    /// <summary>
+    /// Identificador do proprietário atendido (obrigatório na criação).
+    /// </summary>
+    [Parameter]
+    public Guid ProprietarioId { get; set; }
+
+    /// <summary>
+    /// Nome do proprietário exibido no cabeçalho informativo do modal.
+    /// </summary>
+    [Parameter]
+    public string? NomeProprietario { get; set; }
+
+    /// <summary>
+    /// Identificador opcional do animal foco do retorno.
+    /// </summary>
+    [Parameter]
+    public Guid? AnimalId { get; set; }
+
+    /// <summary>
+    /// Nome do animal exibido no cabeçalho informativo do modal.
+    /// </summary>
+    [Parameter]
+    public string? NomeAnimal { get; set; }
+
+    /// <summary>
+    /// Local ou nome da propriedade pré-preenchido.
+    /// </summary>
+    [Parameter]
+    public string? LocalPropriedade { get; set; }
+
+    /// <summary>
+    /// Título sugerido inicialmente para a visita ou retorno.
+    /// </summary>
+    [Parameter]
+    public string? TituloSugerido { get; set; }
+
+    /// <summary>
+    /// Data e hora local sugerida para o início do agendamento.
+    /// </summary>
+    [Parameter]
+    public DateTime? InicioSugeridoLocal { get; set; }
+
+    /// <summary>
+    /// Lista opcional de animais autorizados da propriedade para seleção no modal.
+    /// </summary>
+    [Parameter]
+    public IReadOnlyList<PacientePropriedadeResumoDto>? AnimaisDisponiveis { get; set; }
+
+    /// <summary>
+    /// Quando informado, abre o modal em modo de edição para a visita existente.
+    /// </summary>
+    [Parameter]
+    public AgendamentoVisitaDto? VisitaParaEdicao { get; set; }
+
+    private string _titulo = string.Empty;
+    private string? _descricao;
+    private string? _localPropriedade;
+    private Guid? _animalId;
+    private DateTime _inicioLocal;
+    private DateTime _fimLocal;
+    private bool _salvando;
+    private string? _erroValidacao;
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        if (VisitaParaEdicao is not null)
+        {
+            _titulo = VisitaParaEdicao.Titulo;
+            _descricao = VisitaParaEdicao.Descricao;
+            _localPropriedade = VisitaParaEdicao.LocalPropriedade;
+            _animalId = VisitaParaEdicao.AnimalId;
+            _inicioLocal = VisitaParaEdicao.InicioUtc.ToLocalTime();
+            _fimLocal = VisitaParaEdicao.FimUtc.ToLocalTime();
+            NomeProprietario ??= VisitaParaEdicao.NomeProprietario;
+            NomeAnimal ??= VisitaParaEdicao.NomeAnimal;
+            return;
+        }
+
+        _titulo = string.IsNullOrWhiteSpace(TituloSugerido)
+            ? (string.IsNullOrWhiteSpace(NomeAnimal) ? "Retorno clínico" : $"Retorno clínico — {NomeAnimal}")
+            : TituloSugerido;
+        _localPropriedade = LocalPropriedade;
+        _animalId = AnimalId;
+
+        var baseInicio = InicioSugeridoLocal ?? DateTime.Now.Date.AddDays(7).AddHours(9);
+        _inicioLocal = baseInicio;
+        _fimLocal = baseInicio.AddHours(1);
+    }
+
+    private void AplicarAtalhoDias(int dias)
+    {
+        var inicio = DateTime.Now.Date.AddDays(dias).AddHours(9);
+        _inicioLocal = inicio;
+        _fimLocal = inicio.AddHours(1);
+    }
+
+    private async Task SalvarAsync()
+    {
+        _erroValidacao = null;
+
+        if (string.IsNullOrWhiteSpace(_titulo))
+        {
+            _erroValidacao = "Informe o título da visita ou retorno.";
+            return;
+        }
+
+        if (_fimLocal <= _inicioLocal)
+        {
+            _erroValidacao = "A data/hora de término deve ser posterior ao início.";
+            return;
+        }
+
+        _salvando = true;
+        Result<AgendamentoVisitaDto> result;
+
+        if (VisitaParaEdicao is null)
+        {
+            result = await AgendaApiClient.CriarVisitaAsync(new CriarAgendamentoVisitaRequest
+            {
+                ProprietarioId = ProprietarioId,
+                AnimalId = _animalId,
+                Titulo = _titulo.Trim(),
+                Descricao = string.IsNullOrWhiteSpace(_descricao) ? null : _descricao.Trim(),
+                LocalPropriedade = string.IsNullOrWhiteSpace(_localPropriedade) ? null : _localPropriedade.Trim(),
+                InicioUtc = _inicioLocal.ToUniversalTime(),
+                FimUtc = _fimLocal.ToUniversalTime()
+            });
+        }
+        else
+        {
+            result = await AgendaApiClient.AtualizarVisitaAsync(VisitaParaEdicao.Id, new AtualizarAgendamentoVisitaRequest
+            {
+                AnimalId = _animalId,
+                Titulo = _titulo.Trim(),
+                Descricao = string.IsNullOrWhiteSpace(_descricao) ? null : _descricao.Trim(),
+                LocalPropriedade = string.IsNullOrWhiteSpace(_localPropriedade) ? null : _localPropriedade.Trim(),
+                InicioUtc = _inicioLocal.ToUniversalTime(),
+                FimUtc = _fimLocal.ToUniversalTime()
+            });
+        }
+
+        _salvando = false;
+
+        if (result.IsFailure)
+        {
+            _erroValidacao = result.Error.Message;
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(result.Value.AvisoSincronizacaoGoogle))
+        {
+            NotificationService.Notify(NotificationSeverity.Warning, "Salvo localmente", result.Value.AvisoSincronizacaoGoogle);
+        }
+        else
+        {
+            NotificationService.Notify(
+                NotificationSeverity.Success,
+                VisitaParaEdicao is null ? "Retorno agendado" : "Visita atualizada",
+                "Agendamento salvo com sucesso.");
+        }
+
+        DialogService.Close(result.Value);
+    }
+}

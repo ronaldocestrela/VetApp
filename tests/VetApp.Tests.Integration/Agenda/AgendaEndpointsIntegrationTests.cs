@@ -101,8 +101,119 @@ public sealed class AgendaEndpointsIntegrationTests
         Assert.Contains("SUMMARY:Retorno clínico equinos", icsTexto);
         Assert.Contains("STATUS:CONFIRMED", icsTexto);
 
-        // 5. Desconectar Google Calendar
+        // 5. Editar visita e re-sincronizar manualmente com Google Calendar
+        var editarResp = await clientVet.PutAsJsonAsync($"/api/v1/agenda/visitas/{visita.Id}", new AtualizarAgendamentoVisitaRequest
+        {
+            Titulo = "Retorno clínico equinos (atualizado)",
+            Descricao = "Revisão e alta clínica",
+            LocalPropriedade = "Estância Horizonte — Baia 4",
+            InicioUtc = inicio.AddHours(1),
+            FimUtc = fim.AddHours(1)
+        });
+        Assert.Equal(HttpStatusCode.OK, editarResp.StatusCode);
+        var visitaEditada = await editarResp.Content.ReadFromJsonAsync<AgendamentoVisitaDto>();
+        Assert.Equal("Retorno clínico equinos (atualizado)", visitaEditada!.Titulo);
+
+        var resyncResp = await clientVet.PostAsync($"/api/v1/agenda/visitas/{visita.Id}/sincronizar-google", null);
+        Assert.Equal(HttpStatusCode.OK, resyncResp.StatusCode);
+
+        // 6. Excluir visita
+        var excluirResp = await clientVet.DeleteAsync($"/api/v1/agenda/visitas/{visita.Id}");
+        Assert.Equal(HttpStatusCode.NoContent, excluirResp.StatusCode);
+
+        // 7. Desconectar Google Calendar
         var desconectarResp = await clientVet.DeleteAsync("/api/v1/agenda/google/desconectar");
         Assert.Equal(HttpStatusCode.NoContent, desconectarResp.StatusCode);
+    }
+
+    /// <summary>
+    /// Valida isolamento entre usuários (403 Forbidden), rejeição de intervalo inválido (400 Bad Request)
+    /// e redirecionamento do callback OAuth do Google para requisições de navegador (<c>Accept: text/html</c>).
+    /// </summary>
+    [Fact]
+    public async Task AgendaEndpoints_IsolamentoValidacaoERedirectNavegadorOAuth_DevemFuncionar()
+    {
+        await using var factory = new VetAppWebApplicationFactory();
+        using var clientProp = factory.CreateClient();
+        using var clientVet1 = factory.CreateClient();
+        using var clientVet2 = factory.CreateClient();
+
+        var regProp = await clientProp.PostAsJsonAsync("/api/v1/auth/registrar-proprietario", new RegistrarProprietarioRequest
+        {
+            NomeCompleto = "Produtor Isolamento",
+            Email = "prop.iso.agenda@vetporte.com.br",
+            Telefone = "62988880011",
+            Senha = "Password123",
+            NomePropriedade = "Fazenda Isolada"
+        });
+        var authProp = await regProp.Content.ReadFromJsonAsync<AuthResponseDto>();
+
+        var regVet1 = await clientVet1.PostAsJsonAsync("/api/v1/auth/registrar-veterinario", new RegistrarVeterinarioRequest
+        {
+            NomeCompleto = "Dr. Vet Um",
+            Email = "vet1.iso.agenda@vetporte.com.br",
+            Telefone = "62988880012",
+            Senha = "Password123",
+            Crmv = "88111",
+            UfCrmv = "GO"
+        });
+        var authVet1 = await regVet1.Content.ReadFromJsonAsync<AuthResponseDto>();
+        clientVet1.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", authVet1!.AccessToken);
+
+        var regVet2 = await clientVet2.PostAsJsonAsync("/api/v1/auth/registrar-veterinario", new RegistrarVeterinarioRequest
+        {
+            NomeCompleto = "Dr. Vet Dois",
+            Email = "vet2.iso.agenda@vetporte.com.br",
+            Telefone = "62988880013",
+            Senha = "Password123",
+            Crmv = "88222",
+            UfCrmv = "GO"
+        });
+        var authVet2 = await regVet2.Content.ReadFromJsonAsync<AuthResponseDto>();
+        clientVet2.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", authVet2!.AccessToken);
+
+        // Intervalo inválido -> 400 BadRequest
+        var inicio = new DateTime(2026, 12, 28, 14, 0, 0, DateTimeKind.Utc);
+        var invalidaResp = await clientVet1.PostAsJsonAsync("/api/v1/agenda/visitas", new CriarAgendamentoVisitaRequest
+        {
+            ProprietarioId = authProp!.Usuario.Id,
+            Titulo = "Intervalo inválido",
+            InicioUtc = inicio,
+            FimUtc = inicio.AddMinutes(-30)
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, invalidaResp.StatusCode);
+
+        // Cria visita válida com Vet 1
+        var criadaResp = await clientVet1.PostAsJsonAsync("/api/v1/agenda/visitas", new CriarAgendamentoVisitaRequest
+        {
+            ProprietarioId = authProp.Usuario.Id,
+            Titulo = "Visita Privada Vet 1",
+            InicioUtc = inicio,
+            FimUtc = inicio.AddHours(1)
+        });
+        Assert.Equal(HttpStatusCode.Created, criadaResp.StatusCode);
+        var visita = await criadaResp.Content.ReadFromJsonAsync<AgendamentoVisitaDto>();
+
+        // Vet 2 não pode ler, exportar .ics ou excluir visita de Vet 1
+        Assert.Equal(HttpStatusCode.Forbidden, (await clientVet2.GetAsync($"/api/v1/agenda/visitas/{visita!.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await clientVet2.GetAsync($"/api/v1/agenda/visitas/{visita.Id}/ics")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await clientVet2.DeleteAsync($"/api/v1/agenda/visitas/{visita.Id}")).StatusCode);
+
+        // Callback OAuth com Accept: text/html redireciona o navegador para /agenda?google=conectado
+        var conectarResp = await clientVet1.GetAsync("/api/v1/agenda/google/conectar");
+        var conectarDto = await conectarResp.Content.ReadFromJsonAsync<GoogleConectarResponseDto>();
+        var state = HttpUtility.ParseQueryString(new Uri(conectarDto!.AuthorizationUrl).Query)["state"];
+
+        using var browserClient = factory.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost"),
+            AllowAutoRedirect = false
+        });
+        using var req = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/agenda/google/callback?code=browser-code&state={Uri.EscapeDataString(state!)}");
+        req.Headers.Accept.ParseAdd("text/html,application/xhtml+xml");
+        using var callbackRedirectResp = await browserClient.SendAsync(req);
+
+        Assert.Equal(HttpStatusCode.Redirect, callbackRedirectResp.StatusCode);
+        Assert.Equal("/agenda?google=conectado", callbackRedirectResp.Headers.Location?.ToString());
     }
 }

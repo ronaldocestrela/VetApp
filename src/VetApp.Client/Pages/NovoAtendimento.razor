@@ -82,6 +82,11 @@
                                   IsBusy="@_baixandoPdf"
                                   Click="@BaixarPdfConcluidoAsync" />
 
+                    <RadzenButton Text="Agendar Retorno"
+                                  Icon="event_repeat"
+                                  ButtonStyle="ButtonStyle.Info"
+                                  Click="@AbrirModalAgendarRetornoAsync" />
+
                     <RadzenButton Text="Ver Histórico do Animal"
                                   Icon="history"
                                   ButtonStyle="ButtonStyle.Secondary"
@@ -1140,6 +1145,26 @@
                 ? textoDosagem
                 : $"{_prescricaoTratamentos.TrimEnd()}\n{textoDosagem}";
         }
+    }
+
+    private async Task AbrirModalAgendarRetornoAsync()
+    {
+        if (_animal is null)
+        {
+            return;
+        }
+
+        await DialogService.OpenAsync<AgendarRetornoDialog>(
+            "Agendar Retorno Clínico",
+            new Dictionary<string, object?>
+            {
+                [nameof(AgendarRetornoDialog.ProprietarioId)] = _animal.ProprietarioId,
+                [nameof(AgendarRetornoDialog.NomeProprietario)] = _nomeProprietario,
+                [nameof(AgendarRetornoDialog.AnimalId)] = _animal.Id,
+                [nameof(AgendarRetornoDialog.NomeAnimal)] = _animal.Nome,
+                [nameof(AgendarRetornoDialog.TituloSugerido)] = $"Retorno clínico — {_animal.Nome}"
+            },
+            new DialogOptions { Width = "640px", Resizable = true, Draggable = true });
     }
 
     private static string ObterRotuloEspecie(EspecieAnimal especie) => especie switch

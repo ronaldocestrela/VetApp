@@ -4,6 +4,7 @@
 @inject AcessoApiClient AcessoApiClient
 @inject AuthenticationStateProvider AuthStateProvider
 @inject PdfDownloadService FileDownloadService
+@inject DialogService DialogService
 @inject NotificationService NotificationService
 @inject NavigationManager Navigation
 
@@ -12,9 +13,22 @@
 <RadzenStack Gap="1.25rem">
     <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap" Gap="0.75rem">
         <RadzenStack Gap="0.2rem">
-            <RadzenText TextStyle="TextStyle.H4" TagName="TagName.H1" class="rz-mb-0">
-                Agenda de Visitas e Retornos
-            </RadzenText>
+            <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.5rem" Wrap="FlexWrap.Wrap">
+                <RadzenText TextStyle="TextStyle.H4" TagName="TagName.H1" class="rz-mb-0">
+                    Agenda de Visitas e Retornos
+                </RadzenText>
+                @if (_isVeterinario && _statusGoogle is not null)
+                {
+                    @if (_statusGoogle.Conectado)
+                    {
+                        <RadzenBadge BadgeStyle="BadgeStyle.Success" Text="Google Calendar Conectado" />
+                    }
+                    else if (_statusGoogle.GoogleOAuthConfigurado)
+                    {
+                        <RadzenBadge BadgeStyle="BadgeStyle.Light" Text="Google Calendar Desconectado" />
+                    }
+                }
+            </RadzenStack>
             <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">
                 Organize visitas a campo, exporte arquivos <code>.ics</code> e sincronize opcionalmente com o Google Calendar.
             </RadzenText>
@@ -57,7 +71,8 @@
                 <RadzenRow Gap="0.75rem">
                     <RadzenColumn Size="12" SizeMD="6">
                         <RadzenLabel Text="Proprietário / Fazenda *" />
-                        <RadzenDropDown @bind-Value="_novaVisita.ProprietarioId"
+                        <RadzenDropDown Value="@_novaVisita.ProprietarioId"
+                                        ValueChanged="@((Guid id) => AoSelecionarPropriedade(id))"
                                         Data="@_propriedades"
                                         TextProperty="Rotulo"
                                         ValueProperty="ProprietarioId"
@@ -65,20 +80,31 @@
                                         Style="width: 100%;" />
                     </RadzenColumn>
                     <RadzenColumn Size="12" SizeMD="6">
+                        <RadzenLabel Text="Animal (opcional)" />
+                        <RadzenDropDown @bind-Value="_novaVisita.AnimalId"
+                                        Data="@_animaisDaPropriedadeSelecionada"
+                                        TextProperty="NomeAnimal"
+                                        ValueProperty="AnimalId"
+                                        AllowClear="true"
+                                        Disabled="@(_animaisDaPropriedadeSelecionada.Count == 0)"
+                                        Placeholder="Visita geral na propriedade"
+                                        Style="width: 100%;" />
+                    </RadzenColumn>
+                    <RadzenColumn Size="12" SizeMD="6">
                         <RadzenLabel Text="Título da Visita *" />
                         <RadzenTextBox @bind-Value="_novaVisita.Titulo" MaxLength="150" Placeholder="Ex.: Retorno pós-operatório / Vacinação" Style="width: 100%;" />
                     </RadzenColumn>
-                    <RadzenColumn Size="12" SizeMD="4">
+                    <RadzenColumn Size="12" SizeMD="6">
+                        <RadzenLabel Text="Local / Propriedade" />
+                        <RadzenTextBox @bind-Value="_novaVisita.LocalPropriedade" MaxLength="300" Style="width: 100%;" />
+                    </RadzenColumn>
+                    <RadzenColumn Size="12" SizeMD="6">
                         <RadzenLabel Text="Início *" />
                         <RadzenDatePicker @bind-Value="_inicioLocal" ShowTime="true" DateFormat="dd/MM/yyyy HH:mm" Style="width: 100%;" />
                     </RadzenColumn>
-                    <RadzenColumn Size="12" SizeMD="4">
+                    <RadzenColumn Size="12" SizeMD="6">
                         <RadzenLabel Text="Término *" />
                         <RadzenDatePicker @bind-Value="_fimLocal" ShowTime="true" DateFormat="dd/MM/yyyy HH:mm" Style="width: 100%;" />
-                    </RadzenColumn>
-                    <RadzenColumn Size="12" SizeMD="4">
-                        <RadzenLabel Text="Local / Propriedade" />
-                        <RadzenTextBox @bind-Value="_novaVisita.LocalPropriedade" MaxLength="300" Style="width: 100%;" />
                     </RadzenColumn>
                     <RadzenColumn Size="12">
                         <RadzenLabel Text="Observações" />
@@ -109,6 +135,8 @@
                              EndProperty="Fim"
                              TextProperty="Titulo"
                              TodayText="Hoje"
+                             SlotSelect="@AoSelecionarSlotCalendario"
+                             AppointmentSelect="@AoSelecionarEventoCalendarioAsync"
                              Style="height: 520px;">
                 <RadzenDayView Text="Dia" />
                 <RadzenWeekView Text="Semana" />
@@ -117,25 +145,53 @@
         </RadzenCard>
 
         <RadzenCard>
-            <RadzenText TextStyle="TextStyle.H6" class="rz-mb-2">Próximas Visitas</RadzenText>
-            <RadzenDataGrid Data="@_visitas" TItem="AgendamentoVisitaDto" AllowPaging="true" PageSize="10" EmptyText="Nenhuma visita agendada.">
+            <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap" Gap="0.5rem" class="rz-mb-3">
+                <RadzenText TextStyle="TextStyle.H6" class="rz-mb-0">Visitas e Retornos</RadzenText>
+                <RadzenDropDown @bind-Value="_filtroStatus"
+                                Data="@_opcoesFiltroStatus"
+                                TextProperty="Rotulo"
+                                ValueProperty="Valor"
+                                Style="min-width: 190px;" />
+            </RadzenStack>
+
+            <RadzenDataGrid Data="@VisitasFiltradas" TItem="AgendamentoVisitaDto" AllowPaging="true" PageSize="10" EmptyText="Nenhuma visita encontrada para o filtro selecionado.">
                 <Columns>
-                    <RadzenDataGridColumn TItem="AgendamentoVisitaDto" Title="Início" Width="150px">
+                    <RadzenDataGridColumn TItem="AgendamentoVisitaDto" Title="Início" Width="145px">
                         <Template Context="v">@v.InicioUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</Template>
                     </RadzenDataGridColumn>
                     <RadzenDataGridColumn TItem="AgendamentoVisitaDto" Property="Titulo" Title="Título" />
-                    <RadzenDataGridColumn TItem="AgendamentoVisitaDto" Title="Participante" Width="180px">
+                    <RadzenDataGridColumn TItem="AgendamentoVisitaDto" Title="Animal" Width="140px">
+                        <Template Context="v">@(string.IsNullOrWhiteSpace(v.NomeAnimal) ? "—" : v.NomeAnimal)</Template>
+                    </RadzenDataGridColumn>
+                    <RadzenDataGridColumn TItem="AgendamentoVisitaDto" Title="Local" Width="170px">
+                        <Template Context="v">@(string.IsNullOrWhiteSpace(v.LocalPropriedade) ? "—" : v.LocalPropriedade)</Template>
+                    </RadzenDataGridColumn>
+                    <RadzenDataGridColumn TItem="AgendamentoVisitaDto" Title="Participante" Width="165px">
                         <Template Context="v">@(_isVeterinario ? v.NomeProprietario : v.NomeVeterinario)</Template>
                     </RadzenDataGridColumn>
-                    <RadzenDataGridColumn TItem="AgendamentoVisitaDto" Title="Status" Width="130px">
+                    <RadzenDataGridColumn TItem="AgendamentoVisitaDto" Title="Status" Width="135px">
                         <Template Context="v">
-                            <RadzenBadge BadgeStyle="@ObterCorStatus(v.Status)" Text="@v.Status.ToString()" />
+                            <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.3rem" Wrap="FlexWrap.Wrap">
+                                <RadzenBadge BadgeStyle="@ObterCorStatus(v.Status)" Text="@v.Status.ToString()" />
+                                @if (!string.IsNullOrWhiteSpace(v.GoogleEventId))
+                                {
+                                    <RadzenIcon Icon="cloud_done" Style="font-size: 1rem; color: var(--rz-success);" title="Sincronizado com Google Calendar" />
+                                }
+                            </RadzenStack>
                         </Template>
                     </RadzenDataGridColumn>
-                    <RadzenDataGridColumn TItem="AgendamentoVisitaDto" Title="Ações" Width="260px" Sortable="false">
+                    <RadzenDataGridColumn TItem="AgendamentoVisitaDto" Title="Ações" Width="320px" Sortable="false">
                         <Template Context="v">
-                            <RadzenStack Orientation="Orientation.Horizontal" Gap="0.35rem" Wrap="FlexWrap.Wrap">
+                            <RadzenStack Orientation="Orientation.Horizontal" Gap="0.3rem" Wrap="FlexWrap.Wrap">
                                 <RadzenButton Text=".ics" Icon="download" Size="ButtonSize.ExtraSmall" ButtonStyle="ButtonStyle.Light" Click="@(() => BaixarIcsAsync(v))" />
+                                @if (_isVeterinario)
+                                {
+                                    <RadzenButton Icon="edit" title="Editar visita" Size="ButtonSize.ExtraSmall" ButtonStyle="ButtonStyle.Light" Click="@(() => AbrirModalEdicaoAsync(v))" />
+                                    @if (_statusGoogle?.Conectado == true && (string.IsNullOrWhiteSpace(v.GoogleEventId) || v.Status == StatusVisita.Cancelada))
+                                    {
+                                        <RadzenButton Icon="sync" title="Sincronizar com Google Calendar" Size="ButtonSize.ExtraSmall" ButtonStyle="ButtonStyle.Secondary" Click="@(() => ResincronizarGoogleAsync(v.Id))" />
+                                    }
+                                }
                                 @if (v.Status == StatusVisita.Agendada)
                                 {
                                     <RadzenButton Text="Confirmar" Size="ButtonSize.ExtraSmall" ButtonStyle="ButtonStyle.Success" Click="@(() => AlterarStatusAsync(v.Id, StatusVisita.Confirmada))" />
@@ -148,6 +204,10 @@
                                 {
                                     <RadzenButton Text="Cancelar" Size="ButtonSize.ExtraSmall" ButtonStyle="ButtonStyle.Danger" Variant="Variant.Outlined" Click="@(() => AlterarStatusAsync(v.Id, StatusVisita.Cancelada))" />
                                 }
+                                @if (_isVeterinario)
+                                {
+                                    <RadzenButton Icon="delete" title="Excluir visita" Size="ButtonSize.ExtraSmall" ButtonStyle="ButtonStyle.Danger" Variant="Variant.Text" Click="@(() => ExcluirVisitaAsync(v))" />
+                                }
                             </RadzenStack>
                         </Template>
                     </RadzenDataGridColumn>
@@ -158,25 +218,64 @@
 </RadzenStack>
 
 @code {
+    /// <summary>
+    /// Indicador opcional retornado pelo callback OAuth do Google Calendar (<c>conectado</c> ou <c>erro</c>).
+    /// </summary>
+    [SupplyParameterFromQuery(Name = "google")]
+    public string? GoogleCallbackStatus { get; set; }
+
+    /// <summary>
+    /// Mensagem detalhada opcional em caso de erro no callback OAuth do Google Calendar.
+    /// </summary>
+    [SupplyParameterFromQuery(Name = "mensagem")]
+    public string? GoogleCallbackMensagem { get; set; }
+
     private bool _carregando = true;
     private bool _salvando;
     private bool _mostrarFormulario;
     private bool _isVeterinario;
+    private StatusVisita? _filtroStatus;
 
     private List<AgendamentoVisitaDto> _visitas = [];
     private List<EventoCalendarioItem> _eventosCalendario = [];
+    private List<PropriedadePacientesDto> _propriedadesCompletas = [];
     private List<PropriedadeOpcao> _propriedades = [];
+    private List<PacientePropriedadeResumoDto> _animaisDaPropriedadeSelecionada = [];
     private StatusIntegracaoGoogleDto? _statusGoogle;
 
     private CriarAgendamentoVisitaRequest _novaVisita = new();
     private DateTime _inicioLocal = DateTime.Now.AddHours(1);
     private DateTime _fimLocal = DateTime.Now.AddHours(2);
 
+    private readonly List<FiltroStatusOpcao> _opcoesFiltroStatus =
+    [
+        new(null, "Todos os status"),
+        new(StatusVisita.Agendada, "Agendada"),
+        new(StatusVisita.Confirmada, "Confirmada"),
+        new(StatusVisita.Concluida, "Concluída"),
+        new(StatusVisita.Cancelada, "Cancelada")
+    ];
+
+    private IEnumerable<AgendamentoVisitaDto> VisitasFiltradas =>
+        _filtroStatus.HasValue ? _visitas.Where(v => v.Status == _filtroStatus.Value) : _visitas;
+
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
     {
         var authState = await AuthStateProvider.GetAuthenticationStateAsync();
         _isVeterinario = authState.User.IsInRole(VetAppRoles.Veterinario);
+
+        if (string.Equals(GoogleCallbackStatus, "conectado", StringComparison.OrdinalIgnoreCase))
+        {
+            NotificationService.Notify(NotificationSeverity.Success, "Google Calendar conectado", "Suas visitas serão sincronizadas automaticamente.");
+        }
+        else if (string.Equals(GoogleCallbackStatus, "erro", StringComparison.OrdinalIgnoreCase))
+        {
+            NotificationService.Notify(
+                NotificationSeverity.Warning,
+                "Conexão Google Calendar",
+                string.IsNullOrWhiteSpace(GoogleCallbackMensagem) ? "Não foi possível conectar ao Google Calendar." : GoogleCallbackMensagem);
+        }
 
         if (_isVeterinario)
         {
@@ -191,7 +290,8 @@
 
             if (propsTask.Result.IsSuccess)
             {
-                _propriedades = propsTask.Result.Value
+                _propriedadesCompletas = propsTask.Result.Value.ToList();
+                _propriedades = _propriedadesCompletas
                     .Select(p => new PropriedadeOpcao(
                         p.ProprietarioId,
                         string.IsNullOrWhiteSpace(p.NomePropriedade) ? p.NomeProprietario : $"{p.NomePropriedade} ({p.NomeProprietario})"))
@@ -200,6 +300,77 @@
         }
 
         await CarregarVisitasAsync();
+    }
+
+    private void AoSelecionarPropriedade(Guid proprietarioId)
+    {
+        _novaVisita.ProprietarioId = proprietarioId;
+        _novaVisita.AnimalId = null;
+
+        var prop = _propriedadesCompletas.FirstOrDefault(p => p.ProprietarioId == proprietarioId);
+        _animaisDaPropriedadeSelecionada = prop?.Animais.ToList() ?? [];
+
+        if (prop is not null && !string.IsNullOrWhiteSpace(prop.NomePropriedade))
+        {
+            _novaVisita.LocalPropriedade = prop.NomePropriedade;
+        }
+    }
+
+    private void AoSelecionarSlotCalendario(SchedulerSlotSelectEventArgs args)
+    {
+        if (!_isVeterinario)
+        {
+            return;
+        }
+
+        _inicioLocal = args.Start;
+        _fimLocal = args.End > args.Start ? args.End : args.Start.AddHours(1);
+        _mostrarFormulario = true;
+    }
+
+    private async Task AoSelecionarEventoCalendarioAsync(SchedulerAppointmentSelectEventArgs<EventoCalendarioItem> args)
+    {
+        if (args.Data is null)
+        {
+            return;
+        }
+
+        var visita = _visitas.FirstOrDefault(v => v.Id == args.Data.Id);
+        if (visita is null)
+        {
+            return;
+        }
+
+        if (_isVeterinario)
+        {
+            await AbrirModalEdicaoAsync(visita);
+        }
+        else
+        {
+            NotificationService.Notify(
+                NotificationSeverity.Info,
+                visita.Titulo,
+                $"{visita.InicioUtc.ToLocalTime():dd/MM/yyyy HH:mm} — Vet.: {visita.NomeVeterinario} ({visita.Status})");
+        }
+    }
+
+    private async Task AbrirModalEdicaoAsync(AgendamentoVisitaDto visita)
+    {
+        var prop = _propriedadesCompletas.FirstOrDefault(p => p.ProprietarioId == visita.ProprietarioId);
+        var resultado = await DialogService.OpenAsync<AgendarRetornoDialog>(
+            "Editar Visita / Retorno",
+            new Dictionary<string, object?>
+            {
+                [nameof(AgendarRetornoDialog.ProprietarioId)] = visita.ProprietarioId,
+                [nameof(AgendarRetornoDialog.VisitaParaEdicao)] = visita,
+                [nameof(AgendarRetornoDialog.AnimaisDisponiveis)] = prop?.Animais ?? []
+            },
+            new DialogOptions { Width = "640px", Resizable = true, Draggable = true });
+
+        if (resultado is AgendamentoVisitaDto)
+        {
+            await CarregarVisitasAsync();
+        }
     }
 
     private async Task CarregarVisitasAsync()
@@ -247,6 +418,7 @@
         }
 
         _novaVisita = new CriarAgendamentoVisitaRequest();
+        _animaisDaPropriedadeSelecionada = [];
         _mostrarFormulario = false;
         await CarregarVisitasAsync();
     }
@@ -260,7 +432,51 @@
             return;
         }
 
-        NotificationService.Notify(NotificationSeverity.Success, "Status atualizado", $"Visita marcada como {status}.");
+        if (!string.IsNullOrWhiteSpace(res.Value.AvisoSincronizacaoGoogle))
+        {
+            NotificationService.Notify(NotificationSeverity.Warning, "Status atualizado localmente", res.Value.AvisoSincronizacaoGoogle);
+        }
+        else
+        {
+            NotificationService.Notify(NotificationSeverity.Success, "Status atualizado", $"Visita marcada como {status}.");
+        }
+
+        await CarregarVisitasAsync();
+    }
+
+    private async Task ResincronizarGoogleAsync(Guid visitaId)
+    {
+        var res = await AgendaApiClient.SincronizarVisitaGoogleAsync(visitaId);
+        if (res.IsFailure)
+        {
+            NotificationService.Notify(NotificationSeverity.Warning, "Falha na sincronização", res.Error.Message);
+            return;
+        }
+
+        NotificationService.Notify(NotificationSeverity.Success, "Google Calendar", "Visita sincronizada com sucesso.");
+        await CarregarVisitasAsync();
+    }
+
+    private async Task ExcluirVisitaAsync(AgendamentoVisitaDto visita)
+    {
+        var confirmado = await DialogService.Confirm(
+            $"Deseja excluir permanentemente o agendamento \"{visita.Titulo}\"?",
+            "Excluir Visita",
+            new ConfirmOptions { OkButtonText = "Excluir", CancelButtonText = "Cancelar" });
+
+        if (confirmado != true)
+        {
+            return;
+        }
+
+        var res = await AgendaApiClient.ExcluirVisitaAsync(visita.Id);
+        if (res.IsFailure)
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Erro ao excluir", res.Error.Message);
+            return;
+        }
+
+        NotificationService.Notify(NotificationSeverity.Info, "Visita excluída", "Agendamento removido da agenda.");
         await CarregarVisitasAsync();
     }
 
@@ -311,4 +527,5 @@
 
     private sealed record EventoCalendarioItem(Guid Id, string Titulo, DateTime Inicio, DateTime Fim);
     private sealed record PropriedadeOpcao(Guid ProprietarioId, string Rotulo);
+    private sealed record FiltroStatusOpcao(StatusVisita? Valor, string Rotulo);
 }
