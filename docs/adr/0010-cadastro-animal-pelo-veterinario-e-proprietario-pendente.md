@@ -1,8 +1,14 @@
 # ADR-0010: Cadastro de Animal pelo Veterinário com Proprietário Pré-cadastrado (Pendente) e Fila Offline
 
-- **Status:** Aceito
-- **Data:** 2026-12-21
-- **Decisores:** Time VetApp
+## Status
+
+Aceito
+
+## Data
+
+2026-12-21
+
+**Decisores:** Time VetApp
 
 ## Contexto
 

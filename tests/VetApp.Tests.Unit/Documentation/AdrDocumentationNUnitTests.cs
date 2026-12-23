@@ -20,8 +20,12 @@ public sealed class AdrDocumentationNUnitTests
         "0007-modulo-acesso-convites-e-permissoes.md",
         "0008-modulo-atendimento-clinico-ficha-digital.md",
         "0009-pwa-sqlite-wasm-e-exportacao-pdf-questpdf.md",
+        "0010-cadastro-animal-pelo-veterinario-e-proprietario-pendente.md",
+        "0011-evolucao-modulo-acesso-permissoes-e-solicitacoes.md",
         "0012-storage-minio-assinatura-visual-e-documentos-pdf.md",
         "0013-modulo-manejo-lotes-e-curva-gmd.md",
+        "0014-catalogo-hibrido-principios-ativos-antiparasitarios.md",
+        "0015-modulo-reproducao-pedigree-e-rastreabilidade.md",
         "0016-modulo-financeiro-e-resumo-visita-pix.md",
         "0017-modulo-agenda-google-calendar-oauth-e-ics.md",
         "0018-periodo-de-teste-14-dias-identidade.md"
@@ -56,6 +60,20 @@ public sealed class AdrDocumentationNUnitTests
                 Does.Contain(arquivo),
                 $"O índice 'docs/adr/README.md' deve referenciar '{arquivo}'.");
         }
+
+        // Garante que nenhum arquivo Markdown criado em docs/adr/ fique fora do índice README.md.
+        var todosArquivosMd = Directory
+            .GetFiles(diretorioAdr, "*.md", SearchOption.TopDirectoryOnly)
+            .Select(Path.GetFileName)
+            .Where(n => !string.Equals(n, "README.md", StringComparison.OrdinalIgnoreCase));
+
+        foreach (var arquivoMd in todosArquivosMd)
+        {
+            Assert.That(
+                conteudo,
+                Does.Contain(arquivoMd!),
+                $"O arquivo '{arquivoMd}' existe em 'docs/adr/' mas não está listado em 'docs/adr/README.md'.");
+        }
     }
 
     /// <summary>
@@ -72,8 +90,12 @@ public sealed class AdrDocumentationNUnitTests
     [TestCase("0007-modulo-acesso-convites-e-permissoes.md")]
     [TestCase("0008-modulo-atendimento-clinico-ficha-digital.md")]
     [TestCase("0009-pwa-sqlite-wasm-e-exportacao-pdf-questpdf.md")]
+    [TestCase("0010-cadastro-animal-pelo-veterinario-e-proprietario-pendente.md")]
+    [TestCase("0011-evolucao-modulo-acesso-permissoes-e-solicitacoes.md")]
     [TestCase("0012-storage-minio-assinatura-visual-e-documentos-pdf.md")]
     [TestCase("0013-modulo-manejo-lotes-e-curva-gmd.md")]
+    [TestCase("0014-catalogo-hibrido-principios-ativos-antiparasitarios.md")]
+    [TestCase("0015-modulo-reproducao-pedigree-e-rastreabilidade.md")]
     [TestCase("0016-modulo-financeiro-e-resumo-visita-pix.md")]
     [TestCase("0017-modulo-agenda-google-calendar-oauth-e-ics.md")]
     [TestCase("0018-periodo-de-teste-14-dias-identidade.md")]

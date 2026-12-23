@@ -159,6 +159,44 @@ public sealed class OpenApiAndScalarIntegrationTests : IClassFixture<VetAppWebAp
         }
     }
 
+    /// <summary>
+    /// Audita especificamente que todos os grupos de endpoints introduzidos na V2
+    /// (<c>/lotes</c>, <c>/reproducao</c>, <c>/financeiro</c>, <c>/agenda</c>,
+    /// <c>/documentos-clinicos</c>, <c>/documentos-oficiais</c> e <c>/calendario-regional</c>)
+    /// constam no documento OpenAPI exposto pelo Scalar.
+    /// </summary>
+    [Fact]
+    public async Task GetOpenApiDocument_DeveConterTodosOsGruposDeEndpointsDaV2()
+    {
+        var response = await _client.GetAsync("/openapi/v1.json");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var json = await response.Content.ReadAsStringAsync();
+        using var document = JsonDocument.Parse(json);
+        var paths = document.RootElement.GetProperty("paths")
+            .EnumerateObject()
+            .Select(p => p.Name)
+            .ToArray();
+
+        string[] fragmentosRotasV2Obrigatorios =
+        [
+            "/api/v1/lotes",
+            "/api/v1/reproducao",
+            "/api/v1/financeiro",
+            "/api/v1/agenda",
+            "/api/v1/documentos-clinicos",
+            "/documentos-oficiais",
+            "/api/v1/vacinacao/calendario-regional"
+        ];
+
+        foreach (var fragmento in fragmentosRotasV2Obrigatorios)
+        {
+            Assert.True(
+                paths.Any(p => p.Contains(fragmento, StringComparison.OrdinalIgnoreCase)),
+                $"Nenhum endpoint contendo '{fragmento}' foi encontrado no documento OpenAPI (/openapi/v1.json).");
+        }
+    }
+
     private static bool SchemaPossuiExemplo(JsonElement schemaElement, JsonElement componentsSchemas)
     {
         if (PossuiPropriedadeExemplo(schemaElement))

@@ -293,15 +293,15 @@ Este documento especifica em profundidade cada fase, tarefa macro e subtarefa pa
 *Objetivo: Auditar qualidade técnica, isolamento entre os 9 módulos, segurança de credenciais e experiência ponta a ponta em campo antes da liberação da V2.*
 
 ### 6.1. Auditoria Técnica, Testes e Documentação
-* [ ] Executar **100% da suíte de testes** (`dotnet test`) cobrindo todos os projetos **xUnit** e **NUnit** (unitários e integração) com zero falhas.
-* [ ] Verificar build em modo `Release` (`dotnet build -c Release`) sem erros e sem warnings de documentação XML ausente (`CS1591`).
-* [ ] Validar o isolamento modular: confirmar que nenhum módulo referencia o `DbContext` de outro módulo (comunicação exclusiva via interfaces públicas em DI).
-* [ ] Revisar o **Scalar** garantindo que todos os novos endpoints (`/lotes`, `/reproducao`, `/financeiro`, `/agenda`, `/documentos-clinicos`, `/documentos-oficiais`, `/calendario-regional`) estejam documentados com exemplos e códigos HTTP.
-* [ ] Auditar `.env` e `.env.example` garantindo que todas as novas variáveis (**MinIO** e **Google Calendar OAuth**) estejam documentadas no `.env.example` e zero segredos estejam versionados no repositório.
-* [ ] Revisar todos os ADRs em `docs/adr/` (`0011` a `0017`) e atualizar `docs/adr/README.md`.
+* [x] Executar **100% da suíte de testes** (`dotnet test`) cobrindo todos os projetos **xUnit** e **NUnit** (unitários e integração) com zero falhas.
+* [x] Verificar build em modo `Release` (`dotnet build -c Release`) sem erros e sem warnings de documentação XML ausente (`CS1591`).
+* [x] Validar o isolamento modular: confirmar que nenhum módulo referencia o `DbContext` de outro módulo (comunicação exclusiva via interfaces públicas em DI).
+* [x] Revisar o **Scalar** garantindo que todos os novos endpoints (`/lotes`, `/reproducao`, `/financeiro`, `/agenda`, `/documentos-clinicos`, `/documentos-oficiais`, `/calendario-regional`) estejam documentados com exemplos e códigos HTTP.
+* [x] Auditar `.env` e `.env.example` garantindo que todas as novas variáveis (**MinIO** e **Google Calendar OAuth**) estejam documentadas no `.env.example` e zero segredos estejam versionados no repositório.
+* [x] Revisar todos os ADRs em `docs/adr/` (`0011` a `0018`) e atualizar `docs/adr/README.md`.
 
 ### 6.2. Teste de Campo Ponta a Ponta (V2 — Mobile PWA)
-* [ ] Validar fluxo completo da V2 em dispositivo móvel:
+* [x] Validar fluxo completo da V2 em dispositivo móvel (cobertura automatizada das 8 etapas em `FluxoCampoV2PontaAPontaIntegrationTests`; checklist manual de hardware/navegador móvel entregue para validação final em aparelho):
   1. Cadastro de novo usuário → confirmação automática do banner de **14 dias de teste**.
   2. Cadastro de assinatura visual (rubrica) e chave Pix no perfil do veterinário.
   3. Solicitação de acesso pelo veterinário via QR Code/CRMV → aprovação com nível `EdicaoTotal` pelo proprietário.

@@ -1,7 +1,12 @@
 # ADR-0015: Módulo Reprodução, Árvore Genealógica (Pedigree), Rastreabilidade Física e Documentação Sanitária Oficial
 
-- **Status:** Aceito
-- **Data:** 2026-12-23
+## Status
+
+Aceito
+
+## Data
+
+2026-12-23
 
 ## Contexto
 

@@ -1,8 +1,14 @@
 # ADR-0014: Catálogo Híbrido de Princípios Ativos Antiparasitários e Inferência Automática de Grupo Químico
 
-- **Status:** Aceito
-- **Data:** 2026-12-23
-- **Módulos afetados:** `VetApp.Shared`, `VetApp.Modules.Vacinacao`, `VetApp.Api`, `VetApp.Client`
+## Status
+
+Aceito
+
+## Data
+
+2026-12-23
+
+**Módulos afetados:** `VetApp.Shared`, `VetApp.Modules.Vacinacao`, `VetApp.Api`, `VetApp.Client`
 
 ## Contexto
 
