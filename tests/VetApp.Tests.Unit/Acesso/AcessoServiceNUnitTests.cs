@@ -434,6 +434,11 @@ public sealed class AcessoServiceNUnitTests
 
             return Task.FromResult(Result.Success(lista));
         }
+
+        public Task<Result<int>> AtualizarPesosEmLoteAsync(
+            IReadOnlyDictionary<Guid, decimal> pesosPorAnimalId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success(pesosPorAnimalId.Count));
     }
 
     private sealed class StubIdentidadeModuleApi : IIdentidadeModuleApi
@@ -627,6 +632,13 @@ public sealed class AcessoServiceNUnitTests
             CancellationToken cancellationToken = default) =>
             Task.FromResult(Result.Success<IReadOnlyDictionary<Guid, VetApp.Shared.Contracts.Vacinacao.ResumoCarenciasAnimalDto>>(
                 new Dictionary<Guid, VetApp.Shared.Contracts.Vacinacao.ResumoCarenciasAnimalDto>()));
+
+        public Task<Result<IReadOnlyList<VetApp.Shared.Contracts.Vacinacao.RegistroVacinaDto>>> RegistrarEmLoteAsync(
+            IReadOnlyCollection<Guid> animalIds,
+            Guid registradoPorUserId,
+            VetApp.Shared.Contracts.Vacinacao.CriarRegistroVacinaRequest request,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success<IReadOnlyList<VetApp.Shared.Contracts.Vacinacao.RegistroVacinaDto>>([]));
     }
 
     private sealed class StubAtendimentoClinicoModuleApi : IAtendimentoClinicoModuleApi

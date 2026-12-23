@@ -31,6 +31,11 @@ public static class DatabaseSchemas
     public const string Clinico = "clinico";
 
     /// <summary>
+    /// Schema dedicado ao módulo de manejo em lotes, piquetes e histórico de pesagens/GMD.
+    /// </summary>
+    public const string Manejo = "manejo";
+
+    /// <summary>
     /// Lista somente leitura contendo todos os schemas registrados para os módulos do VetApp.
     /// </summary>
     public static IReadOnlyList<string> All { get; } =
@@ -39,6 +44,7 @@ public static class DatabaseSchemas
         Animais,
         Vacinacao,
         Acesso,
-        Clinico
+        Clinico,
+        Manejo
     ];
 }

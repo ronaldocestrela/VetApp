@@ -20,7 +20,8 @@ public sealed class AdrDocumentationNUnitTests
         "0007-modulo-acesso-convites-e-permissoes.md",
         "0008-modulo-atendimento-clinico-ficha-digital.md",
         "0009-pwa-sqlite-wasm-e-exportacao-pdf-questpdf.md",
-        "0012-storage-minio-assinatura-visual-e-documentos-pdf.md"
+        "0012-storage-minio-assinatura-visual-e-documentos-pdf.md",
+        "0013-modulo-manejo-lotes-e-curva-gmd.md"
     ];
 
     private static readonly string[] SecoesObrigatorias =
@@ -69,6 +70,7 @@ public sealed class AdrDocumentationNUnitTests
     [TestCase("0008-modulo-atendimento-clinico-ficha-digital.md")]
     [TestCase("0009-pwa-sqlite-wasm-e-exportacao-pdf-questpdf.md")]
     [TestCase("0012-storage-minio-assinatura-visual-e-documentos-pdf.md")]
+    [TestCase("0013-modulo-manejo-lotes-e-curva-gmd.md")]
     public void DocumentoAdr_DeveExistirEConterSecoesObrigatorias(string nomeArquivo)
     {
         var diretorioAdr = ObterDiretorioAdr();

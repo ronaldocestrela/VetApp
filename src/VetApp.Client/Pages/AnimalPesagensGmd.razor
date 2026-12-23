@@ -1,0 +1,320 @@
+@page "/animais/{AnimalId:guid}/pesagens"
+@attribute [Authorize(Roles = $"{VetAppRoles.Proprietario},{VetAppRoles.Veterinario}")]
+@inject IManejoApiClient ManejoApiClient
+@inject IConnectivityService ConnectivityService
+@inject IOfflineDatabaseService OfflineDatabase
+@inject IOfflineSyncService OfflineSyncService
+@inject AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager NavigationManager
+@inject NotificationService NotificationService
+
+<PageTitle>Pesagens e Curva GMD — VetPorte</PageTitle>
+
+<div class="vet-page-stack">
+    <div class="vet-page-header">
+        <div>
+            <h1 class="vet-page-title">Pesagens e Curva GMD</h1>
+            @if (_curva is not null)
+            {
+                <p class="vet-page-subtitle">Animal: <strong>@_curva.NomeAnimal</strong></p>
+            }
+        </div>
+        <button type="button" class="vet-btn vet-btn-outline" @onclick="@(() => NavigationManager.NavigateTo("/lotes"))">
+            Ir para Lotes
+        </button>
+    </div>
+
+    @if (_curva?.PossuiAlertaPerdaAtiva == true)
+    {
+        var ultimoAlerta = _curva.Pontos.LastOrDefault(p => p.AlertaPerdaPeso);
+        <RadzenAlert AlertStyle="AlertStyle.Danger" Shade="Shade.Lighter" AllowClose="false">
+            <strong>Alerta de Perda de Peso Atípica:</strong> @(ultimoAlerta?.MotivoAlerta ?? "Queda de peso detectada na última pesagem.")
+        </RadzenAlert>
+    }
+
+    <!-- Registro rápido de pesagem -->
+    <section class="vet-card" style="display: flex; flex-direction: column; gap: 0.75rem;">
+        <h2 class="vet-section-title" style="margin: 0;">Registrar Nova Pesagem</h2>
+        <div class="rz-row">
+            <div class="rz-col-12 rz-col-md-3">
+                <RadzenFormField Text="Peso (kg) *" Style="width: 100%;">
+                    <RadzenNumeric TValue="decimal?" @bind-Value="_novoPesoKg" Min="0.1m" Step="0.5" Format="N1" Style="width: 100%;" />
+                </RadzenFormField>
+            </div>
+            <div class="rz-col-12 rz-col-md-3">
+                <RadzenFormField Text="Data *" Style="width: 100%;">
+                    <RadzenDatePicker @bind-Value="_novaDataPesagem" DateFormat="dd/MM/yyyy" Style="width: 100%;" />
+                </RadzenFormField>
+            </div>
+            <div class="rz-col-12 rz-col-md-4">
+                <RadzenFormField Text="Observações" Style="width: 100%;">
+                    <RadzenTextBox @bind-Value="_novaObservacao" MaxLength="500" Placeholder="Opcional" Style="width: 100%;" />
+                </RadzenFormField>
+            </div>
+            <div class="rz-col-12 rz-col-md-2" style="display: flex; align-items: flex-end;">
+                <RadzenButton Text="@(_salvando ? "Salvando..." : "Registrar")"
+                              ButtonStyle="ButtonStyle.Primary"
+                              Disabled="@_salvando"
+                              Style="width: 100%;"
+                              Click="RegistrarPesagemAsync" />
+            </div>
+        </div>
+    </section>
+
+    <!-- Filtro de período -->
+    <section class="vet-card">
+        <div class="rz-row">
+            <div class="rz-col-12 rz-col-md-4">
+                <RadzenFormField Text="Período Início" Style="width: 100%;">
+                    <RadzenDatePicker @bind-Value="_filtroInicio" DateFormat="dd/MM/yyyy" AllowClear="true" Style="width: 100%;" />
+                </RadzenFormField>
+            </div>
+            <div class="rz-col-12 rz-col-md-4">
+                <RadzenFormField Text="Período Fim" Style="width: 100%;">
+                    <RadzenDatePicker @bind-Value="_filtroFim" DateFormat="dd/MM/yyyy" AllowClear="true" Style="width: 100%;" />
+                </RadzenFormField>
+            </div>
+            <div class="rz-col-12 rz-col-md-4" style="display: flex; align-items: flex-end;">
+                <RadzenButton Text="Atualizar Curva GMD" ButtonStyle="ButtonStyle.Secondary" Style="width: 100%;" Click="CarregarCurvaAsync" />
+            </div>
+        </div>
+    </section>
+
+    @if (_carregando)
+    {
+        <RadzenStack AlignItems="AlignItems.Center" class="rz-p-4">
+            <RadzenProgressBarCircular ShowValue="false" Mode="ProgressBarMode.Indeterminate" />
+        </RadzenStack>
+    }
+    else if (_curva is not null)
+    {
+        <!-- KPIs de GMD -->
+        <div class="rz-row">
+            <div class="rz-col-6 rz-col-md-3">
+                <div class="vet-card">
+                    <span class="vet-page-subtitle">Peso Atual</span>
+                    <h3 style="margin: 0.25rem 0 0;">@(_curva.PesoAtualKg.HasValue ? $"{_curva.PesoAtualKg.Value:N1} kg" : "—")</h3>
+                </div>
+            </div>
+            <div class="rz-col-6 rz-col-md-3">
+                <div class="vet-card">
+                    <span class="vet-page-subtitle">Ganho no Período</span>
+                    <h3 style="margin: 0.25rem 0 0;">@(_curva.GanhoTotalKg.HasValue ? $"{_curva.GanhoTotalKg.Value:+0.0;-0.0;0.0} kg" : "—")</h3>
+                </div>
+            </div>
+            <div class="rz-col-6 rz-col-md-3">
+                <div class="vet-card">
+                    <span class="vet-page-subtitle">GMD Médio</span>
+                    <h3 style="margin: 0.25rem 0 0;">@(_curva.GmdMedioPeriodoKgPorDia.HasValue ? $"{_curva.GmdMedioPeriodoKgPorDia.Value:N3} kg/dia" : "—")</h3>
+                </div>
+            </div>
+            <div class="rz-col-6 rz-col-md-3">
+                <div class="vet-card">
+                    <span class="vet-page-subtitle">Dias Avaliados</span>
+                    <h3 style="margin: 0.25rem 0 0;">@_curva.DiasTotais dia(s)</h3>
+                </div>
+            </div>
+        </div>
+
+        @if (_pontosGrafico.Count > 0)
+        {
+            <section class="vet-card">
+                <h2 class="vet-section-title" style="margin: 0 0 0.75rem;">Evolução de Peso (kg)</h2>
+                <RadzenChart Style="height: 300px;">
+                    <RadzenLineSeries Data="@_pontosGrafico"
+                                      CategoryProperty="DataLabel"
+                                      Title="Peso (kg)"
+                                      ValueProperty="PesoKg"
+                                      Smooth="true">
+                        <RadzenMarkers Visible="true" MarkerType="MarkerType.Circle" />
+                    </RadzenLineSeries>
+                    @if (_pontosAlertaGrafico.Count > 0)
+                    {
+                        <RadzenLineSeries Data="@_pontosAlertaGrafico"
+                                          CategoryProperty="DataLabel"
+                                          Title="Alerta de Perda"
+                                          ValueProperty="PesoKg"
+                                          Stroke="#dc2626"
+                                          LineType="LineType.Dashed">
+                            <RadzenMarkers Visible="true" MarkerType="MarkerType.Diamond" Fill="#dc2626" Stroke="#dc2626" Size="8" />
+                        </RadzenLineSeries>
+                    }
+                    <RadzenCategoryAxis Padding="20" />
+                    <RadzenValueAxis>
+                        <RadzenGridLines Visible="true" />
+                        <RadzenAxisTitle Text="Peso (kg)" />
+                    </RadzenValueAxis>
+                </RadzenChart>
+            </section>
+        }
+
+        <section class="vet-card">
+            <h2 class="vet-section-title" style="margin: 0 0 0.75rem;">Histórico de Pesagens</h2>
+            @if (_curva.Pontos.Count == 0)
+            {
+                <p class="vet-page-subtitle" style="margin: 0;">Nenhuma pesagem registrada para este animal no período.</p>
+            }
+            else
+            {
+                <RadzenDataGrid Data="@_curva.Pontos.Reverse().ToList()" TItem="PontoCurvaGmdDto" Density="Density.Compact">
+                    <Columns>
+                        <RadzenDataGridColumn TItem="PontoCurvaGmdDto" Property="DataPesagem" Title="Data" Width="120px" FormatString="{0:dd/MM/yyyy}" />
+                        <RadzenDataGridColumn TItem="PontoCurvaGmdDto" Title="Peso" Width="110px">
+                            <Template Context="p">@($"{p.PesoKg:N1} kg")</Template>
+                        </RadzenDataGridColumn>
+                        <RadzenDataGridColumn TItem="PontoCurvaGmdDto" Title="Variação" Width="140px">
+                            <Template Context="p">
+                                @(p.VariacaoKg.HasValue ? $"{p.VariacaoKg.Value:+0.0;-0.0;0.0} kg ({p.VariacaoPercentual:+0.0;-0.0;0.0}%)" : "—")
+                            </Template>
+                        </RadzenDataGridColumn>
+                        <RadzenDataGridColumn TItem="PontoCurvaGmdDto" Title="GMD (kg/dia)" Width="130px">
+                            <Template Context="p">
+                                @(p.GmdKgPorDia.HasValue ? $"{p.GmdKgPorDia.Value:N3}" : "—")
+                            </Template>
+                        </RadzenDataGridColumn>
+                        <RadzenDataGridColumn TItem="PontoCurvaGmdDto" Title="Status">
+                            <Template Context="p">
+                                @if (p.AlertaPerdaPeso)
+                                {
+                                    <RadzenBadge BadgeStyle="BadgeStyle.Danger" Text="Perda de Peso" />
+                                }
+                                else if (p.GmdKgPorDia.HasValue)
+                                {
+                                    <RadzenBadge BadgeStyle="BadgeStyle.Success" Text="Estável / Ganho" />
+                                }
+                                else
+                                {
+                                    <RadzenBadge BadgeStyle="BadgeStyle.Light" Text="Inicial" />
+                                }
+                            </Template>
+                        </RadzenDataGridColumn>
+                    </Columns>
+                </RadzenDataGrid>
+            }
+        </section>
+    }
+</div>
+
+@code {
+    /// <summary>
+    /// Identificador único do animal cuja curva de pesagens/GMD está sendo exibida.
+    /// </summary>
+    [Parameter]
+    public Guid AnimalId { get; set; }
+
+    private CurvaGmdResponseDto? _curva;
+    private List<PontoGraficoItem> _pontosGrafico = [];
+    private List<PontoGraficoItem> _pontosAlertaGrafico = [];
+    private DateTime? _filtroInicio;
+    private DateTime? _filtroFim;
+    private decimal? _novoPesoKg;
+    private DateTime? _novaDataPesagem = DateTime.Today;
+    private string? _novaObservacao;
+    private bool _carregando = true;
+    private bool _salvando;
+
+    /// <inheritdoc />
+    protected override async Task OnParametersSetAsync()
+    {
+        await CarregarCurvaAsync();
+    }
+
+    private async Task CarregarCurvaAsync()
+    {
+        _carregando = true;
+        try
+        {
+            DateOnly? inicio = _filtroInicio.HasValue ? DateOnly.FromDateTime(_filtroInicio.Value) : null;
+            DateOnly? fim = _filtroFim.HasValue ? DateOnly.FromDateTime(_filtroFim.Value) : null;
+
+            var result = await ManejoApiClient.ObterCurvaGmdAsync(AnimalId, inicio, fim);
+            if (result.IsFailure)
+            {
+                NotificationService.Notify(NotificationSeverity.Error, "Erro ao carregar GMD", result.Error.Message);
+                return;
+            }
+
+            _curva = result.Value;
+            _pontosGrafico = _curva.Pontos
+                .Select(p => new PontoGraficoItem(p.DataPesagem.ToString("dd/MM/yy"), (double)p.PesoKg, p.AlertaPerdaPeso))
+                .ToList();
+            _pontosAlertaGrafico = _pontosGrafico.Where(p => p.Alerta).ToList();
+        }
+        finally
+        {
+            _carregando = false;
+        }
+    }
+
+    private async Task RegistrarPesagemAsync()
+    {
+        if (!_novoPesoKg.HasValue || _novoPesoKg.Value <= 0m || !_novaDataPesagem.HasValue)
+        {
+            NotificationService.Notify(NotificationSeverity.Warning, "Dados obrigatórios", "Informe um peso maior que zero e a data da pesagem.");
+            return;
+        }
+
+        _salvando = true;
+        try
+        {
+            var data = DateOnly.FromDateTime(_novaDataPesagem.Value);
+            var clientReqId = Guid.NewGuid();
+
+            if (!ConnectivityService.IsOnline)
+            {
+                await EnfileirarPesagemOfflineAsync(data, _novoPesoKg.Value, clientReqId);
+                return;
+            }
+
+            var result = await ManejoApiClient.RegistrarPesagemAsync(
+                AnimalId,
+                new RegistrarPesagemRequest(_novoPesoKg.Value, data, _novaObservacao, null, clientReqId));
+
+            if (result.IsFailure)
+            {
+                if (string.Equals(result.Error.Code, AtendimentoClinicoApiClient.CodigoErroRedeOffline, StringComparison.Ordinal))
+                {
+                    await EnfileirarPesagemOfflineAsync(data, _novoPesoKg.Value, clientReqId);
+                    return;
+                }
+
+                NotificationService.Notify(NotificationSeverity.Error, "Erro ao registrar pesagem", result.Error.Message);
+                return;
+            }
+
+            _novoPesoKg = null;
+            _novaObservacao = null;
+            NotificationService.Notify(NotificationSeverity.Success, "Pesagem registrada", "Histórico e curva GMD atualizados.");
+            await CarregarCurvaAsync();
+        }
+        finally
+        {
+            _salvando = false;
+        }
+    }
+
+    private async Task EnfileirarPesagemOfflineAsync(DateOnly data, decimal pesoKg, Guid clientRequestId)
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var userIdStr = authState.User.FindFirst("sub")?.Value
+                        ?? authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        var userId = Guid.TryParse(userIdStr, out var parsed) ? parsed : Guid.Empty;
+
+        await OfflineDatabase.SalvarPesagemPendenteAsync(new PesagemPendenteOfflineDto(
+            LocalId: Guid.NewGuid(),
+            ClientRequestId: clientRequestId,
+            UsuarioId: userId,
+            AnimalId: AnimalId,
+            NomeAnimal: _curva?.NomeAnimal ?? "Animal",
+            PesoKg: pesoKg,
+            DataPesagem: data,
+            Observacoes: _novaObservacao,
+            Status: StatusSincronizacao.PendenteEnvio,
+            AtualizadoEmUtc: DateTime.UtcNow));
+
+        await OfflineSyncService.NotificarAlteracaoAsync();
+        NotificationService.Notify(NotificationSeverity.Info, "Pesagem salva offline", "Será sincronizada automaticamente ao retornar a conexão.");
+    }
+
+    private sealed record PontoGraficoItem(string DataLabel, double PesoKg, bool Alerta);
+}

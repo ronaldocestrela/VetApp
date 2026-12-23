@@ -39,6 +39,10 @@
 
             <AuthorizeView Roles="@($"{VetAppRoles.Proprietario},{VetAppRoles.Veterinario}")">
                 <Authorized>
+                    <NavLink class="vet-nav-link" href="lotes">
+                        <span class="material-symbols-outlined" style="font-size: 20px;" aria-hidden="true">fence</span>
+                        <span>Lotes e Manejo</span>
+                    </NavLink>
                     <NavLink class="vet-nav-link" href="calendario-sanitario">
                         <span class="material-symbols-outlined" style="font-size: 20px;" aria-hidden="true">calendar_month</span>
                         <span>Calendário Sanitário</span>

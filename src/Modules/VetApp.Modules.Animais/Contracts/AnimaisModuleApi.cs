@@ -101,4 +101,40 @@ public sealed class AnimaisModuleApi : IAnimaisModuleApi
 
         return Result.Success(resumos);
     }
+
+    /// <inheritdoc />
+    public async Task<Result<int>> AtualizarPesosEmLoteAsync(
+        IReadOnlyDictionary<Guid, decimal> pesosPorAnimalId,
+        CancellationToken cancellationToken = default)
+    {
+        if (pesosPorAnimalId.Count == 0)
+        {
+            return Result.Success(0);
+        }
+
+        if (pesosPorAnimalId.Values.Any(p => p <= 0m))
+        {
+            return Result.Failure<int>(Error.Validation(
+                "Animais.PesoInvalido",
+                "Todos os pesos informados para atualização devem ser maiores que zero."));
+        }
+
+        var ids = pesosPorAnimalId.Keys.ToArray();
+        var animais = await _dbContext.Animais
+            .Where(a => ids.Contains(a.Id) && a.Ativo)
+            .ToListAsync(cancellationToken);
+
+        var agoraUtc = DateTime.UtcNow;
+        foreach (var animal in animais)
+        {
+            if (pesosPorAnimalId.TryGetValue(animal.Id, out var novoPeso))
+            {
+                animal.PesoKg = novoPeso;
+                animal.DataAtualizacaoUtc = agoraUtc;
+            }
+        }
+
+        await _dbContext.SaveChangesAsync(cancellationToken);
+        return Result.Success(animais.Count);
+    }
 }

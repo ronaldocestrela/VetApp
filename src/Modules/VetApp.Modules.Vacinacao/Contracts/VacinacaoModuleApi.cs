@@ -149,4 +149,98 @@ public sealed class VacinacaoModuleApi : IVacinacaoModuleApi
 
         return Result.Success<IReadOnlyDictionary<Guid, ResumoCarenciasAnimalDto>>(resultado);
     }
+
+    /// <inheritdoc />
+    public async Task<Result<IReadOnlyList<RegistroVacinaDto>>> RegistrarEmLoteAsync(
+        IReadOnlyCollection<Guid> animalIds,
+        Guid registradoPorUserId,
+        CriarRegistroVacinaRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (animalIds.Count == 0)
+        {
+            return Result.Failure<IReadOnlyList<RegistroVacinaDto>>(Error.Validation(
+                "Vacinacao.LoteAnimaisVazio",
+                "Informe ao menos um animal para aplicação sanitária em lote."));
+        }
+
+        var hoje = DateOnly.FromDateTime(_timeProvider.GetUtcNow().UtcDateTime);
+        var validacao = VacinacaoValidacoes.ValidarRegistro(
+            request.Tipo,
+            request.NomeProduto,
+            request.DataAplicacao,
+            request.ProximaDose,
+            request.Observacoes,
+            hoje,
+            request.PrincipioAtivo,
+            request.GrupoQuimico,
+            request.CarenciaCarneDias,
+            request.CarenciaLeiteDias);
+
+        if (validacao.IsFailure)
+        {
+            return Result.Failure<IReadOnlyList<RegistroVacinaDto>>(validacao.Error);
+        }
+
+        var idsDistintos = animalIds.Distinct().ToArray();
+        var agoraUtc = _timeProvider.GetUtcNow().UtcDateTime;
+        var dataLiberacaoCarne = VacinacaoValidacoes.CalcularDataLiberacao(request.DataAplicacao, request.CarenciaCarneDias);
+        var dataLiberacaoLeite = VacinacaoValidacoes.CalcularDataLiberacao(request.DataAplicacao, request.CarenciaLeiteDias);
+        var (vencida, proximaDoVencimento, status) = VacinacaoValidacoes.CalcularStatus(request.ProximaDose, hoje);
+        var carenciaCarneAtiva = VacinacaoValidacoes.CalcularDiasRestantesCarencia(dataLiberacaoCarne, hoje) > 0;
+        var carenciaLeiteAtiva = VacinacaoValidacoes.CalcularDiasRestantesCarencia(dataLiberacaoLeite, hoje) > 0;
+
+        var entidades = new List<Data.Entities.RegistroVacinaVermifugo>(idsDistintos.Length);
+        foreach (var animalId in idsDistintos)
+        {
+            entidades.Add(new Data.Entities.RegistroVacinaVermifugo
+            {
+                Id = Guid.NewGuid(),
+                AnimalId = animalId,
+                Tipo = request.Tipo,
+                NomeProduto = request.NomeProduto.Trim(),
+                PrincipioAtivo = string.IsNullOrWhiteSpace(request.PrincipioAtivo) ? null : request.PrincipioAtivo.Trim(),
+                GrupoQuimico = request.GrupoQuimico,
+                DataAplicacao = request.DataAplicacao,
+                ProximaDose = request.ProximaDose,
+                CarenciaCarneDias = request.CarenciaCarneDias,
+                CarenciaLeiteDias = request.CarenciaLeiteDias,
+                DataLiberacaoCarne = dataLiberacaoCarne,
+                DataLiberacaoLeite = dataLiberacaoLeite,
+                CampanhaProfilaticaId = request.CampanhaProfilaticaId,
+                Observacoes = string.IsNullOrWhiteSpace(request.Observacoes) ? null : request.Observacoes.Trim(),
+                RegistradoPorUserId = registradoPorUserId,
+                DataCadastroUtc = agoraUtc
+            });
+        }
+
+        _dbContext.RegistrosVacinasVermifugos.AddRange(entidades);
+        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        IReadOnlyList<RegistroVacinaDto> dtos = entidades
+            .Select(e => new RegistroVacinaDto(
+                e.Id,
+                e.AnimalId,
+                e.Tipo,
+                e.NomeProduto,
+                e.DataAplicacao,
+                e.ProximaDose,
+                e.Observacoes,
+                e.RegistradoPorUserId,
+                vencida,
+                proximaDoVencimento,
+                status,
+                e.PrincipioAtivo,
+                e.GrupoQuimico,
+                e.CarenciaCarneDias,
+                e.CarenciaLeiteDias,
+                e.DataLiberacaoCarne,
+                e.DataLiberacaoLeite,
+                carenciaCarneAtiva,
+                carenciaLeiteAtiva,
+                e.CampanhaProfilaticaId))
+            .ToList();
+
+        return Result.Success(dtos);
+    }
 }

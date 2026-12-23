@@ -10,6 +10,7 @@ using VetApp.Modules.Acesso.Data;
 using VetApp.Modules.Animais.Data;
 using VetApp.Modules.AtendimentoClinico.Data;
 using VetApp.Modules.Identidade.Data;
+using VetApp.Modules.Manejo.Data;
 using VetApp.Modules.Vacinacao.Data;
 using VetApp.Shared.Storage;
 
@@ -26,6 +27,7 @@ public sealed class VetAppWebApplicationFactory : WebApplicationFactory<Program>
     private readonly SqliteConnection _vacinacaoConnection;
     private readonly SqliteConnection _acessoConnection;
     private readonly SqliteConnection _clinicoConnection;
+    private readonly SqliteConnection _manejoConnection;
 
     /// <summary>
     /// Inicializa uma nova instância isolada de <see cref="VetAppWebApplicationFactory"/> com conexões SQLite em memória dedicadas por módulo.
@@ -40,6 +42,7 @@ public sealed class VetAppWebApplicationFactory : WebApplicationFactory<Program>
         _vacinacaoConnection = CriarConexaoEmMemoria();
         _acessoConnection = CriarConexaoEmMemoria();
         _clinicoConnection = CriarConexaoEmMemoria();
+        _manejoConnection = CriarConexaoEmMemoria();
     }
 
     /// <inheritdoc />
@@ -71,6 +74,7 @@ public sealed class VetAppWebApplicationFactory : WebApplicationFactory<Program>
             SubstituirDbContextPorSqlite<VacinacaoDbContext>(services, _vacinacaoConnection);
             SubstituirDbContextPorSqlite<AcessoDbContext>(services, _acessoConnection);
             SubstituirDbContextPorSqlite<AtendimentoClinicoDbContext>(services, _clinicoConnection);
+            SubstituirDbContextPorSqlite<ManejoDbContext>(services, _manejoConnection);
 
             // Substitui o storage S3/MinIO por implementação em memória determinística nos testes de integração.
             services.RemoveAll<IFileStorageService>();
@@ -82,6 +86,7 @@ public sealed class VetAppWebApplicationFactory : WebApplicationFactory<Program>
             scope.ServiceProvider.GetRequiredService<VacinacaoDbContext>().Database.EnsureCreated();
             scope.ServiceProvider.GetRequiredService<AcessoDbContext>().Database.EnsureCreated();
             scope.ServiceProvider.GetRequiredService<AtendimentoClinicoDbContext>().Database.EnsureCreated();
+            scope.ServiceProvider.GetRequiredService<ManejoDbContext>().Database.EnsureCreated();
         });
     }
 
@@ -96,6 +101,7 @@ public sealed class VetAppWebApplicationFactory : WebApplicationFactory<Program>
             _vacinacaoConnection.Dispose();
             _acessoConnection.Dispose();
             _clinicoConnection.Dispose();
+            _manejoConnection.Dispose();
         }
     }
 

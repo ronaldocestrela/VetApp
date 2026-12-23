@@ -1,0 +1,180 @@
+@inject IManejoApiClient ManejoApiClient
+@inject NotificationService NotificationService
+@inject DialogService DialogService
+
+<RadzenStack Gap="0.9rem">
+    <p class="vet-page-subtitle" style="margin: 0;">
+        Lote: <strong>@NomeLote</strong> — @TotalAnimais animal(is) ativo(s).
+    </p>
+
+    <div class="rz-row">
+        <div class="rz-col-12 rz-col-md-6">
+            <RadzenFormField Text="Tipo de Aplicação" Style="width: 100%;">
+                <RadzenDropDown @bind-Value="_tipo"
+                                Data="@_tipos"
+                                TextProperty="Label"
+                                ValueProperty="Valor"
+                                Style="width: 100%;" />
+            </RadzenFormField>
+        </div>
+        <div class="rz-col-12 rz-col-md-6">
+            <RadzenFormField Text="Data da Aplicação *" Style="width: 100%;">
+                <RadzenDatePicker @bind-Value="_dataAplicacao" DateFormat="dd/MM/yyyy" Style="width: 100%;" />
+            </RadzenFormField>
+        </div>
+    </div>
+
+    <RadzenFormField Text="Nome do Produto *" Style="width: 100%;">
+        <RadzenTextBox @bind-Value="_nomeProduto" MaxLength="150" Placeholder="Ex.: Aftosa Bivalente, Ivermectina 1%" Style="width: 100%;" />
+    </RadzenFormField>
+
+    <div class="rz-row">
+        <div class="rz-col-12 rz-col-md-6">
+            <RadzenFormField Text="Princípio Ativo" Style="width: 100%;">
+                <RadzenTextBox @bind-Value="_principioAtivo" MaxLength="150" Placeholder="Opcional" Style="width: 100%;" />
+            </RadzenFormField>
+        </div>
+        <div class="rz-col-12 rz-col-md-6">
+            <RadzenFormField Text="Grupo Químico (Antiparasitário)" Style="width: 100%;">
+                <RadzenDropDown @bind-Value="_grupoQuimico"
+                                Data="@_gruposQuimicos"
+                                TextProperty="Label"
+                                ValueProperty="Valor"
+                                AllowClear="true"
+                                Placeholder="Opcional"
+                                Style="width: 100%;" />
+            </RadzenFormField>
+        </div>
+    </div>
+
+    <div class="rz-row">
+        <div class="rz-col-12 rz-col-md-4">
+            <RadzenFormField Text="Carência Carne (dias)" Style="width: 100%;">
+                <RadzenNumeric TValue="int?" @bind-Value="_carenciaCarneDias" Min="0" Style="width: 100%;" />
+            </RadzenFormField>
+        </div>
+        <div class="rz-col-12 rz-col-md-4">
+            <RadzenFormField Text="Carência Leite (dias)" Style="width: 100%;">
+                <RadzenNumeric TValue="int?" @bind-Value="_carenciaLeiteDias" Min="0" Style="width: 100%;" />
+            </RadzenFormField>
+        </div>
+        <div class="rz-col-12 rz-col-md-4">
+            <RadzenFormField Text="Próxima Dose" Style="width: 100%;">
+                <RadzenDatePicker @bind-Value="_proximaDose" DateFormat="dd/MM/yyyy" Style="width: 100%;" />
+            </RadzenFormField>
+        </div>
+    </div>
+
+    <RadzenFormField Text="Observações" Style="width: 100%;">
+        <RadzenTextArea @bind-Value="_observacoes" Rows="2" MaxLength="500" Style="width: 100%;" />
+    </RadzenFormField>
+
+    <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End" Gap="0.5rem">
+        <RadzenButton Text="Cancelar" ButtonStyle="ButtonStyle.Light" Click="@(() => DialogService.Close(false))" />
+        <RadzenButton Text="@(_salvando ? "Aplicando..." : "Confirmar Aplicação no Lote")"
+                      ButtonStyle="ButtonStyle.Primary"
+                      Disabled="@_salvando"
+                      Click="SalvarAsync" />
+    </RadzenStack>
+</RadzenStack>
+
+@code {
+    /// <summary>
+    /// Identificador do lote alvo da aplicação sanitária coletiva.
+    /// </summary>
+    [Parameter]
+    public Guid LoteId { get; set; }
+
+    /// <summary>
+    /// Nome de exibição do lote.
+    /// </summary>
+    [Parameter]
+    public string NomeLote { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Quantidade de animais ativos no lote.
+    /// </summary>
+    [Parameter]
+    public int TotalAnimais { get; set; }
+
+    /// <summary>
+    /// Tipo inicial selecionado (Vacina ou Vermífugo).
+    /// </summary>
+    [Parameter]
+    public TipoAplicacaoSanitaria TipoInicial { get; set; } = TipoAplicacaoSanitaria.Vacina;
+
+    private TipoAplicacaoSanitaria _tipo;
+    private string _nomeProduto = string.Empty;
+    private string? _principioAtivo;
+    private GrupoQuimicoAntiparasitario? _grupoQuimico;
+    private DateTime? _dataAplicacao = DateTime.Today;
+    private DateTime? _proximaDose;
+    private int? _carenciaCarneDias;
+    private int? _carenciaLeiteDias;
+    private string? _observacoes;
+    private bool _salvando;
+
+    private readonly List<(TipoAplicacaoSanitaria Valor, string Label)> _tipos =
+    [
+        (TipoAplicacaoSanitaria.Vacina, "Vacina"),
+        (TipoAplicacaoSanitaria.Vermifugo, "Vermífugo"),
+        (TipoAplicacaoSanitaria.Carrapaticida, "Carrapaticida")
+    ];
+
+    private readonly List<(GrupoQuimicoAntiparasitario Valor, string Label)> _gruposQuimicos =
+    [
+        (GrupoQuimicoAntiparasitario.Avermectinas, "Avermectinas"),
+        (GrupoQuimicoAntiparasitario.Benzimidazois, "Benzimidazóis"),
+        (GrupoQuimicoAntiparasitario.Imidazotiazois, "Imidazotiazóis"),
+        (GrupoQuimicoAntiparasitario.Organofosforados, "Organofosforados"),
+        (GrupoQuimicoAntiparasitario.Piretroides, "Piretroides"),
+        (GrupoQuimicoAntiparasitario.Salicilanilidas, "Salicilanilidas")
+    ];
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        _tipo = TipoInicial;
+    }
+
+    private async Task SalvarAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_nomeProduto) || !_dataAplicacao.HasValue)
+        {
+            NotificationService.Notify(NotificationSeverity.Warning, "Dados obrigatórios", "Informe o nome do produto e a data de aplicação.");
+            return;
+        }
+
+        _salvando = true;
+        try
+        {
+            var request = new AplicarSanitarioLoteRequest(
+                Tipo: _tipo,
+                NomeProduto: _nomeProduto.Trim(),
+                DataAplicacao: DateOnly.FromDateTime(_dataAplicacao.Value),
+                ProximaDose: _proximaDose.HasValue ? DateOnly.FromDateTime(_proximaDose.Value) : null,
+                PrincipioAtivo: string.IsNullOrWhiteSpace(_principioAtivo) ? null : _principioAtivo.Trim(),
+                GrupoQuimico: _grupoQuimico,
+                CarenciaCarneDias: _carenciaCarneDias,
+                CarenciaLeiteDias: _carenciaLeiteDias,
+                Observacoes: string.IsNullOrWhiteSpace(_observacoes) ? null : _observacoes.Trim());
+
+            var result = await ManejoApiClient.AplicarSanitarioLoteAsync(LoteId, request);
+            if (result.IsFailure)
+            {
+                NotificationService.Notify(NotificationSeverity.Error, "Erro ao aplicar no lote", result.Error.Message);
+                return;
+            }
+
+            NotificationService.Notify(
+                NotificationSeverity.Success,
+                "Manejo sanitário registrado",
+                $"Aplicado em {result.Value.TotalAnimaisAfetados} animal(is) do lote.");
+            DialogService.Close(true);
+        }
+        finally
+        {
+            _salvando = false;
+        }
+    }
+}

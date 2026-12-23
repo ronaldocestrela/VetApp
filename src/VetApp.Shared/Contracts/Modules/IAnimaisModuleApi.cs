@@ -38,4 +38,14 @@ public interface IAnimaisModuleApi
     Task<Result<IReadOnlyList<AnimalResumoDto>>> ListarResumosAnimaisPorProprietarioAsync(
         Guid proprietarioId,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Atualiza em lote o peso atual (<c>PesoKg</c>) dos animais ativos informados após registro de pesagem.
+    /// </summary>
+    /// <param name="pesosPorAnimalId">Dicionário mapeando cada <c>AnimalId</c> ao novo peso em quilogramas (maior que zero).</param>
+    /// <param name="cancellationToken">Token de cancelamento da operação.</param>
+    /// <returns><see cref="Result{T}"/> contendo a quantidade de animais atualizados.</returns>
+    Task<Result<int>> AtualizarPesosEmLoteAsync(
+        IReadOnlyDictionary<Guid, decimal> pesosPorAnimalId,
+        CancellationToken cancellationToken = default);
 }

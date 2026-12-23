@@ -148,6 +148,11 @@
                                 Vacinas
                             </button>
                             <button type="button"
+                                    class="vet-btn vet-btn-sm vet-btn-outline"
+                                    @onclick="@(() => NavigationManager.NavigateTo($"/animais/{animal.Id}/pesagens"))">
+                                Pesagens / GMD
+                            </button>
+                            <button type="button"
                                     class="vet-btn vet-btn-sm vet-btn-secondary-soft"
                                     @onclick="@(() => NavigationManager.NavigateTo($"/animais/{animal.Id}/acessos"))">
                                 Acessos

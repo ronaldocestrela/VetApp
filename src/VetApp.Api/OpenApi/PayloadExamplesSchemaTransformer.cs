@@ -6,6 +6,7 @@ using VetApp.Shared.Contracts.Acesso;
 using VetApp.Shared.Contracts.Animais;
 using VetApp.Shared.Contracts.AtendimentoClinico;
 using VetApp.Shared.Contracts.Identidade;
+using VetApp.Shared.Contracts.Manejo;
 using VetApp.Shared.Contracts.Sistema;
 using VetApp.Shared.Contracts.Vacinacao;
 
@@ -466,7 +467,142 @@ public sealed class PayloadExamplesSchemaTransformer : IOpenApiSchemaTransformer
                 SuspeitaClinica: "Entorse leve de articulação metacarpofalangeana.",
                 ExamesComplementares: "Ultrassonografia tendínea caso não haja melhora em 5 dias.",
                 Prognostico: "Favorável",
-                PrescricaoTratamentos: "Repouso em baia por 7 dias, ducha fria 2x/dia e anti-inflamatório conforme bula.")
+                PrescricaoTratamentos: "Repouso em baia por 7 dias, ducha fria 2x/dia e anti-inflamatório conforme bula."),
+            [typeof(CriarLoteRequest)] = () => new CriarLoteRequest(
+                Nome: "Lote Engorda 01",
+                PiqueteLocalizacao: "Pasto Norte — Piquete 3",
+                EspeciePredominante: EspecieAnimal.Bovino,
+                Observacoes: "Lote de novilhos em terminação."),
+            [typeof(AtualizarLoteRequest)] = () => new AtualizarLoteRequest(
+                Nome: "Lote Engorda 01",
+                PiqueteLocalizacao: "Pasto Norte — Piquete 4",
+                EspeciePredominante: EspecieAnimal.Bovino,
+                Observacoes: "Rotacionado para pastagem vedada."),
+            [typeof(LoteDto)] = () => new LoteDto(
+                Id: ExemploRegistroId,
+                ProprietarioId: ExemploUsuarioId,
+                Nome: "Lote Engorda 01",
+                PiqueteLocalizacao: "Pasto Norte — Piquete 3",
+                EspeciePredominante: EspecieAnimal.Bovino,
+                Observacoes: "Lote de novilhos em terminação.",
+                Ativo: true,
+                DataCriacaoUtc: ExemploDataUtc,
+                TotalAnimaisAtivos: 25),
+            [typeof(LoteDetalheDto)] = () => new LoteDetalheDto(
+                Lote: new LoteDto(
+                    Id: ExemploRegistroId,
+                    ProprietarioId: ExemploUsuarioId,
+                    Nome: "Lote Engorda 01",
+                    PiqueteLocalizacao: "Pasto Norte — Piquete 3",
+                    EspeciePredominante: EspecieAnimal.Bovino,
+                    Observacoes: null,
+                    Ativo: true,
+                    DataCriacaoUtc: ExemploDataUtc,
+                    TotalAnimaisAtivos: 1),
+                Animais:
+                [
+                    new LoteAnimalItemDto(
+                        AnimalId: ExemploAnimalId,
+                        NomeAnimal: "Boi Nelore 01",
+                        Especie: EspecieAnimal.Bovino,
+                        Raca: "Nelore",
+                        PesoAtualKg: 430m,
+                        DataEntradaUtc: ExemploDataUtc)
+                ],
+                UltimasOperacoes:
+                [
+                    new OperacaoManejoLoteDto(
+                        Id: ExemploAtendimentoId,
+                        LoteId: ExemploRegistroId,
+                        TipoOperacao: TipoOperacaoManejo.Pesagem,
+                        ExecutadoPorUserId: ExemploUsuarioId,
+                        DataOperacao: new DateOnly(2026, 6, 15),
+                        TotalAnimaisAfetados: 1,
+                        ResumoObservacoes: "Pesagem coletiva de 1 animal(is)",
+                        RegistradoEmUtc: ExemploDataUtc)
+                ]),
+            [typeof(GerenciarAnimaisLoteRequest)] = () => new GerenciarAnimaisLoteRequest([ExemploAnimalId]),
+            [typeof(TransferirAnimaisLoteRequest)] = () => new TransferirAnimaisLoteRequest(
+                LoteDestinoId: ExemploAtendimentoId,
+                AnimalIds: [ExemploAnimalId]),
+            [typeof(ResultadoMovimentacaoLoteDto)] = () => new ResultadoMovimentacaoLoteDto(
+                LoteId: ExemploRegistroId,
+                TotalMovimentados: 1,
+                TotalEncerradosEmOutrosLotes: 1),
+            [typeof(AplicarSanitarioLoteRequest)] = () => new AplicarSanitarioLoteRequest(
+                Tipo: TipoAplicacaoSanitaria.Vermifugo,
+                NomeProduto: "Ivermectina 1%",
+                DataAplicacao: new DateOnly(2026, 6, 15),
+                ProximaDose: new DateOnly(2026, 9, 15),
+                PrincipioAtivo: "Ivermectina",
+                GrupoQuimico: GrupoQuimicoAntiparasitario.Avermectinas,
+                CarenciaCarneDias: 28,
+                CarenciaLeiteDias: null,
+                Observacoes: "Aplicação subcutânea no curral."),
+            [typeof(RegistrarPesagensLoteRequest)] = () => new RegistrarPesagensLoteRequest(
+                DataPesagem: new DateOnly(2026, 6, 15),
+                PesoMedioEstimadoKg: null,
+                PesagensIndividuais:
+                [
+                    new PesagemAnimalLoteItemRequest(ExemploAnimalId, 435m, "Pesagem em jejum")
+                ],
+                Observacoes: "Pesagem mensal do lote."),
+            [typeof(OperacaoManejoLoteDto)] = () => new OperacaoManejoLoteDto(
+                Id: ExemploAtendimentoId,
+                LoteId: ExemploRegistroId,
+                TipoOperacao: TipoOperacaoManejo.Pesagem,
+                ExecutadoPorUserId: ExemploUsuarioId,
+                DataOperacao: new DateOnly(2026, 6, 15),
+                TotalAnimaisAfetados: 25,
+                ResumoObservacoes: "Pesagem coletiva de 25 animal(is)",
+                RegistradoEmUtc: ExemploDataUtc),
+            [typeof(RegistrarPesagemRequest)] = () => new RegistrarPesagemRequest(
+                PesoKg: 435m,
+                DataPesagem: new DateOnly(2026, 6, 15),
+                Observacoes: "Pesagem individual na balança eletrônica.",
+                LoteId: ExemploRegistroId,
+                ClientRequestId: ExemploExameSistemaId),
+            [typeof(RegistroPesagemDto)] = () => new RegistroPesagemDto(
+                Id: ExemploRegistroId,
+                AnimalId: ExemploAnimalId,
+                LoteId: ExemploAtendimentoId,
+                PesoKg: 435m,
+                DataPesagem: new DateOnly(2026, 6, 15),
+                Observacoes: "Pesagem individual na balança eletrônica.",
+                RegistradoPorUserId: ExemploUsuarioId),
+            [typeof(CurvaGmdResponseDto)] = () => new CurvaGmdResponseDto(
+                AnimalId: ExemploAnimalId,
+                NomeAnimal: "Boi Nelore 01",
+                PesoInicialKg: 400m,
+                PesoAtualKg: 435m,
+                GanhoTotalKg: 35m,
+                DiasTotais: 30,
+                GmdMedioPeriodoKgPorDia: 1.167m,
+                LimiarPerdaPercentual: 5m,
+                PossuiAlertaPerdaAtiva: false,
+                Pontos:
+                [
+                    new PontoCurvaGmdDto(
+                        PesagemId: ExemploRegistroId,
+                        DataPesagem: new DateOnly(2026, 5, 16),
+                        PesoKg: 400m,
+                        DiasDesdeAnterior: null,
+                        VariacaoKg: null,
+                        VariacaoPercentual: null,
+                        GmdKgPorDia: null,
+                        AlertaPerdaPeso: false,
+                        MotivoAlerta: null),
+                    new PontoCurvaGmdDto(
+                        PesagemId: ExemploAtendimentoId,
+                        DataPesagem: new DateOnly(2026, 6, 15),
+                        PesoKg: 435m,
+                        DiasDesdeAnterior: 30,
+                        VariacaoKg: 35m,
+                        VariacaoPercentual: 8.75m,
+                        GmdKgPorDia: 1.167m,
+                        AlertaPerdaPeso: false,
+                        MotivoAlerta: null)
+                ])
         };
 
     /// <summary>

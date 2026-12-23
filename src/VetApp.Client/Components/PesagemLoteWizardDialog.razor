@@ -1,0 +1,229 @@
+@inject IManejoApiClient ManejoApiClient
+@inject IConnectivityService ConnectivityService
+@inject IOfflineDatabaseService OfflineDatabase
+@inject IOfflineSyncService OfflineSyncService
+@inject AuthenticationStateProvider AuthStateProvider
+@inject NotificationService NotificationService
+@inject DialogService DialogService
+
+<RadzenStack Gap="0.9rem">
+    <p class="vet-page-subtitle" style="margin: 0;">
+        Lote: <strong>@Detalhe.Lote.Nome</strong> — @Detalhe.Animais.Count animal(is) para pesagem no curral.
+    </p>
+
+    @if (!ConnectivityService.IsOnline)
+    {
+        <RadzenAlert AlertStyle="AlertStyle.Warning" Shade="Shade.Lighter" AllowClose="false">
+            Modo offline ativo: as pesagens serão salvas no SQLite local e sincronizadas automaticamente quando a conexão voltar.
+        </RadzenAlert>
+    }
+
+    <div class="rz-row">
+        <div class="rz-col-12 rz-col-md-6">
+            <RadzenFormField Text="Data da Pesagem *" Style="width: 100%;">
+                <RadzenDatePicker @bind-Value="_dataPesagem" DateFormat="dd/MM/yyyy" Style="width: 100%;" />
+            </RadzenFormField>
+        </div>
+        <div class="rz-col-12 rz-col-md-6">
+            <RadzenFormField Text="Modo de Entrada" Style="width: 100%;">
+                <RadzenSelectBar @bind-Value="_usarPesoMedio" TValue="bool" Style="width: 100%;">
+                    <Items>
+                        <RadzenSelectBarItem Text="Peso Individual" Value="false" />
+                        <RadzenSelectBarItem Text="Peso Médio Estimado" Value="true" />
+                    </Items>
+                </RadzenSelectBar>
+            </RadzenFormField>
+        </div>
+    </div>
+
+    @if (_usarPesoMedio)
+    {
+        <RadzenFormField Text="Peso Médio Estimado para Todos (kg) *" Style="width: 100%;">
+            <RadzenNumeric TValue="decimal?" @bind-Value="_pesoMedioKg" Min="1" Step="0.5" Format="N1" Style="width: 100%;" />
+        </RadzenFormField>
+    }
+    else
+    {
+        <div style="max-height: 320px; overflow-y: auto; border: 1px solid var(--rz-base-300); border-radius: 8px; padding: 0.5rem;">
+            @foreach (var item in _linhas)
+            {
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.45rem 0.25rem; border-bottom: 1px solid var(--rz-base-200);">
+                    <div style="flex: 1;">
+                        <strong>@item.NomeAnimal</strong>
+                        <div style="font-size: 0.82rem; color: var(--vet-on-surface-variant);">
+                            Último peso: @(item.PesoAnteriorKg.HasValue ? $"{item.PesoAnteriorKg.Value:N1} kg" : "Sem registro")
+                        </div>
+                    </div>
+                    <div style="width: 140px;">
+                        <RadzenNumeric TValue="decimal?"
+                                       @bind-Value="item.NovoPesoKg"
+                                       Min="0.1m"
+                                       Step="0.5"
+                                       Format="N1"
+                                       Placeholder="kg"
+                                       Style="width: 100%;" />
+                    </div>
+                </div>
+            }
+        </div>
+    }
+
+    <RadzenFormField Text="Observações Gerais" Style="width: 100%;">
+        <RadzenTextBox @bind-Value="_observacoes" MaxLength="500" Placeholder="Ex.: Pesagem em jejum no curral principal" Style="width: 100%;" />
+    </RadzenFormField>
+
+    <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End" Gap="0.5rem">
+        <RadzenButton Text="Cancelar" ButtonStyle="ButtonStyle.Light" Click="@(() => DialogService.Close(false))" />
+        <RadzenButton Text="@(_salvando ? "Salvando..." : "Salvar Pesagens")"
+                      ButtonStyle="ButtonStyle.Primary"
+                      Disabled="@_salvando"
+                      Click="SalvarAsync" />
+    </RadzenStack>
+</RadzenStack>
+
+@code {
+    /// <summary>
+    /// Detalhes do lote contendo a lista de animais ativos para o wizard de pesagem no curral.
+    /// </summary>
+    [Parameter]
+    public LoteDetalheDto Detalhe { get; set; } = null!;
+
+    private DateTime? _dataPesagem = DateTime.Today;
+    private bool _usarPesoMedio;
+    private decimal? _pesoMedioKg;
+    private string? _observacoes;
+    private bool _salvando;
+    private List<LinhaPesagemCurral> _linhas = [];
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        _linhas = Detalhe.Animais
+            .Select(a => new LinhaPesagemCurral
+            {
+                AnimalId = a.AnimalId,
+                NomeAnimal = a.NomeAnimal,
+                PesoAnteriorKg = a.PesoAtualKg,
+                NovoPesoKg = a.PesoAtualKg
+            })
+            .ToList();
+    }
+
+    private async Task SalvarAsync()
+    {
+        if (!_dataPesagem.HasValue)
+        {
+            NotificationService.Notify(NotificationSeverity.Warning, "Data obrigatória", "Informe a data da pesagem.");
+            return;
+        }
+
+        var dataPesagem = DateOnly.FromDateTime(_dataPesagem.Value);
+        List<PesagemAnimalLoteItemRequest> itens;
+
+        if (_usarPesoMedio)
+        {
+            if (!_pesoMedioKg.HasValue || _pesoMedioKg.Value <= 0m)
+            {
+                NotificationService.Notify(NotificationSeverity.Warning, "Peso inválido", "Informe um peso médio maior que zero.");
+                return;
+            }
+
+            itens = Detalhe.Animais
+                .Select(a => new PesagemAnimalLoteItemRequest(a.AnimalId, _pesoMedioKg.Value, _observacoes))
+                .ToList();
+        }
+        else
+        {
+            itens = _linhas
+                .Where(l => l.NovoPesoKg.HasValue && l.NovoPesoKg.Value > 0m)
+                .Select(l => new PesagemAnimalLoteItemRequest(l.AnimalId, l.NovoPesoKg!.Value, _observacoes))
+                .ToList();
+
+            if (itens.Count == 0)
+            {
+                NotificationService.Notify(NotificationSeverity.Warning, "Nenhum peso preenchido", "Informe o peso de ao menos um animal.");
+                return;
+            }
+        }
+
+        _salvando = true;
+        try
+        {
+            if (!ConnectivityService.IsOnline)
+            {
+                await SalvarOfflineNoSqliteAsync(dataPesagem, itens);
+                return;
+            }
+
+            var request = _usarPesoMedio
+                ? new RegistrarPesagensLoteRequest(dataPesagem, _pesoMedioKg, null, _observacoes)
+                : new RegistrarPesagensLoteRequest(dataPesagem, null, itens, _observacoes);
+
+            var result = await ManejoApiClient.RegistrarPesagensLoteAsync(Detalhe.Lote.Id, request);
+            if (result.IsFailure)
+            {
+                if (string.Equals(result.Error.Code, AtendimentoClinicoApiClient.CodigoErroRedeOffline, StringComparison.Ordinal))
+                {
+                    await SalvarOfflineNoSqliteAsync(dataPesagem, itens);
+                    return;
+                }
+
+                NotificationService.Notify(NotificationSeverity.Error, "Erro na pesagem em lote", result.Error.Message);
+                return;
+            }
+
+            NotificationService.Notify(
+                NotificationSeverity.Success,
+                "Pesagens registradas",
+                $"{result.Value.TotalAnimaisAfetados} pesagem(ns) gravada(s) e pesos atualizados.");
+            DialogService.Close(true);
+        }
+        finally
+        {
+            _salvando = false;
+        }
+    }
+
+    private async Task SalvarOfflineNoSqliteAsync(DateOnly dataPesagem, List<PesagemAnimalLoteItemRequest> itens)
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var userIdStr = authState.User.FindFirst("sub")?.Value
+                        ?? authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        var userId = Guid.TryParse(userIdStr, out var parsed) ? parsed : Guid.Empty;
+
+        var nomesPorId = Detalhe.Animais.ToDictionary(a => a.AnimalId, a => a.NomeAnimal);
+        var agora = DateTime.UtcNow;
+
+        foreach (var item in itens)
+        {
+            var dtoOffline = new PesagemPendenteOfflineDto(
+                LocalId: Guid.NewGuid(),
+                ClientRequestId: Guid.NewGuid(),
+                UsuarioId: userId,
+                AnimalId: item.AnimalId,
+                NomeAnimal: nomesPorId.GetValueOrDefault(item.AnimalId, "Animal"),
+                PesoKg: item.PesoKg,
+                DataPesagem: dataPesagem,
+                Observacoes: item.Observacoes,
+                Status: StatusSincronizacao.PendenteEnvio,
+                AtualizadoEmUtc: agora);
+
+            await OfflineDatabase.SalvarPesagemPendenteAsync(dtoOffline);
+        }
+
+        await OfflineSyncService.NotificarAlteracaoAsync();
+        NotificationService.Notify(
+            NotificationSeverity.Info,
+            "Pesagens salvas offline",
+            $"{itens.Count} pesagem(ns) enfileirada(s) no SQLite local para sincronização automática.");
+        DialogService.Close(true);
+    }
+
+    private sealed class LinhaPesagemCurral
+    {
+        public Guid AnimalId { get; init; }
+        public string NomeAnimal { get; init; } = string.Empty;
+        public decimal? PesoAnteriorKg { get; init; }
+        public decimal? NovoPesoKg { get; set; }
+    }
+}

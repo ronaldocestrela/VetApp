@@ -210,6 +210,11 @@ public sealed class AtendimentoClinicoPdfServiceNUnitTests
                 .ToList();
             return Task.FromResult(Result.Success(lista));
         }
+
+        public Task<Result<int>> AtualizarPesosEmLoteAsync(
+            IReadOnlyDictionary<Guid, decimal> pesosPorAnimalId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success(pesosPorAnimalId.Count));
     }
 
     private sealed class FakeAcessoModuleApi : IAcessoModuleApi

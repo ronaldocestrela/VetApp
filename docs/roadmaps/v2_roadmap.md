@@ -138,35 +138,35 @@ Este documento especifica em profundidade cada fase, tarefa macro e subtarefa pa
 *Objetivo: Criar o novo módulo `Manejo` (schema `manejo`) para dar escala operacional à fazenda com ações coletivas por lote/piquete e monitoramento zootécnico via Ganho de Peso Médio Diário (GMD).*
 
 ### 3.1. Novo Módulo `Manejo` — Lotes, Piquetes e Ações Coletivas (Schema `manejo`)
-* [ ] **3.1.1. Setup do Projeto `src/Modules/VetApp.Modules.Manejo`**
+* [x] **3.1.1. Setup do Projeto `src/Modules/VetApp.Modules.Manejo`**
   * **Especificação:** Criar `ManejoDbContext` (schema `manejo`), DI extension `AddManejoModule()`, contrato público `IManejoModuleApi` e migrations iniciais no SQL Server 2025.
-* [ ] **3.1.2. Modelagem de Lotes e Piquetes**
+* [x] **3.1.2. Modelagem de Lotes e Piquetes**
   * **Entidade `Lote`:** `Id`, `ProprietarioId`, `Nome` (max 120), `PiqueteLocalizacao` (max 150), `EspeciePredominante` (`EspecieAnimal?`), `Observacoes`, `Ativo`, `DataCriacaoUtc`.
   * **Entidade `LoteAnimal`:** `Id`, `LoteId`, `AnimalId`, `DataEntradaUtc`, `DataSaidaUtc?` (mantém histórico de movimentação entre lotes/piquetes).
   * **Endpoints (`/api/v1/lotes`):** CRUD de lotes, adicionar/remover/transferir animais em massa (`POST /api/v1/lotes/{id}/animais`, `POST /api/v1/lotes/{id}/transferir`).
-* [ ] **3.1.3. Ações de Manejo Coletivo (Vacinação, Vermifugação e Pesagem em Lote)**
+* [x] **3.1.3. Ações de Manejo Coletivo (Vacinação, Vermifugação e Pesagem em Lote)**
   * **Especificação:** Criar entidade `OperacaoManejoLote` (`Id`, `LoteId`, `TipoOperacao`: `Vacinacao | Vermifugacao | Pesagem`, `ExecutadoPorUserId`, `DataOperacao`, `TotalAnimaisAfetados`, `ResumoObservacoes`).
   * **Integração entre módulos (DI):**
     * Vacinação/Vermifugação em lote (`POST /api/v1/lotes/{id}/aplicar-sanitario`) invoca `IVacinacaoModuleApi.RegistrarEmLoteAsync(...)` criando os registros individuais vinculados a cada animal do lote (com carência e princípio ativo).
     * Pesagem em lote (`POST /api/v1/lotes/{id}/registrar-pesagens`) grava o histórico de pesagem de cada animal (aceitando peso individual por animal na grade rápida ou peso médio estimado) e atualiza o peso atual via `IAnimaisModuleApi`.
-* [ ] **3.1.4. Interface de Manejo Coletivo (Blazor + Radzen)**
+* [x] **3.1.4. Interface de Manejo Coletivo (Blazor + Radzen)**
   * Tela `/lotes` com cards de lotes/piquetes, contagem de cabeças e ações rápidas ("Vacinar Lote", "Vermifugar Lote", "Pesar Lote").
   * Wizard de pesagem em lote otimizado para uso no curral (lista com input numérico rápido por animal + suporte offline via SQLite WASM).
-* [ ] **3.1.5. Testes (TDD)**
+* [x] **3.1.5. Testes (TDD)**
   * Isolamento por proprietário e permissão de veterinário (`EdicaoTotal`).
   * Garantia de atomicidade/consistência ao aplicar vacinação coletiva e transferências de animais entre lotes.
 
 ### 3.2. Histórico de Pesagens e Curva de GMD (Schema `manejo`)
-* [ ] **3.2.1. Modelagem de Pesagens e Cálculo de GMD**
+* [x] **3.2.1. Modelagem de Pesagens e Cálculo de GMD**
   * **Entidade `RegistroPesagem`:** `Id`, `AnimalId`, `LoteId?`, `PesoKg` (`decimal > 0`), `DataPesagem` (`DateOnly`), `Observacoes`, `RegistradoPorUserId`.
   * **Regra de negócio (GMD):** Para cada intervalo consecutivo $(P_1, D_1) \to (P_2, D_2)$, calcular `GMD = (P2 - P1) / (D2 - D1)` em `kg/dia` e o GMD acumulado do período.
   * **Alerta de Perda de Peso Atípica:** Sinalizar `AlertaPerdaPeso = true` quando `GMD < 0` ou quando a queda percentual ultrapassar o limiar configurável (ex.: perda > 5% em relação à última pesagem).
-* [ ] **3.2.2. Endpoints e Gráficos (`RadzenChart`)**
+* [x] **3.2.2. Endpoints e Gráficos (`RadzenChart`)**
   * `POST /api/v1/animais/{animalId}/pesagens` e `GET /api/v1/animais/{animalId}/gmd?inicio=...&fim=...` (retorna série histórica, GMD por intervalo, GMD médio e alertas ativos).
   * **UI (Radzen Blazor):** Gráfico de linha (`RadzenChart` + `RadzenLineSeries`) na ficha do animal mostrando evolução de peso e destaque visual nos pontos com alerta de perda atípica.
-* [ ] **3.2.3. Testes (TDD)**
+* [x] **3.2.3. Testes (TDD)**
   * Cálculo exato de GMD positivo, nulo e negativo; rejeição de duas pesagens inválidas ou peso $\le 0$; disparo correto do alerta de perda atípica.
-* [ ] **3.2.4. ADR da Fase 3 (`docs/adr/`)**
+* [x] **3.2.4. ADR da Fase 3 (`docs/adr/`)**
   * `0013-modulo-manejo-lotes-e-curva-gmd.md`
 
 ---

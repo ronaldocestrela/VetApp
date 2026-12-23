@@ -55,4 +55,19 @@ public interface IVacinacaoModuleApi
     Task<Result<IReadOnlyDictionary<Guid, ResumoCarenciasAnimalDto>>> ObterResumosCarenciasAnimaisAsync(
         IReadOnlyCollection<Guid> animalIds,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Registra atomicamente uma aplicação sanitária (vacina, vermífugo ou carrapaticida) para múltiplos animais
+    /// em uma única transação, calculando carências e datas de liberação para cada animal.
+    /// </summary>
+    /// <param name="animalIds">Coleção de identificadores de animais previamente autorizados pelo módulo chamador.</param>
+    /// <param name="registradoPorUserId">Identificador do usuário (proprietário ou veterinário) que executou a aplicação.</param>
+    /// <param name="request">Dados da aplicação sanitária a replicar para cada animal.</param>
+    /// <param name="cancellationToken">Token de cancelamento da operação.</param>
+    /// <returns><see cref="Result{T}"/> contendo os registros criados ou erro de validação.</returns>
+    Task<Result<IReadOnlyList<RegistroVacinaDto>>> RegistrarEmLoteAsync(
+        IReadOnlyCollection<Guid> animalIds,
+        Guid registradoPorUserId,
+        CriarRegistroVacinaRequest request,
+        CancellationToken cancellationToken = default);
 }
