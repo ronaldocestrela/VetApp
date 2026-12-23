@@ -1,6 +1,7 @@
 @page "/meus-animais"
 @attribute [Authorize(Roles = VetAppRoles.Proprietario)]
 @inject AnimaisApiClient AnimaisApiClient
+@inject AcessoApiClient AcessoApiClient
 @inject NavigationManager NavigationManager
 @inject NotificationService NotificationService
 @inject DialogService DialogService
@@ -20,12 +21,21 @@
             }
         </div>
 
-        <button type="button"
-                class="vet-btn vet-btn-lg vet-btn-primary"
-                @onclick="@(() => NavigationManager.NavigateTo("/animais/novo"))">
-            <span class="material-symbols-outlined" style="font-size: 20px;" aria-hidden="true">add</span>
-            <span>Novo Animal</span>
-        </button>
+        <div class="vet-action-group">
+            <button type="button"
+                    class="vet-btn vet-btn-lg vet-btn-outline"
+                    @onclick="@(() => NavigationManager.NavigateTo("/acessos/solicitacoes"))">
+                <span class="material-symbols-outlined" style="font-size: 20px;" aria-hidden="true">qr_code_2</span>
+                <span>Solicitações@(_solicitacoesPendentesCount > 0 ? $" ({_solicitacoesPendentesCount})" : string.Empty)</span>
+            </button>
+
+            <button type="button"
+                    class="vet-btn vet-btn-lg vet-btn-primary"
+                    @onclick="@(() => NavigationManager.NavigateTo("/animais/novo"))">
+                <span class="material-symbols-outlined" style="font-size: 20px;" aria-hidden="true">add</span>
+                <span>Novo Animal</span>
+            </button>
+        </div>
     </div>
 
     <!-- Filters Card -->
@@ -170,13 +180,20 @@
 @code {
     private List<AnimalDto> _animais = [];
     private int _especieSelecionada;
+    private int _solicitacoesPendentesCount;
     private string _termoBusca = string.Empty;
     private bool _carregando = true;
 
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
     {
+        var solTask = AcessoApiClient.ListarSolicitacoesPendentesAsync();
         await CarregarAnimaisAsync();
+        var solResult = await solTask;
+        if (solResult.IsSuccess)
+        {
+            _solicitacoesPendentesCount = solResult.Value.Count;
+        }
     }
 
     private async Task AoAlterarEspecieAsync(int valor)

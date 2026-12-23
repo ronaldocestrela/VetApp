@@ -75,6 +75,84 @@ public static class AcessoEndpoints
             .Produces(StatusCodes.Status401Unauthorized)
             .Produces(StatusCodes.Status403Forbidden);
 
+        group.MapPatch("/{acessoId:guid}/permissao", AtualizarPermissaoAsync)
+            .RequireAuthorization(policy => policy.RequireRole(VetAppRoles.Proprietario))
+            .WithName("AtualizarPermissaoAcesso")
+            .WithSummary("Atualiza o nível de permissão (SomenteLeitura ou EdicaoTotal) de um acesso ativo.")
+            .WithDescription("Permite ao proprietário promover ou restringir imediatamente o nível de acesso de um médico veterinário.")
+            .Produces<AcessoVeterinarioDto>(StatusCodes.Status200OK)
+            .Produces<ProblemDetails>(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces<ProblemDetails>(StatusCodes.Status403Forbidden)
+            .Produces<ProblemDetails>(StatusCodes.Status404NotFound)
+            .Produces<ProblemDetails>(StatusCodes.Status409Conflict);
+
+        group.MapGet("/buscar-veterinario", BuscarVeterinariosAsync)
+            .RequireAuthorization(policy => policy.RequireRole(VetAppRoles.Proprietario))
+            .WithName("BuscarVeterinariosAcesso")
+            .WithSummary("Busca médicos veterinários ativos por e-mail ou CRMV/UF.")
+            .WithDescription("Permite ao proprietário localizar um médico veterinário para conceder acesso direto sem código temporário.")
+            .Produces<IReadOnlyList<VeterinarioBuscaDto>>(StatusCodes.Status200OK)
+            .Produces<ProblemDetails>(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces<ProblemDetails>(StatusCodes.Status403Forbidden);
+
+        group.MapPost("/conceder-direto", ConcederAcessoDiretoAsync)
+            .RequireAuthorization(policy => policy.RequireRole(VetAppRoles.Proprietario))
+            .WithName("ConcederAcessoDireto")
+            .WithSummary("Concede acesso direto a um médico veterinário selecionado.")
+            .WithDescription("Cria uma permissão ativa imediata para o veterinário no nível de permissão informado, sem necessidade de código temporário.")
+            .Produces<AcessoVeterinarioDto>(StatusCodes.Status201Created)
+            .Produces<ProblemDetails>(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces<ProblemDetails>(StatusCodes.Status403Forbidden)
+            .Produces<ProblemDetails>(StatusCodes.Status404NotFound)
+            .Produces<ProblemDetails>(StatusCodes.Status409Conflict);
+
+        group.MapPost("/solicitacoes", CriarSolicitacaoAsync)
+            .RequireAuthorization(policy => policy.RequireRole(VetAppRoles.Veterinario))
+            .WithName("CriarSolicitacaoAcesso")
+            .WithSummary("Abre uma solicitação rápida de acesso junto a um proprietário via e-mail ou telefone.")
+            .WithDescription("Permite que o veterinário solicite acesso a um animal específico ou à propriedade, aguardando aprovação do proprietário.")
+            .Produces<SolicitacaoAcessoDto>(StatusCodes.Status201Created)
+            .Produces<ProblemDetails>(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces<ProblemDetails>(StatusCodes.Status403Forbidden)
+            .Produces<ProblemDetails>(StatusCodes.Status404NotFound)
+            .Produces<ProblemDetails>(StatusCodes.Status409Conflict);
+
+        group.MapGet("/solicitacoes/pendentes", ListarSolicitacoesPendentesAsync)
+            .RequireAuthorization(policy => policy.RequireRole(VetAppRoles.Proprietario))
+            .WithName("ListarSolicitacoesAcessoPendentes")
+            .WithSummary("Lista as solicitações de acesso pendentes recebidas pelo proprietário.")
+            .WithDescription("Retorna todas as solicitações abertas por médicos veterinários que aguardam aprovação ou recusa.")
+            .Produces<IReadOnlyList<SolicitacaoAcessoDto>>(StatusCodes.Status200OK)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces<ProblemDetails>(StatusCodes.Status403Forbidden);
+
+        group.MapPost("/solicitacoes/{id:guid}/aprovar", AprovarSolicitacaoAsync)
+            .RequireAuthorization(policy => policy.RequireRole(VetAppRoles.Proprietario))
+            .WithName("AprovarSolicitacaoAcesso")
+            .WithSummary("Aprova uma solicitação de acesso pendente e ativa automaticamente as permissões.")
+            .WithDescription("Quando a solicitação não especifica animal, o proprietário escolhe quais animais liberar (ou todos) e pode ajustar o nível de permissão.")
+            .Produces<IReadOnlyList<AcessoVeterinarioDto>>(StatusCodes.Status200OK)
+            .Produces<ProblemDetails>(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces<ProblemDetails>(StatusCodes.Status403Forbidden)
+            .Produces<ProblemDetails>(StatusCodes.Status404NotFound)
+            .Produces<ProblemDetails>(StatusCodes.Status409Conflict);
+
+        group.MapPost("/solicitacoes/{id:guid}/recusar", RecusarSolicitacaoAsync)
+            .RequireAuthorization(policy => policy.RequireRole(VetAppRoles.Proprietario))
+            .WithName("RecusarSolicitacaoAcesso")
+            .WithSummary("Recusa uma solicitação de acesso pendente.")
+            .WithDescription("Encerra a solicitação como recusada sem conceder acesso ao médico veterinário.")
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces<ProblemDetails>(StatusCodes.Status403Forbidden)
+            .Produces<ProblemDetails>(StatusCodes.Status404NotFound)
+            .Produces<ProblemDetails>(StatusCodes.Status409Conflict);
+
         return app;
     }
 
@@ -158,6 +236,116 @@ public static class AcessoEndpoints
         }
 
         var result = await acessoService.ListarMeusPacientesAsync(usuario.Value.UserId, cancellationToken);
+        return result.ToHttpResult();
+    }
+
+    private static async Task<IResult> AtualizarPermissaoAsync(
+        Guid acessoId,
+        [FromBody] AtualizarPermissaoAcessoRequest request,
+        ClaimsPrincipal user,
+        IAcessoService acessoService,
+        CancellationToken cancellationToken)
+    {
+        var usuario = user.ExtrairUsuarioAutenticado();
+        if (usuario.IsFailure)
+        {
+            return usuario.ToHttpResult();
+        }
+
+        var result = await acessoService.AtualizarPermissaoAsync(acessoId, usuario.Value.UserId, request, cancellationToken);
+        return result.ToHttpResult();
+    }
+
+    private static async Task<IResult> BuscarVeterinariosAsync(
+        [FromQuery] string termo,
+        IAcessoService acessoService,
+        CancellationToken cancellationToken)
+    {
+        var result = await acessoService.BuscarVeterinariosAsync(termo, cancellationToken);
+        return result.ToHttpResult();
+    }
+
+    private static async Task<IResult> ConcederAcessoDiretoAsync(
+        [FromBody] ConcederAcessoDiretoRequest request,
+        ClaimsPrincipal user,
+        IAcessoService acessoService,
+        CancellationToken cancellationToken)
+    {
+        var usuario = user.ExtrairUsuarioAutenticado();
+        if (usuario.IsFailure)
+        {
+            return usuario.ToHttpResult();
+        }
+
+        var result = await acessoService.ConcederAcessoDiretoAsync(usuario.Value.UserId, request, cancellationToken);
+        return result.IsSuccess
+            ? result.ToCreatedHttpResult($"/api/v1/acessos/{result.Value.Id}")
+            : result.ToHttpResult();
+    }
+
+    private static async Task<IResult> CriarSolicitacaoAsync(
+        [FromBody] CriarSolicitacaoAcessoRequest request,
+        ClaimsPrincipal user,
+        IAcessoService acessoService,
+        CancellationToken cancellationToken)
+    {
+        var usuario = user.ExtrairUsuarioAutenticado();
+        if (usuario.IsFailure)
+        {
+            return usuario.ToHttpResult();
+        }
+
+        var result = await acessoService.CriarSolicitacaoAsync(usuario.Value.UserId, request, cancellationToken);
+        return result.IsSuccess
+            ? result.ToCreatedHttpResult($"/api/v1/acessos/solicitacoes/{result.Value.Id}")
+            : result.ToHttpResult();
+    }
+
+    private static async Task<IResult> ListarSolicitacoesPendentesAsync(
+        ClaimsPrincipal user,
+        IAcessoService acessoService,
+        CancellationToken cancellationToken)
+    {
+        var usuario = user.ExtrairUsuarioAutenticado();
+        if (usuario.IsFailure)
+        {
+            return usuario.ToHttpResult();
+        }
+
+        var result = await acessoService.ListarSolicitacoesPendentesAsync(usuario.Value.UserId, cancellationToken);
+        return result.ToHttpResult();
+    }
+
+    private static async Task<IResult> AprovarSolicitacaoAsync(
+        Guid id,
+        [FromBody] AprovarSolicitacaoAcessoRequest request,
+        ClaimsPrincipal user,
+        IAcessoService acessoService,
+        CancellationToken cancellationToken)
+    {
+        var usuario = user.ExtrairUsuarioAutenticado();
+        if (usuario.IsFailure)
+        {
+            return usuario.ToHttpResult();
+        }
+
+        var result = await acessoService.AprovarSolicitacaoAsync(id, usuario.Value.UserId, request, cancellationToken);
+        return result.ToHttpResult();
+    }
+
+    private static async Task<IResult> RecusarSolicitacaoAsync(
+        Guid id,
+        ClaimsPrincipal user,
+        IAcessoService acessoService,
+        CancellationToken cancellationToken)
+    {
+        var usuario = user.ExtrairUsuarioAutenticado();
+        if (usuario.IsFailure)
+        {
+            return usuario.ToHttpResult();
+        }
+
+        var result = await acessoService.RecusarSolicitacaoAsync(id, usuario.Value.UserId, cancellationToken);
         return result.ToHttpResult();
     }
 }

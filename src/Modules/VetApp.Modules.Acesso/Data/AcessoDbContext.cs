@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using VetApp.Modules.Acesso.Data.Entities;
+using VetApp.Shared.Contracts.Acesso;
 using VetApp.Shared.Database;
 
 namespace VetApp.Modules.Acesso.Data;
@@ -28,6 +29,11 @@ public sealed class AcessoDbContext : DbContext
     /// </summary>
     public DbSet<AcessoVeterinario> AcessosVeterinarios => Set<AcessoVeterinario>();
 
+    /// <summary>
+    /// Conjunto de solicitações rápidas de acesso abertas por médicos veterinários para aprovação do proprietário.
+    /// </summary>
+    public DbSet<SolicitacaoAcesso> SolicitacoesAcesso => Set<SolicitacaoAcesso>();
+
     /// <inheritdoc />
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -53,6 +59,10 @@ public sealed class AcessoDbContext : DbContext
             entity.Property(c => c.CodigoAcesso)
                 .IsRequired()
                 .HasMaxLength(8);
+
+            entity.Property(c => c.NivelPermissao)
+                .IsRequired()
+                .HasDefaultValue(NivelPermissaoAcesso.EdicaoTotal);
 
             entity.Property(c => c.DataCriacaoUtc)
                 .IsRequired();
@@ -85,6 +95,10 @@ public sealed class AcessoDbContext : DbContext
             entity.Property(a => a.VeterinarioId)
                 .IsRequired();
 
+            entity.Property(a => a.NivelPermissao)
+                .IsRequired()
+                .HasDefaultValue(NivelPermissaoAcesso.EdicaoTotal);
+
             entity.Property(a => a.DataConcessaoUtc)
                 .IsRequired();
 
@@ -99,6 +113,35 @@ public sealed class AcessoDbContext : DbContext
 
             entity.HasIndex(a => new { a.VeterinarioId, a.Ativo })
                 .HasDatabaseName("IX_AcessosVeterinarios_VeterinarioId_Ativo");
+        });
+
+        modelBuilder.Entity<SolicitacaoAcesso>(entity =>
+        {
+            entity.ToTable("SolicitacoesAcesso");
+            entity.HasKey(s => s.Id);
+
+            entity.Property(s => s.ProprietarioId)
+                .IsRequired();
+
+            entity.Property(s => s.VeterinarioId)
+                .IsRequired();
+
+            entity.Property(s => s.NivelSolicitado)
+                .IsRequired()
+                .HasDefaultValue(NivelPermissaoAcesso.EdicaoTotal);
+
+            entity.Property(s => s.Status)
+                .IsRequired()
+                .HasDefaultValue(StatusSolicitacaoAcesso.Pendente);
+
+            entity.Property(s => s.DataSolicitacaoUtc)
+                .IsRequired();
+
+            entity.HasIndex(s => new { s.ProprietarioId, s.Status, s.DataSolicitacaoUtc })
+                .HasDatabaseName("IX_SolicitacoesAcesso_ProprietarioId_Status_DataSolicitacaoUtc");
+
+            entity.HasIndex(s => new { s.VeterinarioId, s.ProprietarioId, s.AnimalId, s.Status })
+                .HasDatabaseName("IX_SolicitacoesAcesso_VeterinarioId_ProprietarioId_AnimalId_Status");
         });
     }
 }

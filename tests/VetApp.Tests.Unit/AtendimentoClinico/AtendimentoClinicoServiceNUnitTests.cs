@@ -193,6 +193,22 @@ public sealed class AtendimentoClinicoServiceNUnitTests
         Assert.That(result.Error.Type, Is.EqualTo(ErrorType.NotFound));
     }
 
+    /// <summary>
+    /// Garante que veterinário com acesso SomenteLeitura pode consultar histórico, mas recebe Forbidden ao registrar novo atendimento.
+    /// </summary>
+    [Test]
+    public async Task CriarAsync_DeveRetornarForbidden_QuandoVeterinarioPossuiSomenteLeitura()
+    {
+        _acessoApi.Conceder(_veterinarioId, _animalId, VetApp.Shared.Contracts.Acesso.NivelPermissaoAcesso.SomenteLeitura);
+
+        var leitura = await _service.ListarPorAnimalAsync(_animalId, _veterinarioId, VetAppRoles.Veterinario);
+        Assert.That(leitura.IsSuccess, Is.True);
+
+        var criacao = await _service.CriarAsync(_veterinarioId, CriarRequestCompleto(_animalId));
+        Assert.That(criacao.IsFailure, Is.True);
+        Assert.That(criacao.Error.Type, Is.EqualTo(ErrorType.Forbidden));
+    }
+
     private static CriarAtendimentoClinicoRequest CriarRequestCompleto(Guid animalId) => new(
         AnimalId: animalId,
         DataAtendimentoUtc: null,
@@ -244,27 +260,41 @@ public sealed class AtendimentoClinicoServiceNUnitTests
                 .ToList();
             return Task.FromResult(Result.Success(lista));
         }
+
+        public Task<Result<IReadOnlyList<AnimalResumoDto>>> ListarResumosAnimaisPorProprietarioAsync(Guid proprietarioId, CancellationToken cancellationToken = default)
+        {
+            IReadOnlyList<AnimalResumoDto> lista = _animais.Values
+                .Where(a => a.ProprietarioId == proprietarioId && a.Ativo)
+                .ToList();
+            return Task.FromResult(Result.Success(lista));
+        }
     }
 
     private sealed class FakeAcessoModuleApi : IAcessoModuleApi
     {
-        private readonly HashSet<(Guid VetId, Guid AnimalId)> _acessos = [];
+        private readonly Dictionary<(Guid VetId, Guid AnimalId), VetApp.Shared.Contracts.Acesso.NivelPermissaoAcesso> _acessos = [];
 
-        public void Conceder(Guid vetId, Guid animalId) => _acessos.Add((vetId, animalId));
+        public void Conceder(Guid vetId, Guid animalId, VetApp.Shared.Contracts.Acesso.NivelPermissaoAcesso nivel = VetApp.Shared.Contracts.Acesso.NivelPermissaoAcesso.EdicaoTotal)
+            => _acessos[(vetId, animalId)] = nivel;
         public void Revogar(Guid vetId, Guid animalId) => _acessos.Remove((vetId, animalId));
 
         public Task<Result<bool>> VeterinarioPossuiAcessoAsync(Guid veterinarioId, Guid animalId, CancellationToken cancellationToken = default)
-            => Task.FromResult(Result.Success(_acessos.Contains((veterinarioId, animalId))));
+            => Task.FromResult(Result.Success(_acessos.ContainsKey((veterinarioId, animalId))));
+
+        public Task<Result<bool>> VeterinarioPossuiPermissaoEdicaoAsync(Guid veterinarioId, Guid animalId, CancellationToken cancellationToken = default)
+            => Task.FromResult(Result.Success(
+                _acessos.TryGetValue((veterinarioId, animalId), out var nivel)
+                && nivel == VetApp.Shared.Contracts.Acesso.NivelPermissaoAcesso.EdicaoTotal));
 
         public Task<Result<IReadOnlyList<Guid>>> ListarAnimaisAutorizadosAsync(Guid veterinarioId, CancellationToken cancellationToken = default)
         {
-            IReadOnlyList<Guid> ids = _acessos.Where(a => a.VetId == veterinarioId).Select(a => a.AnimalId).ToList();
+            IReadOnlyList<Guid> ids = _acessos.Keys.Where(a => a.VetId == veterinarioId).Select(a => a.AnimalId).ToList();
             return Task.FromResult(Result.Success(ids));
         }
 
         public Task<Result> ConcederAcessoAutomaticoAsync(Guid animalId, Guid proprietarioId, Guid veterinarioId, CancellationToken cancellationToken = default)
         {
-            _acessos.Add((veterinarioId, animalId));
+            _acessos[(veterinarioId, animalId)] = VetApp.Shared.Contracts.Acesso.NivelPermissaoAcesso.EdicaoTotal;
             return Task.FromResult(Result.Success());
         }
     }
@@ -294,6 +324,12 @@ public sealed class AtendimentoClinicoServiceNUnitTests
 
         public Task<Result<ProprietarioPendenteDto>> ValidarProprietarioPendenteAsync(Guid proprietarioId, CancellationToken cancellationToken = default)
             => Task.FromResult(Result.Failure<ProprietarioPendenteDto>(Error.Failure("Stub", "Não configurado.")));
+
+        public Task<Result<IReadOnlyList<VetApp.Shared.Contracts.Acesso.VeterinarioBuscaDto>>> BuscarVeterinariosAsync(string termo, int limite = 10, CancellationToken cancellationToken = default)
+            => Task.FromResult(Result.Success<IReadOnlyList<VetApp.Shared.Contracts.Acesso.VeterinarioBuscaDto>>([]));
+
+        public Task<Result<UsuarioResumoDto>> ObterProprietarioPorEmailOuTelefoneAsync(string identificador, CancellationToken cancellationToken = default)
+            => Task.FromResult(Result.Failure<UsuarioResumoDto>(Error.NotFound("Identidade.NaoEncontrado", "Não encontrado.")));
 
         public Task<Result<IReadOnlyList<ProprietarioPendenteDto>>> ListarProprietariosPendentesPorVeterinarioAsync(Guid veterinarioId, CancellationToken cancellationToken = default)
             => Task.FromResult(Result.Success<IReadOnlyList<ProprietarioPendenteDto>>([]));

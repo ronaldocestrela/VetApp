@@ -197,12 +197,12 @@
         </section>
     }
 
-    <!-- Link Animal by Access Code Card -->
+    <!-- Link Animal by Access Code or QR Code + Quick Access Request -->
     <section aria-label="Vincular Animal por Código de Acesso" class="vet-card" style="display: flex; flex-direction: column; gap: 0.75rem;">
         <div>
-            <h2 class="vet-section-title">Vincular Animal por Código de Acesso</h2>
+            <h2 class="vet-section-title">Vincular Animal por Código ou QR Code</h2>
             <p class="vet-page-subtitle" style="margin: 0.2rem 0 0;">
-                Insira o código temporário de 8 caracteres gerado pelo proprietário.
+                Insira o código temporário de 8 caracteres ou leia o QR Code presencial do proprietário.
             </p>
         </div>
 
@@ -215,10 +215,49 @@
                    class="vet-input vet-input-mono-code"
                    style="flex: 1; min-width: 200px;"
                    @bind="_form.CodigoAcesso" />
+            <button type="button"
+                    disabled="@(!ConnectivityService.IsOnline || _vinculando)"
+                    class="vet-btn vet-btn-lg vet-btn-outline"
+                    @onclick="AbrirLeitorQrCodeAsync">
+                <span class="material-symbols-outlined" style="font-size: 20px;" aria-hidden="true">qr_code_scanner</span>
+                <span>Ler QR Code</span>
+            </button>
             <button type="submit"
                     disabled="@(!ConnectivityService.IsOnline || _vinculando)"
                     class="vet-btn vet-btn-lg vet-btn-primary">
                 <span>@(_vinculando ? "Vinculando..." : "Vincular Animal")</span>
+            </button>
+        </form>
+
+        <hr style="margin: 0.25rem 0; border-color: var(--vet-outline-variant, #e5e7eb);" />
+
+        <div>
+            <h3 class="vet-entity-card-title" style="font-size: 0.98rem; margin: 0;">Solicitar Acesso Rápido ao Proprietário</h3>
+            <p class="vet-page-subtitle" style="margin: 0.15rem 0 0; font-size: 0.85rem;">
+                Informe o e-mail ou telefone do proprietário (ou escaneie o QR Code dele) para solicitar acesso aos animais.
+            </p>
+        </div>
+
+        <form @onsubmit="SolicitarAcessoRapidoAsync" style="display: flex; flex-wrap: wrap; align-items: stretch; gap: 0.5rem;">
+            <input type="text"
+                   placeholder="E-mail ou telefone com DDD do proprietário"
+                   aria-label="E-mail ou telefone do proprietário"
+                   disabled="@(!ConnectivityService.IsOnline || _solicitandoAcesso)"
+                   class="vet-input"
+                   style="flex: 1; min-width: 220px;"
+                   @bind="_solicitacaoForm.IdentificadorProprietario" />
+            <select aria-label="Nível de permissão solicitado"
+                    disabled="@(!ConnectivityService.IsOnline || _solicitandoAcesso)"
+                    class="vet-input"
+                    style="min-width: 175px;"
+                    @bind="_solicitacaoForm.NivelSolicitado">
+                <option value="@NivelPermissaoAcesso.EdicaoTotal">Edição Total</option>
+                <option value="@NivelPermissaoAcesso.SomenteLeitura">Somente Leitura</option>
+            </select>
+            <button type="submit"
+                    disabled="@(!ConnectivityService.IsOnline || _solicitandoAcesso)"
+                    class="vet-btn vet-btn-lg vet-btn-secondary">
+                <span>@(_solicitandoAcesso ? "Enviando..." : "Solicitar Acesso")</span>
             </button>
         </form>
     </section>
@@ -263,19 +302,27 @@
                             <p style="margin: 0; font-size: 0.95rem; color: var(--vet-on-surface);">
                                 Proprietário: @paciente.NomeProprietario
                             </p>
-                            @if (paciente.ProprietarioCadastroPendente)
-                            {
-                                <span class="vet-pill vet-pill-warning">Cadastro pendente</span>
-                            }
+                            <div style="display: flex; flex-wrap: wrap; gap: 0.35rem;">
+                                <span class="vet-pill @(paciente.NivelPermissao == NivelPermissaoAcesso.SomenteLeitura ? "vet-pill-neutral" : "vet-pill-success")">
+                                    @(paciente.NivelPermissao == NivelPermissaoAcesso.SomenteLeitura ? "Somente Leitura" : "Edição Total")
+                                </span>
+                                @if (paciente.ProprietarioCadastroPendente)
+                                {
+                                    <span class="vet-pill vet-pill-warning">Cadastro pendente</span>
+                                }
+                            </div>
                         </div>
 
                         <footer class="vet-entity-card-footer">
                             <div class="vet-action-group">
-                                <button type="button"
-                                        class="vet-btn vet-btn-sm vet-btn-primary"
-                                        @onclick="@(() => NavigationManager.NavigateTo($"/pacientes/{paciente.AnimalId}/novo-atendimento"))">
-                                    Novo Atendimento
-                                </button>
+                                @if (paciente.NivelPermissao == NivelPermissaoAcesso.EdicaoTotal)
+                                {
+                                    <button type="button"
+                                            class="vet-btn vet-btn-sm vet-btn-primary"
+                                            @onclick="@(() => NavigationManager.NavigateTo($"/pacientes/{paciente.AnimalId}/novo-atendimento"))">
+                                        Novo Atendimento
+                                    </button>
+                                }
                                 <button type="button"
                                         class="vet-btn vet-btn-sm vet-btn-outline"
                                         disabled="@(!ConnectivityService.IsOnline)"
@@ -324,8 +371,10 @@
     private List<RascunhoAtendimentoOfflineDto> _rascunhos = [];
     private List<AnimalPendenteOfflineDto> _animaisOffline = [];
     private ResgatarCodigoFormModel _form = new();
+    private SolicitacaoAcessoFormModel _solicitacaoForm = new();
     private bool _carregando = true;
     private bool _vinculando;
+    private bool _solicitandoAcesso;
     private bool _usandoCacheOffline;
 
     /// <inheritdoc />
@@ -619,6 +668,60 @@
         _vinculando = false;
     }
 
+    private async Task AbrirLeitorQrCodeAsync()
+    {
+        var lido = await DialogService.OpenAsync<QrCodeScannerDialog>(
+            "Ler QR Code",
+            options: new DialogOptions { Width = "440px", CloseDialogOnOverlayClick = true });
+
+        if (lido is not string payload || string.IsNullOrWhiteSpace(payload))
+        {
+            return;
+        }
+
+        var texto = payload.Trim();
+        const string prefixoProdutor = "vetapp:produtor:";
+        if (texto.StartsWith(prefixoProdutor, StringComparison.OrdinalIgnoreCase))
+        {
+            _solicitacaoForm.IdentificadorProprietario = texto[prefixoProdutor.Length..].Trim();
+            NotificationService.Notify(NotificationSeverity.Info, "QR Code do produtor lido", "Revise o nível desejado e clique em Solicitar Acesso.");
+            return;
+        }
+
+        _form.CodigoAcesso = texto.ToUpperInvariant();
+        await VincularAnimalAsync();
+    }
+
+    private async Task SolicitarAcessoRapidoAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_solicitacaoForm.IdentificadorProprietario))
+        {
+            NotificationService.Notify(NotificationSeverity.Warning, "Identificador obrigatório", "Informe o e-mail ou telefone do proprietário.");
+            return;
+        }
+
+        _solicitandoAcesso = true;
+        var result = await AcessoApiClient.CriarSolicitacaoAsync(new CriarSolicitacaoAcessoRequest(
+            _solicitacaoForm.IdentificadorProprietario.Trim(),
+            AnimalId: null,
+            NivelSolicitado: _solicitacaoForm.NivelSolicitado));
+
+        if (result.IsSuccess)
+        {
+            _solicitacaoForm = new SolicitacaoAcessoFormModel();
+            NotificationService.Notify(
+                NotificationSeverity.Success,
+                "Solicitação enviada",
+                "O proprietário recebeu sua solicitação e poderá aprová-la no aplicativo.");
+        }
+        else
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Não foi possível solicitar", result.Error.Message);
+        }
+
+        _solicitandoAcesso = false;
+    }
+
     private async Task RecarregarPacientesAsync()
     {
         var result = await AcessoApiClient.ListarMeusPacientesAsync();
@@ -663,5 +766,11 @@
     private sealed class ResgatarCodigoFormModel
     {
         public string CodigoAcesso { get; set; } = string.Empty;
+    }
+
+    private sealed class SolicitacaoAcessoFormModel
+    {
+        public string IdentificadorProprietario { get; set; } = string.Empty;
+        public NivelPermissaoAcesso NivelSolicitado { get; set; } = NivelPermissaoAcesso.EdicaoTotal;
     }
 }

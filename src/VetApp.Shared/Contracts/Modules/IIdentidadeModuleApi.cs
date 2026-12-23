@@ -1,3 +1,4 @@
+using VetApp.Shared.Contracts.Acesso;
 using VetApp.Shared.Contracts.Identidade;
 using VetApp.Shared.Results;
 
@@ -59,5 +60,27 @@ public interface IIdentidadeModuleApi
     /// <returns><see cref="Result{T}"/> com a lista ordenada de proprietários pendentes.</returns>
     Task<Result<IReadOnlyList<ProprietarioPendenteDto>>> ListarProprietariosPendentesPorVeterinarioAsync(
         Guid veterinarioId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Busca médicos veterinários ativos por e-mail ou número/UF do CRMV para concessão direta de acesso.
+    /// </summary>
+    /// <param name="termo">Termo de busca (e-mail, CRMV ou CRMV/UF).</param>
+    /// <param name="limite">Quantidade máxima de resultados retornados (padrão: 10).</param>
+    /// <param name="cancellationToken">Token de cancelamento da operação.</param>
+    /// <returns><see cref="Result{T}"/> contendo a lista de médicos veterinários encontrados.</returns>
+    Task<Result<IReadOnlyList<VeterinarioBuscaDto>>> BuscarVeterinariosAsync(
+        string termo,
+        int limite = 10,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Localiza um proprietário ativo pelo endereço de e-mail ou telefone cadastrado.
+    /// </summary>
+    /// <param name="identificador">E-mail ou telefone (com ou sem máscara) do proprietário.</param>
+    /// <param name="cancellationToken">Token de cancelamento da operação.</param>
+    /// <returns><see cref="Result{T}"/> com <see cref="UsuarioResumoDto"/> do proprietário ou <see cref="ErrorType.NotFound"/>.</returns>
+    Task<Result<UsuarioResumoDto>> ObterProprietarioPorEmailOuTelefoneAsync(
+        string identificador,
         CancellationToken cancellationToken = default);
 }

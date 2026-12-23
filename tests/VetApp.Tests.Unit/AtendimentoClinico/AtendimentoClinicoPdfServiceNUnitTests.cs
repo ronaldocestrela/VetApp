@@ -200,6 +200,16 @@ public sealed class AtendimentoClinicoPdfServiceNUnitTests
                 .ToList();
             return Task.FromResult(Result.Success(lista));
         }
+
+        public Task<Result<IReadOnlyList<AnimalResumoDto>>> ListarResumosAnimaisPorProprietarioAsync(
+            Guid proprietarioId,
+            CancellationToken cancellationToken = default)
+        {
+            IReadOnlyList<AnimalResumoDto> lista = _itens.Values
+                .Where(a => a.ProprietarioId == proprietarioId && a.Ativo)
+                .ToList();
+            return Task.FromResult(Result.Success(lista));
+        }
     }
 
     private sealed class FakeAcessoModuleApi : IAcessoModuleApi
@@ -210,6 +220,9 @@ public sealed class AtendimentoClinicoPdfServiceNUnitTests
         public void Revogar(Guid vetId, Guid animalId) => _acessos.Remove((vetId, animalId));
 
         public Task<Result<bool>> VeterinarioPossuiAcessoAsync(Guid veterinarioId, Guid animalId, CancellationToken cancellationToken = default)
+            => Task.FromResult(Result.Success(_acessos.Contains((veterinarioId, animalId))));
+
+        public Task<Result<bool>> VeterinarioPossuiPermissaoEdicaoAsync(Guid veterinarioId, Guid animalId, CancellationToken cancellationToken = default)
             => Task.FromResult(Result.Success(_acessos.Contains((veterinarioId, animalId))));
 
         public Task<Result<IReadOnlyList<Guid>>> ListarAnimaisAutorizadosAsync(Guid veterinarioId, CancellationToken cancellationToken = default)
@@ -252,6 +265,12 @@ public sealed class AtendimentoClinicoPdfServiceNUnitTests
 
         public Task<Result<IReadOnlyList<ProprietarioPendenteDto>>> ListarProprietariosPendentesPorVeterinarioAsync(Guid veterinarioId, CancellationToken cancellationToken = default)
             => Task.FromResult(Result.Success<IReadOnlyList<ProprietarioPendenteDto>>([]));
+
+        public Task<Result<IReadOnlyList<VetApp.Shared.Contracts.Acesso.VeterinarioBuscaDto>>> BuscarVeterinariosAsync(string termo, int limite = 10, CancellationToken cancellationToken = default)
+            => Task.FromResult(Result.Success<IReadOnlyList<VetApp.Shared.Contracts.Acesso.VeterinarioBuscaDto>>([]));
+
+        public Task<Result<UsuarioResumoDto>> ObterProprietarioPorEmailOuTelefoneAsync(string identificador, CancellationToken cancellationToken = default)
+            => Task.FromResult(Result.Failure<UsuarioResumoDto>(Error.NotFound("Identidade.NaoEncontrado", "Não encontrado.")));
     }
 
     private sealed class FakeTimeProvider(DateTimeOffset agora) : TimeProvider

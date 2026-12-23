@@ -28,4 +28,14 @@ public interface IAnimaisModuleApi
     Task<Result<IReadOnlyList<AnimalResumoDto>>> ListarResumosAnimaisAsync(
         IReadOnlyCollection<Guid> animalIds,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Lista os metadados resumidos de todos os animais ativos pertencentes ao proprietário informado.
+    /// </summary>
+    /// <param name="proprietarioId">Identificador único do proprietário.</param>
+    /// <param name="cancellationToken">Token de cancelamento da operação.</param>
+    /// <returns><see cref="Result{T}"/> com a lista somente leitura de <see cref="AnimalResumoDto"/> ativos ordenados por nome.</returns>
+    Task<Result<IReadOnlyList<AnimalResumoDto>>> ListarResumosAnimaisPorProprietarioAsync(
+        Guid proprietarioId,
+        CancellationToken cancellationToken = default);
 }

@@ -1,3 +1,5 @@
+using VetApp.Shared.Contracts.Acesso;
+
 namespace VetApp.Modules.Acesso.Data.Entities;
 
 /// <summary>
@@ -27,7 +29,12 @@ public sealed class AcessoVeterinario
     public Guid VeterinarioId { get; set; }
 
     /// <summary>
-    /// Data e hora UTC em que o acesso foi concedido (resgate do convite).
+    /// Nível de permissão concedido ao médico veterinário (somente leitura ou edição total).
+    /// </summary>
+    public NivelPermissaoAcesso NivelPermissao { get; set; } = NivelPermissaoAcesso.EdicaoTotal;
+
+    /// <summary>
+    /// Data e hora UTC em que o acesso foi concedido (resgate do convite, concessão direta ou aprovação de solicitação).
     /// </summary>
     public DateTime DataConcessaoUtc { get; set; }
 

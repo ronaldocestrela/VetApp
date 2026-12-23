@@ -48,7 +48,7 @@ public sealed class VacinacaoService : IVacinacaoService
         CriarRegistroVacinaRequest request,
         CancellationToken cancellationToken = default)
     {
-        var autorizacao = await ValidarAcessoAoAnimalAsync(animalId, usuarioId, role, cancellationToken);
+        var autorizacao = await ValidarAcessoAoAnimalAsync(animalId, usuarioId, role, exigirEdicao: true, cancellationToken);
         if (autorizacao.IsFailure)
         {
             return Result.Failure<RegistroVacinaDto>(autorizacao.Error);
@@ -94,7 +94,7 @@ public sealed class VacinacaoService : IVacinacaoService
         string role,
         CancellationToken cancellationToken = default)
     {
-        var autorizacao = await ValidarAcessoAoAnimalAsync(animalId, usuarioId, role, cancellationToken);
+        var autorizacao = await ValidarAcessoAoAnimalAsync(animalId, usuarioId, role, exigirEdicao: false, cancellationToken);
         if (autorizacao.IsFailure)
         {
             return Result.Failure<IReadOnlyList<RegistroVacinaDto>>(autorizacao.Error);
@@ -124,7 +124,7 @@ public sealed class VacinacaoService : IVacinacaoService
         AtualizarRegistroVacinaRequest request,
         CancellationToken cancellationToken = default)
     {
-        var autorizacao = await ValidarAcessoAoAnimalAsync(animalId, usuarioId, role, cancellationToken);
+        var autorizacao = await ValidarAcessoAoAnimalAsync(animalId, usuarioId, role, exigirEdicao: true, cancellationToken);
         if (autorizacao.IsFailure)
         {
             return Result.Failure<RegistroVacinaDto>(autorizacao.Error);
@@ -179,7 +179,7 @@ public sealed class VacinacaoService : IVacinacaoService
         string role,
         CancellationToken cancellationToken = default)
     {
-        var autorizacao = await ValidarAcessoAoAnimalAsync(animalId, usuarioId, role, cancellationToken);
+        var autorizacao = await ValidarAcessoAoAnimalAsync(animalId, usuarioId, role, exigirEdicao: true, cancellationToken);
         if (autorizacao.IsFailure)
         {
             return Result.Failure(autorizacao.Error);
@@ -210,6 +210,7 @@ public sealed class VacinacaoService : IVacinacaoService
         Guid animalId,
         Guid usuarioId,
         string role,
+        bool exigirEdicao,
         CancellationToken cancellationToken)
     {
         var animalResult = await _animaisModuleApi.ObterResumoAnimalAsync(animalId, cancellationToken);
@@ -232,7 +233,10 @@ public sealed class VacinacaoService : IVacinacaoService
 
         if (string.Equals(role, VetAppRoles.Veterinario, StringComparison.Ordinal))
         {
-            var acessoResult = await _acessoModuleApi.VeterinarioPossuiAcessoAsync(usuarioId, animalId, cancellationToken);
+            var acessoResult = exigirEdicao
+                ? await _acessoModuleApi.VeterinarioPossuiPermissaoEdicaoAsync(usuarioId, animalId, cancellationToken)
+                : await _acessoModuleApi.VeterinarioPossuiAcessoAsync(usuarioId, animalId, cancellationToken);
+
             if (acessoResult.IsFailure)
             {
                 return Result.Failure<AnimalResumoDto>(acessoResult.Error);
@@ -240,8 +244,11 @@ public sealed class VacinacaoService : IVacinacaoService
 
             if (!acessoResult.Value)
             {
-                return Result.Failure<AnimalResumoDto>(
-                    Error.Forbidden("Vacinacao.AcessoNegado", "Você não possui autorização ativa para acessar o cartão sanitário deste animal."));
+                var mensagem = exigirEdicao
+                    ? "Você não possui permissão de edição total ativa para alterar o cartão sanitário deste animal."
+                    : "Você não possui autorização ativa para acessar o cartão sanitário deste animal.";
+
+                return Result.Failure<AnimalResumoDto>(Error.Forbidden("Vacinacao.AcessoNegado", mensagem));
             }
 
             return Result.Success(animal);

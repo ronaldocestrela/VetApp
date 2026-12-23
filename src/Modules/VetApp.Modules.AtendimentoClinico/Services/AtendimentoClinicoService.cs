@@ -75,8 +75,8 @@ public sealed class AtendimentoClinicoService : IAtendimentoClinicoService
                 "Não é possível registrar atendimento para um animal inativo."));
         }
 
-        // Regra obrigatória de privacidade: somente veterinários com permissão ativa podem atender o animal.
-        var acessoResult = await _acessoModuleApi.VeterinarioPossuiAcessoAsync(
+        // Regra obrigatória de privacidade: somente veterinários com permissão ativa de edição total podem registrar atendimentos.
+        var acessoResult = await _acessoModuleApi.VeterinarioPossuiPermissaoEdicaoAsync(
             veterinarioId,
             request.AnimalId,
             cancellationToken);
@@ -90,7 +90,7 @@ public sealed class AtendimentoClinicoService : IAtendimentoClinicoService
         {
             return Result.Failure<AtendimentoClinicoDetalheDto>(Error.Forbidden(
                 "AtendimentoClinico.AcessoNegado",
-                "Você não possui autorização ativa do proprietário para registrar atendimento para este animal."));
+                "Você não possui permissão de edição total ativa do proprietário para registrar atendimento para este animal."));
         }
 
         var agoraUtc = _timeProvider.GetUtcNow().UtcDateTime;

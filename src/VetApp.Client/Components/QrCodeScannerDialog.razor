@@ -1,0 +1,97 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JSRuntime
+@inject DialogService DialogService
+
+<RadzenStack Gap="0.75rem">
+    <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">
+        Aponte a câmera para o QR Code do convite (8 caracteres) ou do proprietário.
+    </RadzenText>
+
+    @if (!string.IsNullOrWhiteSpace(_erro))
+    {
+        <RadzenAlert AlertStyle="AlertStyle.Warning" Variant="Variant.Flat" Shade="Shade.Lighter" AllowClose="false">
+            @_erro
+        </RadzenAlert>
+    }
+
+    <div style="position: relative; width: 100%; border-radius: 12px; overflow: hidden; background: #0f172a; min-height: 240px; display: flex; align-items: center; justify-content: center;">
+        <video id="@_videoId" style="width: 100%; max-height: 320px; object-fit: cover;" muted autoplay playsinline></video>
+    </div>
+
+    <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End" Gap="0.5rem">
+        <RadzenButton Text="Cancelar" ButtonStyle="ButtonStyle.Light" Click="@CancelarAsync" />
+    </RadzenStack>
+</RadzenStack>
+
+@code {
+    private readonly string _videoId = $"vetapp-qr-video-{Guid.NewGuid():N}";
+    private DotNetObjectReference<QrCodeScannerDialog>? _selfRef;
+    private string? _erro;
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        _selfRef = DotNetObjectReference.Create(this);
+        try
+        {
+            var status = await JSRuntime.InvokeAsync<ScannerStartResult>(
+                "vetAppQrScanner.start",
+                _videoId,
+                _selfRef);
+
+            if (!status.Ok)
+            {
+                _erro = status.Message ?? "Não foi possível iniciar o leitor de QR Code.";
+                StateHasChanged();
+            }
+        }
+        catch (JSException)
+        {
+            _erro = "Leitor de câmera indisponível neste navegador.";
+            StateHasChanged();
+        }
+    }
+
+    /// <summary>
+    /// Callback invocado pelo módulo JS quando um QR Code válido é detectado pela câmera.
+    /// </summary>
+    /// <param name="rawValue">Conteúdo textual lido do QR Code.</param>
+    [JSInvokable]
+    public Task OnQrCodeDetected(string rawValue)
+    {
+        DialogService.Close(rawValue);
+        return Task.CompletedTask;
+    }
+
+    private async Task CancelarAsync()
+    {
+        await PararCameraAsync();
+        DialogService.Close(null);
+    }
+
+    private async Task PararCameraAsync()
+    {
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("vetAppQrScanner.stop");
+        }
+        catch
+        {
+            // Ignora falhas durante descarte do componente
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        await PararCameraAsync();
+        _selfRef?.Dispose();
+    }
+
+    private sealed record ScannerStartResult(bool Ok, string? Message);
+}

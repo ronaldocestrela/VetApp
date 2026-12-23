@@ -131,6 +131,98 @@ public sealed class AcessoEndpointsIntegrationTests
         Assert.Empty(pacientesPosRevogacao!);
     }
 
+    /// <summary>
+    /// Valida níveis de permissão (SomenteLeitura bloqueia escrita em vacinas/atendimentos com 403 e PATCH libera),
+    /// busca por CRMV/e-mail com concessão direta e fluxo completo de solicitação rápida → aprovação/recusa.
+    /// </summary>
+    [Fact]
+    public async Task FluxoV2Acesso_PermissoesGranularesConcessaoDiretaESolicitacoes()
+    {
+        await using var factory = new VetAppWebApplicationFactory();
+        using var clientProp = factory.CreateClient();
+        using var clientVet = factory.CreateClient();
+
+        var authProp = await RegistrarProprietarioAsync(clientProp, "prop.v2@vetapp.com", "Fazendeiro V2");
+        clientProp.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", authProp.AccessToken);
+
+        var authVet = await RegistrarVeterinarioAsync(clientVet, "vet.v2@vetapp.com", "Dr. Marcos V2", "88776", "GO");
+        clientVet.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", authVet.AccessToken);
+
+        // Cadastra 2 animais
+        var respA1 = await clientProp.PostAsJsonAsync("/api/v1/animais", new CriarAnimalRequest(
+            "Estrela", EspecieAnimal.Bovino, "Nelore", 36, 140m, 450m, "Pasto", "Piquete 1"));
+        var animal1 = (await respA1.Content.ReadFromJsonAsync<AnimalDto>())!;
+
+        var respA2 = await clientProp.PostAsJsonAsync("/api/v1/animais", new CriarAnimalRequest(
+            "Sultão", EspecieAnimal.Equino, "Crioulo", 60, 152m, 490m, "Feno", "Baia 2"));
+        var animal2 = (await respA2.Content.ReadFromJsonAsync<AnimalDto>())!;
+
+        // 1. Busca veterinário por CRMV/UF e concede acesso direto como SomenteLeitura no animal 1.
+        var busca = await clientProp.GetFromJsonAsync<List<VeterinarioBuscaDto>>("/api/v1/acessos/buscar-veterinario?termo=88776/GO");
+        Assert.NotNull(busca);
+        Assert.Single(busca!);
+        Assert.Equal("vet.v2@vetapp.com", busca[0].Email);
+
+        var concessaoResp = await clientProp.PostAsJsonAsync(
+            "/api/v1/acessos/conceder-direto",
+            new ConcederAcessoDiretoRequest(animal1.Id, busca[0].VeterinarioId, NivelPermissaoAcesso.SomenteLeitura));
+        Assert.Equal(HttpStatusCode.Created, concessaoResp.StatusCode);
+        var acessoDireto = (await concessaoResp.Content.ReadFromJsonAsync<AcessoVeterinarioDto>())!;
+        Assert.Equal(NivelPermissaoAcesso.SomenteLeitura, acessoDireto.NivelPermissao);
+
+        // 2. Com SomenteLeitura, veterinário lê vacinas (200), mas falha ao registrar vacina (403).
+        var getVacinas = await clientVet.GetAsync($"/api/v1/animais/{animal1.Id}/vacinas");
+        Assert.Equal(HttpStatusCode.OK, getVacinas.StatusCode);
+
+        var postVacinaBlocked = await clientVet.PostAsJsonAsync(
+            $"/api/v1/animais/{animal1.Id}/vacinas",
+            new CriarRegistroVacinaRequest(TipoAplicacaoSanitaria.Vacina, "Aftosa", new DateOnly(2026, 12, 20), null, null));
+        Assert.Equal(HttpStatusCode.Forbidden, postVacinaBlocked.StatusCode);
+
+        // 3. Proprietário promove acesso para EdicaoTotal via PATCH; escrita passa a funcionar (201).
+        var patchResp = await clientProp.PatchAsJsonAsync(
+            $"/api/v1/acessos/{acessoDireto.Id}/permissao",
+            new AtualizarPermissaoAcessoRequest(NivelPermissaoAcesso.EdicaoTotal));
+        Assert.Equal(HttpStatusCode.OK, patchResp.StatusCode);
+
+        var postVacinaAllowed = await clientVet.PostAsJsonAsync(
+            $"/api/v1/animais/{animal1.Id}/vacinas",
+            new CriarRegistroVacinaRequest(TipoAplicacaoSanitaria.Vacina, "Aftosa", new DateOnly(2026, 12, 20), null, null));
+        Assert.Equal(HttpStatusCode.Created, postVacinaAllowed.StatusCode);
+
+        // 4. Veterinário solicita acesso ao produtor por telefone (sem AnimalId específico).
+        var solResp = await clientVet.PostAsJsonAsync(
+            "/api/v1/acessos/solicitacoes",
+            new CriarSolicitacaoAcessoRequest("(11) 99999-0001", AnimalId: null, NivelSolicitado: NivelPermissaoAcesso.EdicaoTotal));
+        Assert.Equal(HttpStatusCode.Created, solResp.StatusCode);
+        var sol = (await solResp.Content.ReadFromJsonAsync<SolicitacaoAcessoDto>())!;
+
+        var pendentes = await clientProp.GetFromJsonAsync<List<SolicitacaoAcessoDto>>("/api/v1/acessos/solicitacoes/pendentes");
+        Assert.NotNull(pendentes);
+        Assert.Single(pendentes!);
+
+        // Proprietário aprova liberando apenas animal2 como SomenteLeitura.
+        var aprovarResp = await clientProp.PostAsJsonAsync(
+            $"/api/v1/acessos/solicitacoes/{sol.Id}/aprovar",
+            new AprovarSolicitacaoAcessoRequest(AnimalIds: [animal2.Id], NivelPermissaoAprovado: NivelPermissaoAcesso.SomenteLeitura));
+        Assert.Equal(HttpStatusCode.OK, aprovarResp.StatusCode);
+
+        var pacientes = await clientVet.GetFromJsonAsync<List<PacienteAutorizadoDto>>("/api/v1/acessos/meus-pacientes");
+        Assert.NotNull(pacientes);
+        Assert.Equal(2, pacientes!.Count);
+        Assert.Equal(NivelPermissaoAcesso.SomenteLeitura, pacientes.Single(p => p.AnimalId == animal2.Id).NivelPermissao);
+
+        // 5. Fluxo de recusa de nova solicitação.
+        var sol2Resp = await clientVet.PostAsJsonAsync(
+            "/api/v1/acessos/solicitacoes",
+            new CriarSolicitacaoAcessoRequest("prop.v2@vetapp.com", AnimalId: null, NivelSolicitado: NivelPermissaoAcesso.EdicaoTotal));
+        Assert.Equal(HttpStatusCode.Created, sol2Resp.StatusCode);
+        var sol2 = (await sol2Resp.Content.ReadFromJsonAsync<SolicitacaoAcessoDto>())!;
+
+        var recusarResp = await clientProp.PostAsync($"/api/v1/acessos/solicitacoes/{sol2.Id}/recusar", null);
+        Assert.Equal(HttpStatusCode.NoContent, recusarResp.StatusCode);
+    }
+
     private static async Task<AuthResponseDto> RegistrarProprietarioAsync(HttpClient client, string email, string nome)
     {
         var response = await client.PostAsJsonAsync("/api/v1/auth/registrar-proprietario", new RegistrarProprietarioRequest

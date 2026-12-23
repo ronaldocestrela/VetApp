@@ -190,6 +190,40 @@ public sealed class PayloadExamplesSchemaTransformer : IOpenApiSchemaTransformer
                 Utilizado: false),
             [typeof(ResgatarConviteAcessoRequest)] = () => new ResgatarConviteAcessoRequest(
                 CodigoAcesso: "VET8K9P2"),
+            [typeof(AtualizarPermissaoAcessoRequest)] = () => new AtualizarPermissaoAcessoRequest(
+                NivelPermissao: NivelPermissaoAcesso.SomenteLeitura),
+            [typeof(VeterinarioBuscaDto)] = () => new VeterinarioBuscaDto(
+                VeterinarioId: ExemploVeterinarioId,
+                NomeCompleto: "Dra. Maria Oliveira",
+                Email: "maria.vet@exemplo.com",
+                Crmv: "12345",
+                UfCrmv: "MG"),
+            [typeof(ConcederAcessoDiretoRequest)] = () => new ConcederAcessoDiretoRequest(
+                AnimalId: ExemploAnimalId,
+                VeterinarioId: ExemploVeterinarioId,
+                NivelPermissao: NivelPermissaoAcesso.EdicaoTotal),
+            [typeof(CriarSolicitacaoAcessoRequest)] = () => new CriarSolicitacaoAcessoRequest(
+                IdentificadorProprietario: "joao.silva@exemplo.com",
+                AnimalId: null,
+                NivelSolicitado: NivelPermissaoAcesso.EdicaoTotal),
+            [typeof(AprovarSolicitacaoAcessoRequest)] = () => new AprovarSolicitacaoAcessoRequest(
+                AnimalIds: [ExemploAnimalId],
+                LiberarTodosAnimais: false,
+                NivelPermissaoAprovado: NivelPermissaoAcesso.EdicaoTotal),
+            [typeof(SolicitacaoAcessoDto)] = () => new SolicitacaoAcessoDto(
+                Id: ExemploRegistroId,
+                AnimalId: null,
+                NomeAnimal: null,
+                ProprietarioId: ExemploUsuarioId,
+                VeterinarioId: ExemploVeterinarioId,
+                NomeVeterinario: "Dra. Maria Oliveira",
+                EmailVeterinario: "maria.vet@exemplo.com",
+                Crmv: "12345",
+                UfCrmv: "MG",
+                NivelSolicitado: NivelPermissaoAcesso.EdicaoTotal,
+                Status: StatusSolicitacaoAcesso.Pendente,
+                DataSolicitacaoUtc: ExemploDataUtc,
+                DataDecisaoUtc: null),
             [typeof(AcessoVeterinarioDto)] = () => new AcessoVeterinarioDto(
                 Id: ExemploRegistroId,
                 AnimalId: ExemploAnimalId,

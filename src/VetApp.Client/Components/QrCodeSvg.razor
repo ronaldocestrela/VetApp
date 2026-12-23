@@ -1,0 +1,35 @@
+@if (!string.IsNullOrWhiteSpace(_svgMarkup))
+{
+    <div style="@($"width: {TamanhoPx}px; height: {TamanhoPx}px; background: #ffffff; padding: 8px; border-radius: 12px; border: 1px solid var(--rz-border-color, #e5e7eb); display: inline-flex; align-items: center; justify-content: center;")">
+        @((MarkupString)_svgMarkup)
+    </div>
+}
+
+@code {
+    /// <summary>
+    /// Texto/payload que será codificado no QR Code SVG.
+    /// </summary>
+    [Parameter]
+    public string? Valor { get; set; }
+
+    /// <summary>
+    /// Dimensão quadrada em pixels do contêiner do QR Code (padrão: 168px).
+    /// </summary>
+    [Parameter]
+    public int TamanhoPx { get; set; } = 168;
+
+    private string? _svgMarkup;
+
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        if (string.IsNullOrWhiteSpace(Valor))
+        {
+            _svgMarkup = null;
+            return;
+        }
+
+        var result = QrCodeSvgGenerator.GerarSvg(Valor);
+        _svgMarkup = result.IsSuccess ? result.Value : null;
+    }
+}

@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using VetApp.Shared.Contracts.Acesso;
 using VetApp.Shared.Results;
 
 namespace VetApp.Modules.Acesso.Validation;
@@ -67,5 +68,21 @@ public static class AcessoValidacoes
         }
 
         return Result.Success(normalizado);
+    }
+
+    /// <summary>
+    /// Valida se o nível de permissão informado corresponde a um valor definido de <see cref="NivelPermissaoAcesso"/>.
+    /// </summary>
+    /// <param name="nivel">Nível de permissão informado.</param>
+    /// <returns><see cref="Result"/> indicando sucesso ou erro de validação.</returns>
+    public static Result ValidarNivelPermissao(NivelPermissaoAcesso nivel)
+    {
+        if (!Enum.IsDefined(nivel))
+        {
+            return Result.Failure(
+                Error.Validation("Acesso.NivelPermissaoInvalido", "Informe um nível de permissão válido (SomenteLeitura ou EdicaoTotal)."));
+        }
+
+        return Result.Success();
     }
 }

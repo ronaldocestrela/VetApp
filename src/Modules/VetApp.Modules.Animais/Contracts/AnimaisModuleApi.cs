@@ -73,4 +73,26 @@ public sealed class AnimaisModuleApi : IAnimaisModuleApi
 
         return Result.Success(resumos);
     }
+
+    /// <inheritdoc />
+    public async Task<Result<IReadOnlyList<AnimalResumoDto>>> ListarResumosAnimaisPorProprietarioAsync(
+        Guid proprietarioId,
+        CancellationToken cancellationToken = default)
+    {
+        IReadOnlyList<AnimalResumoDto> resumos = await _dbContext.Animais
+            .AsNoTracking()
+            .Where(a => a.ProprietarioId == proprietarioId && a.Ativo)
+            .OrderBy(a => a.Nome)
+            .Select(a => new AnimalResumoDto(
+                a.Id,
+                a.ProprietarioId,
+                a.Nome,
+                a.Especie,
+                a.Raca,
+                a.Ativo,
+                a.CadastradoPorVeterinarioId))
+            .ToListAsync(cancellationToken);
+
+        return Result.Success(resumos);
+    }
 }

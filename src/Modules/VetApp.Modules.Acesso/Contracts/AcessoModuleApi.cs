@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using VetApp.Modules.Acesso.Data;
 using VetApp.Modules.Acesso.Data.Entities;
+using VetApp.Shared.Contracts.Acesso;
 using VetApp.Shared.Contracts.Modules;
 using VetApp.Shared.Results;
 
@@ -42,6 +43,24 @@ public sealed class AcessoModuleApi : IAcessoModuleApi
     }
 
     /// <inheritdoc />
+    public async Task<Result<bool>> VeterinarioPossuiPermissaoEdicaoAsync(
+        Guid veterinarioId,
+        Guid animalId,
+        CancellationToken cancellationToken = default)
+    {
+        var possuiPermissaoEdicao = await _dbContext.AcessosVeterinarios
+            .AsNoTracking()
+            .AnyAsync(
+                a => a.VeterinarioId == veterinarioId
+                     && a.AnimalId == animalId
+                     && a.Ativo
+                     && a.NivelPermissao == NivelPermissaoAcesso.EdicaoTotal,
+                cancellationToken);
+
+        return Result.Success(possuiPermissaoEdicao);
+    }
+
+    /// <inheritdoc />
     public async Task<Result<IReadOnlyList<Guid>>> ListarAnimaisAutorizadosAsync(
         Guid veterinarioId,
         CancellationToken cancellationToken = default)
@@ -79,6 +98,7 @@ public sealed class AcessoModuleApi : IAcessoModuleApi
             AnimalId = animalId,
             ProprietarioId = proprietarioId,
             VeterinarioId = veterinarioId,
+            NivelPermissao = NivelPermissaoAcesso.EdicaoTotal,
             DataConcessaoUtc = _timeProvider.GetUtcNow().UtcDateTime,
             Ativo = true
         };

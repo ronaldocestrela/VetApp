@@ -52,6 +52,12 @@ public sealed class AcessoService : IAcessoService
                 Error.Validation("Acesso.AnimalObrigatorio", "Informe um animal válido para gerar o convite."));
         }
 
+        var validacaoNivel = AcessoValidacoes.ValidarNivelPermissao(request.NivelPermissao);
+        if (validacaoNivel.IsFailure)
+        {
+            return Result.Failure<ConviteAcessoDto>(validacaoNivel.Error);
+        }
+
         var animalResult = await _animaisModuleApi.ObterResumoAnimalAsync(request.AnimalId, cancellationToken);
         if (animalResult.IsFailure)
         {
@@ -79,6 +85,7 @@ public sealed class AcessoService : IAcessoService
             AnimalId = animal.Id,
             ProprietarioId = proprietarioId,
             CodigoAcesso = codigo,
+            NivelPermissao = request.NivelPermissao,
             DataCriacaoUtc = agoraUtc,
             ExpiraEmUtc = agoraUtc.AddHours(AcessoValidacoes.ValidadeConviteHoras),
             Utilizado = false
@@ -94,7 +101,8 @@ public sealed class AcessoService : IAcessoService
             CodigoAcesso: convite.CodigoAcesso,
             DataCriacaoUtc: convite.DataCriacaoUtc,
             ExpiraEmUtc: convite.ExpiraEmUtc,
-            Utilizado: convite.Utilizado));
+            Utilizado: convite.Utilizado,
+            NivelPermissao: convite.NivelPermissao));
     }
 
     /// <inheritdoc />
@@ -155,6 +163,7 @@ public sealed class AcessoService : IAcessoService
             AnimalId = convite.AnimalId,
             ProprietarioId = convite.ProprietarioId,
             VeterinarioId = veterinarioId,
+            NivelPermissao = convite.NivelPermissao,
             DataConcessaoUtc = agoraUtc,
             Ativo = true
         };
@@ -306,12 +315,455 @@ public sealed class AcessoService : IAcessoService
                     NomeProprietario: nomeProprietario,
                     DataConcessaoUtc: acesso.DataConcessaoUtc,
                     ProprietarioCadastroPendente: proprietarioPendente,
-                    PodeEditarAnimal: podeEditar);
+                    PodeEditarAnimal: podeEditar,
+                    NivelPermissao: acesso.NivelPermissao);
             })
             .OrderBy(p => p.NomeAnimal, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
         return Result.Success(pacientes);
+    }
+
+    /// <inheritdoc />
+    public async Task<Result<AcessoVeterinarioDto>> AtualizarPermissaoAsync(
+        Guid acessoId,
+        Guid proprietarioId,
+        AtualizarPermissaoAcessoRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var validacaoNivel = AcessoValidacoes.ValidarNivelPermissao(request.NivelPermissao);
+        if (validacaoNivel.IsFailure)
+        {
+            return Result.Failure<AcessoVeterinarioDto>(validacaoNivel.Error);
+        }
+
+        var acesso = await _dbContext.AcessosVeterinarios
+            .FirstOrDefaultAsync(a => a.Id == acessoId, cancellationToken);
+
+        if (acesso is null)
+        {
+            return Result.Failure<AcessoVeterinarioDto>(
+                Error.NotFound("Acesso.NaoEncontrado", "Registro de acesso não encontrado."));
+        }
+
+        if (acesso.ProprietarioId != proprietarioId)
+        {
+            return Result.Failure<AcessoVeterinarioDto>(
+                Error.Forbidden("Acesso.AcessoNegado", "Somente o proprietário dono do animal pode alterar o nível de permissão."));
+        }
+
+        if (!acesso.Ativo)
+        {
+            return Result.Failure<AcessoVeterinarioDto>(
+                Error.Conflict("Acesso.AcessoRevogado", "Não é possível alterar o nível de permissão de um acesso revogado."));
+        }
+
+        acesso.NivelPermissao = request.NivelPermissao;
+        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        var vetResult = await _identidadeModuleApi.ObterResumoUsuarioAsync(acesso.VeterinarioId, cancellationToken);
+        var vet = vetResult.IsSuccess ? vetResult.Value : null;
+
+        return Result.Success(MapearAcessoDto(acesso, vet));
+    }
+
+    /// <inheritdoc />
+    public Task<Result<IReadOnlyList<VeterinarioBuscaDto>>> BuscarVeterinariosAsync(
+        string termo,
+        CancellationToken cancellationToken = default)
+    {
+        return _identidadeModuleApi.BuscarVeterinariosAsync(termo, limite: 10, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<Result<AcessoVeterinarioDto>> ConcederAcessoDiretoAsync(
+        Guid proprietarioId,
+        ConcederAcessoDiretoRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (request.AnimalId == Guid.Empty)
+        {
+            return Result.Failure<AcessoVeterinarioDto>(
+                Error.Validation("Acesso.AnimalObrigatorio", "Informe um animal válido para conceder acesso."));
+        }
+
+        if (request.VeterinarioId == Guid.Empty)
+        {
+            return Result.Failure<AcessoVeterinarioDto>(
+                Error.Validation("Acesso.VeterinarioObrigatorio", "Informe o médico veterinário para conceder acesso."));
+        }
+
+        var validacaoNivel = AcessoValidacoes.ValidarNivelPermissao(request.NivelPermissao);
+        if (validacaoNivel.IsFailure)
+        {
+            return Result.Failure<AcessoVeterinarioDto>(validacaoNivel.Error);
+        }
+
+        var animalResult = await _animaisModuleApi.ObterResumoAnimalAsync(request.AnimalId, cancellationToken);
+        if (animalResult.IsFailure)
+        {
+            return Result.Failure<AcessoVeterinarioDto>(animalResult.Error);
+        }
+
+        if (animalResult.Value.ProprietarioId != proprietarioId)
+        {
+            return Result.Failure<AcessoVeterinarioDto>(
+                Error.Forbidden("Acesso.AcessoNegado", "Somente o proprietário dono do animal pode conceder acesso."));
+        }
+
+        var vetResult = await _identidadeModuleApi.ObterResumoUsuarioAsync(request.VeterinarioId, cancellationToken);
+        if (vetResult.IsFailure)
+        {
+            return Result.Failure<AcessoVeterinarioDto>(
+                Error.NotFound("Acesso.VeterinarioNaoEncontrado", "Médico veterinário não encontrado."));
+        }
+
+        if (vetResult.Value.TipoPerfil != TipoPerfilUsuario.Veterinario)
+        {
+            return Result.Failure<AcessoVeterinarioDto>(
+                Error.Validation("Acesso.UsuarioNaoEhVeterinario", "O usuário selecionado não possui perfil de médico veterinário."));
+        }
+
+        var jaPossuiAcessoAtivo = await _dbContext.AcessosVeterinarios
+            .AnyAsync(a => a.AnimalId == request.AnimalId && a.VeterinarioId == request.VeterinarioId && a.Ativo, cancellationToken);
+
+        if (jaPossuiAcessoAtivo)
+        {
+            return Result.Failure<AcessoVeterinarioDto>(
+                Error.Conflict("Acesso.JaAutorizado", "Este médico veterinário já possui acesso ativo ao animal."));
+        }
+
+        var agoraUtc = _timeProvider.GetUtcNow().UtcDateTime;
+        var novoAcesso = new AcessoVeterinario
+        {
+            Id = Guid.NewGuid(),
+            AnimalId = request.AnimalId,
+            ProprietarioId = proprietarioId,
+            VeterinarioId = request.VeterinarioId,
+            NivelPermissao = request.NivelPermissao,
+            DataConcessaoUtc = agoraUtc,
+            Ativo = true
+        };
+
+        _dbContext.AcessosVeterinarios.Add(novoAcesso);
+        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        return Result.Success(MapearAcessoDto(novoAcesso, vetResult.Value));
+    }
+
+    /// <inheritdoc />
+    public async Task<Result<SolicitacaoAcessoDto>> CriarSolicitacaoAsync(
+        Guid veterinarioId,
+        CriarSolicitacaoAcessoRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var validacaoNivel = AcessoValidacoes.ValidarNivelPermissao(request.NivelSolicitado);
+        if (validacaoNivel.IsFailure)
+        {
+            return Result.Failure<SolicitacaoAcessoDto>(validacaoNivel.Error);
+        }
+
+        var proprietarioResult = await _identidadeModuleApi.ObterProprietarioPorEmailOuTelefoneAsync(
+            request.IdentificadorProprietario,
+            cancellationToken);
+
+        if (proprietarioResult.IsFailure)
+        {
+            return Result.Failure<SolicitacaoAcessoDto>(proprietarioResult.Error);
+        }
+
+        var proprietario = proprietarioResult.Value;
+        string? nomeAnimal = null;
+
+        if (request.AnimalId.HasValue)
+        {
+            var animalResult = await _animaisModuleApi.ObterResumoAnimalAsync(request.AnimalId.Value, cancellationToken);
+            if (animalResult.IsFailure)
+            {
+                return Result.Failure<SolicitacaoAcessoDto>(animalResult.Error);
+            }
+
+            if (animalResult.Value.ProprietarioId != proprietario.Id)
+            {
+                return Result.Failure<SolicitacaoAcessoDto>(
+                    Error.Validation("Acesso.AnimalNaoPertenceAoProprietario", "O animal informado não pertence ao proprietário localizado."));
+            }
+
+            var jaPossuiAcesso = await _dbContext.AcessosVeterinarios
+                .AnyAsync(a => a.AnimalId == request.AnimalId.Value && a.VeterinarioId == veterinarioId && a.Ativo, cancellationToken);
+
+            if (jaPossuiAcesso)
+            {
+                return Result.Failure<SolicitacaoAcessoDto>(
+                    Error.Conflict("Acesso.JaAutorizado", "Você já possui acesso ativo a este animal."));
+            }
+
+            nomeAnimal = animalResult.Value.Nome;
+        }
+
+        var jaExistePendente = await _dbContext.SolicitacoesAcesso
+            .AnyAsync(
+                s => s.VeterinarioId == veterinarioId
+                     && s.ProprietarioId == proprietario.Id
+                     && s.AnimalId == request.AnimalId
+                     && s.Status == StatusSolicitacaoAcesso.Pendente,
+                cancellationToken);
+
+        if (jaExistePendente)
+        {
+            return Result.Failure<SolicitacaoAcessoDto>(
+                Error.Conflict("Acesso.SolicitacaoJaPendente", "Já existe uma solicitação pendente aguardando aprovação deste proprietário."));
+        }
+
+        var agoraUtc = _timeProvider.GetUtcNow().UtcDateTime;
+        var solicitacao = new SolicitacaoAcesso
+        {
+            Id = Guid.NewGuid(),
+            AnimalId = request.AnimalId,
+            ProprietarioId = proprietario.Id,
+            VeterinarioId = veterinarioId,
+            NivelSolicitado = request.NivelSolicitado,
+            Status = StatusSolicitacaoAcesso.Pendente,
+            DataSolicitacaoUtc = agoraUtc
+        };
+
+        _dbContext.SolicitacoesAcesso.Add(solicitacao);
+        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        var vetResult = await _identidadeModuleApi.ObterResumoUsuarioAsync(veterinarioId, cancellationToken);
+        var vet = vetResult.IsSuccess ? vetResult.Value : null;
+
+        return Result.Success(MapearSolicitacaoDto(solicitacao, vet, nomeAnimal));
+    }
+
+    /// <inheritdoc />
+    public async Task<Result<IReadOnlyList<SolicitacaoAcessoDto>>> ListarSolicitacoesPendentesAsync(
+        Guid proprietarioId,
+        CancellationToken cancellationToken = default)
+    {
+        var solicitacoes = await _dbContext.SolicitacoesAcesso
+            .AsNoTracking()
+            .Where(s => s.ProprietarioId == proprietarioId && s.Status == StatusSolicitacaoAcesso.Pendente)
+            .OrderByDescending(s => s.DataSolicitacaoUtc)
+            .ToListAsync(cancellationToken);
+
+        if (solicitacoes.Count == 0)
+        {
+            return Result.Success<IReadOnlyList<SolicitacaoAcessoDto>>([]);
+        }
+
+        var vetIds = solicitacoes.Select(s => s.VeterinarioId).Distinct().ToArray();
+        var vetsResult = await _identidadeModuleApi.ObterResumosUsuariosAsync(vetIds, cancellationToken);
+        if (vetsResult.IsFailure)
+        {
+            return Result.Failure<IReadOnlyList<SolicitacaoAcessoDto>>(vetsResult.Error);
+        }
+
+        var animalIds = solicitacoes
+            .Where(s => s.AnimalId.HasValue)
+            .Select(s => s.AnimalId!.Value)
+            .Distinct()
+            .ToArray();
+
+        Dictionary<Guid, string> nomesAnimais = [];
+        if (animalIds.Length > 0)
+        {
+            var animaisResult = await _animaisModuleApi.ListarResumosAnimaisAsync(animalIds, cancellationToken);
+            if (animaisResult.IsSuccess)
+            {
+                nomesAnimais = animaisResult.Value.ToDictionary(a => a.Id, a => a.Nome);
+            }
+        }
+
+        var vets = vetsResult.Value;
+        IReadOnlyList<SolicitacaoAcessoDto> dtos = solicitacoes
+            .Select(s => MapearSolicitacaoDto(
+                s,
+                vets.GetValueOrDefault(s.VeterinarioId),
+                s.AnimalId.HasValue ? nomesAnimais.GetValueOrDefault(s.AnimalId.Value) : null))
+            .ToList();
+
+        return Result.Success(dtos);
+    }
+
+    /// <inheritdoc />
+    public async Task<Result<IReadOnlyList<AcessoVeterinarioDto>>> AprovarSolicitacaoAsync(
+        Guid solicitacaoId,
+        Guid proprietarioId,
+        AprovarSolicitacaoAcessoRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var solicitacao = await _dbContext.SolicitacoesAcesso
+            .FirstOrDefaultAsync(s => s.Id == solicitacaoId, cancellationToken);
+
+        if (solicitacao is null)
+        {
+            return Result.Failure<IReadOnlyList<AcessoVeterinarioDto>>(
+                Error.NotFound("Acesso.SolicitacaoNaoEncontrada", "Solicitação de acesso não encontrada."));
+        }
+
+        if (solicitacao.ProprietarioId != proprietarioId)
+        {
+            return Result.Failure<IReadOnlyList<AcessoVeterinarioDto>>(
+                Error.Forbidden("Acesso.AcessoNegado", "Somente o proprietário destinatário pode aprovar esta solicitação."));
+        }
+
+        if (solicitacao.Status != StatusSolicitacaoAcesso.Pendente)
+        {
+            return Result.Failure<IReadOnlyList<AcessoVeterinarioDto>>(
+                Error.Conflict("Acesso.SolicitacaoJaDecidida", "Esta solicitação de acesso já foi processada anteriormente."));
+        }
+
+        var nivelFinal = request.NivelPermissaoAprovado ?? solicitacao.NivelSolicitado;
+        var validacaoNivel = AcessoValidacoes.ValidarNivelPermissao(nivelFinal);
+        if (validacaoNivel.IsFailure)
+        {
+            return Result.Failure<IReadOnlyList<AcessoVeterinarioDto>>(validacaoNivel.Error);
+        }
+
+        var animaisAlvo = new List<Guid>();
+        if (solicitacao.AnimalId.HasValue)
+        {
+            var animalResult = await _animaisModuleApi.ObterResumoAnimalAsync(solicitacao.AnimalId.Value, cancellationToken);
+            if (animalResult.IsFailure)
+            {
+                return Result.Failure<IReadOnlyList<AcessoVeterinarioDto>>(animalResult.Error);
+            }
+
+            if (animalResult.Value.ProprietarioId != proprietarioId)
+            {
+                return Result.Failure<IReadOnlyList<AcessoVeterinarioDto>>(
+                    Error.Forbidden("Acesso.AcessoNegado", "O animal solicitado não pertence a este proprietário."));
+            }
+
+            animaisAlvo.Add(animalResult.Value.Id);
+        }
+        else if (request.LiberarTodosAnimais)
+        {
+            var todosResult = await _animaisModuleApi.ListarResumosAnimaisPorProprietarioAsync(proprietarioId, cancellationToken);
+            if (todosResult.IsFailure)
+            {
+                return Result.Failure<IReadOnlyList<AcessoVeterinarioDto>>(todosResult.Error);
+            }
+
+            if (todosResult.Value.Count == 0)
+            {
+                return Result.Failure<IReadOnlyList<AcessoVeterinarioDto>>(
+                    Error.Validation("Acesso.SemAnimaisAtivos", "Você não possui animais ativos cadastrados para liberar nesta solicitação."));
+            }
+
+            animaisAlvo.AddRange(todosResult.Value.Select(a => a.Id));
+        }
+        else if (request.AnimalIds is { Count: > 0 })
+        {
+            var idsDistintos = request.AnimalIds.Where(id => id != Guid.Empty).Distinct().ToArray();
+            if (idsDistintos.Length == 0)
+            {
+                return Result.Failure<IReadOnlyList<AcessoVeterinarioDto>>(
+                    Error.Validation("Acesso.AnimaisObrigatorios", "Selecione ao menos um animal para aprovar a solicitação."));
+            }
+
+            var animaisResult = await _animaisModuleApi.ListarResumosAnimaisAsync(idsDistintos, cancellationToken);
+            if (animaisResult.IsFailure)
+            {
+                return Result.Failure<IReadOnlyList<AcessoVeterinarioDto>>(animaisResult.Error);
+            }
+
+            var animaisValidos = animaisResult.Value.Where(a => a.ProprietarioId == proprietarioId).ToList();
+            if (animaisValidos.Count != idsDistintos.Length)
+            {
+                return Result.Failure<IReadOnlyList<AcessoVeterinarioDto>>(
+                    Error.Forbidden("Acesso.AnimalInvalidoOuAlheio", "Um ou mais animais selecionados são inválidos ou não pertencem a você."));
+            }
+
+            animaisAlvo.AddRange(animaisValidos.Select(a => a.Id));
+        }
+        else
+        {
+            return Result.Failure<IReadOnlyList<AcessoVeterinarioDto>>(
+                Error.Validation("Acesso.AnimaisObrigatorios", "Selecione ao menos um animal ou marque para liberar todos os animais ativos."));
+        }
+
+        var agoraUtc = _timeProvider.GetUtcNow().UtcDateTime;
+        var acessosExistentes = await _dbContext.AcessosVeterinarios
+            .Where(a => a.VeterinarioId == solicitacao.VeterinarioId && a.Ativo && animaisAlvo.Contains(a.AnimalId))
+            .ToListAsync(cancellationToken);
+
+        var existentesPorAnimal = acessosExistentes.ToDictionary(a => a.AnimalId);
+        var acessosResultantes = new List<AcessoVeterinario>(animaisAlvo.Count);
+
+        foreach (var animalId in animaisAlvo)
+        {
+            if (existentesPorAnimal.TryGetValue(animalId, out var existente))
+            {
+                existente.NivelPermissao = nivelFinal;
+                acessosResultantes.Add(existente);
+            }
+            else
+            {
+                var novo = new AcessoVeterinario
+                {
+                    Id = Guid.NewGuid(),
+                    AnimalId = animalId,
+                    ProprietarioId = proprietarioId,
+                    VeterinarioId = solicitacao.VeterinarioId,
+                    NivelPermissao = nivelFinal,
+                    DataConcessaoUtc = agoraUtc,
+                    Ativo = true
+                };
+
+                _dbContext.AcessosVeterinarios.Add(novo);
+                acessosResultantes.Add(novo);
+            }
+        }
+
+        solicitacao.Status = StatusSolicitacaoAcesso.Aprovada;
+        solicitacao.DataDecisaoUtc = agoraUtc;
+
+        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        var vetResult = await _identidadeModuleApi.ObterResumoUsuarioAsync(solicitacao.VeterinarioId, cancellationToken);
+        var vet = vetResult.IsSuccess ? vetResult.Value : null;
+
+        IReadOnlyList<AcessoVeterinarioDto> dtos = acessosResultantes
+            .Select(a => MapearAcessoDto(a, vet))
+            .ToList();
+
+        return Result.Success(dtos);
+    }
+
+    /// <inheritdoc />
+    public async Task<Result> RecusarSolicitacaoAsync(
+        Guid solicitacaoId,
+        Guid proprietarioId,
+        CancellationToken cancellationToken = default)
+    {
+        var solicitacao = await _dbContext.SolicitacoesAcesso
+            .FirstOrDefaultAsync(s => s.Id == solicitacaoId, cancellationToken);
+
+        if (solicitacao is null)
+        {
+            return Result.Failure(
+                Error.NotFound("Acesso.SolicitacaoNaoEncontrada", "Solicitação de acesso não encontrada."));
+        }
+
+        if (solicitacao.ProprietarioId != proprietarioId)
+        {
+            return Result.Failure(
+                Error.Forbidden("Acesso.AcessoNegado", "Somente o proprietário destinatário pode recusar esta solicitação."));
+        }
+
+        if (solicitacao.Status != StatusSolicitacaoAcesso.Pendente)
+        {
+            return Result.Failure(
+                Error.Conflict("Acesso.SolicitacaoJaDecidida", "Esta solicitação de acesso já foi processada anteriormente."));
+        }
+
+        solicitacao.Status = StatusSolicitacaoAcesso.Recusada;
+        solicitacao.DataDecisaoUtc = _timeProvider.GetUtcNow().UtcDateTime;
+
+        await _dbContext.SaveChangesAsync(cancellationToken);
+        return Result.Success();
     }
 
     private async Task<string?> GerarCodigoUnicoAsync(CancellationToken cancellationToken)
@@ -342,5 +794,25 @@ public sealed class AcessoService : IAcessoService
             UfCrmv: vet?.UfCrmv,
             DataConcessaoUtc: acesso.DataConcessaoUtc,
             DataRevogacaoUtc: acesso.DataRevogacaoUtc,
-            Ativo: acesso.Ativo);
+            Ativo: acesso.Ativo,
+            NivelPermissao: acesso.NivelPermissao);
+
+    private static SolicitacaoAcessoDto MapearSolicitacaoDto(
+        SolicitacaoAcesso solicitacao,
+        UsuarioResumoDto? vet,
+        string? nomeAnimal) =>
+        new(
+            Id: solicitacao.Id,
+            AnimalId: solicitacao.AnimalId,
+            NomeAnimal: nomeAnimal,
+            ProprietarioId: solicitacao.ProprietarioId,
+            VeterinarioId: solicitacao.VeterinarioId,
+            NomeVeterinario: vet?.NomeCompleto ?? "Médico Veterinário",
+            EmailVeterinario: vet?.Email ?? string.Empty,
+            Crmv: vet?.Crmv,
+            UfCrmv: vet?.UfCrmv,
+            NivelSolicitado: solicitacao.NivelSolicitado,
+            Status: solicitacao.Status,
+            DataSolicitacaoUtc: solicitacao.DataSolicitacaoUtc,
+            DataDecisaoUtc: solicitacao.DataDecisaoUtc);
 }

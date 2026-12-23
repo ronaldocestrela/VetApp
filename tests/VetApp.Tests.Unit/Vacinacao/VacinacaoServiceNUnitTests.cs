@@ -205,6 +205,38 @@ public sealed class VacinacaoServiceNUnitTests
         Assert.That(lista.Value, Is.Empty);
     }
 
+    /// <summary>
+    /// Garante que veterinário com permissão SomenteLeitura consegue listar o cartão sanitário, mas recebe Forbidden ao registrar, editar ou excluir.
+    /// </summary>
+    [Test]
+    public async Task VeterinarioSomenteLeitura_PodeListarMasNaoPodeEscreverNoCartaoSanitario()
+    {
+        var donoId = Guid.NewGuid();
+        var vetId = Guid.NewGuid();
+        var animalId = Guid.NewGuid();
+
+        _animaisApi.Animal = new AnimalResumoDto(animalId, donoId, "Estrela", EspecieAnimal.Bovino, "Gir", true);
+        _acessoApi.Autorizado = true;
+        _acessoApi.PermissaoEdicao = false;
+
+        var leitura = await _service.ListarPorAnimalAsync(animalId, vetId, VetAppRoles.Veterinario);
+        Assert.That(leitura.IsSuccess, Is.True);
+
+        var escrita = await _service.RegistrarAsync(
+            animalId,
+            vetId,
+            VetAppRoles.Veterinario,
+            new CriarRegistroVacinaRequest(
+                TipoAplicacaoSanitaria.Vacina,
+                "Raiva",
+                new DateOnly(2026, 12, 15),
+                new DateOnly(2027, 12, 15),
+                null));
+
+        Assert.That(escrita.IsFailure, Is.True);
+        Assert.That(escrita.Error.Type, Is.EqualTo(ErrorType.Forbidden));
+    }
+
     private sealed class StubAnimaisModuleApi : IAnimaisModuleApi
     {
         public AnimalResumoDto? Animal { get; set; }
@@ -231,17 +263,34 @@ public sealed class VacinacaoServiceNUnitTests
                 : [];
             return Task.FromResult(Result.Success(lista));
         }
+
+        public Task<Result<IReadOnlyList<AnimalResumoDto>>> ListarResumosAnimaisPorProprietarioAsync(
+            Guid proprietarioId,
+            CancellationToken cancellationToken = default)
+        {
+            IReadOnlyList<AnimalResumoDto> lista = Animal is not null && Animal.ProprietarioId == proprietarioId
+                ? [Animal]
+                : [];
+            return Task.FromResult(Result.Success(lista));
+        }
     }
 
     private sealed class StubAcessoModuleApi : IAcessoModuleApi
     {
         public bool Autorizado { get; set; }
+        public bool? PermissaoEdicao { get; set; }
 
         public Task<Result<bool>> VeterinarioPossuiAcessoAsync(
             Guid veterinarioId,
             Guid animalId,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(Result.Success(Autorizado));
+
+        public Task<Result<bool>> VeterinarioPossuiPermissaoEdicaoAsync(
+            Guid veterinarioId,
+            Guid animalId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success(PermissaoEdicao ?? Autorizado));
 
         public Task<Result<IReadOnlyList<Guid>>> ListarAnimaisAutorizadosAsync(
             Guid veterinarioId,

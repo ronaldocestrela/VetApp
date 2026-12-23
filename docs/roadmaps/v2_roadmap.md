@@ -28,21 +28,21 @@ Este documento especifica em profundidade cada fase, tarefa macro e subtarefa pa
 *Objetivo: Fechar as lacunas operacionais de campo do MVP — permissões granulares e solicitação ativa de acesso, ditado por voz e classificação automática na ficha clínica, receitas/laudos/atestados com assinatura visual em PDF (via MinIO), painel multi-propriedades e offline ampliado.*
 
 ### 1.1. Evolução do Módulo `Acesso` (Schema `acesso`)
-* [ ] **1.1.1. Níveis de Permissão (`NivelPermissaoAcesso`)**
+* [x] **1.1.1. Níveis de Permissão (`NivelPermissaoAcesso`)**
   * **Especificação:** Criar enum `NivelPermissaoAcesso` (`SomenteLeitura = 1`, `EdicaoTotal = 2`) em `VetApp.Shared` e adicionar coluna `NivelPermissao` em `ConviteAcesso` e `AcessoVeterinario`.
   * **Regras de negócio:** Atualizar `IAcessoModuleApi` com `VeterinarioPossuiPermissaoEdicaoAsync(Guid veterinarioId, Guid animalId, CancellationToken ct)`. Veterinários com `SomenteLeitura` visualizam dados do animal, vacinas e histórico, mas recebem `403 Forbidden` ao tentar criar atendimentos ou registrar aplicações.
   * **Endpoints:** Permitir atualizar o nível de permissão de um acesso ativo (`PATCH /api/v1/acessos/{acessoId}/permissao`, role `Proprietario`).
-* [ ] **1.1.2. Concessão por E-mail/CRMV e QR Code de Convite**
+* [x] **1.1.2. Concessão por E-mail/CRMV e QR Code de Convite**
   * **Especificação:**
     * Permitir que o proprietário busque um veterinário por **e-mail ou CRMV/UF** (`GET /api/v1/acessos/buscar-veterinario?termo=...`) e conceda acesso diretamente (`POST /api/v1/acessos/conceder-direto`) sem depender apenas do código de 8 caracteres.
     * Exibir QR Code do convite gerado na tela do proprietário (payload contendo o `CodigoAcesso`) com leitor de câmera no Blazor WASM para resgate presencial instantâneo.
-* [ ] **1.1.3. Solicitação Rápida de Acesso pelo Veterinário**
+* [x] **1.1.3. Solicitação Rápida de Acesso pelo Veterinário**
   * **Especificação:** Criar entidade `SolicitacaoAcesso` (`Id`, `AnimalId?`, `ProprietarioId`, `VeterinarioId`, `NivelSolicitado`, `Status`: `Pendente | Aprovada | Recusada`, `DataSolicitacaoUtc`, `DataDecisaoUtc`).
   * **Endpoints (`/api/v1/acessos/solicitacoes`):**
     * `POST /api/v1/acessos/solicitacoes` (`Veterinario`) → Solicitar acesso via CPF/código do produtor ou QR Code presencial.
     * `GET /api/v1/acessos/solicitacoes/pendentes` (`Proprietario`) → Listar solicitações pendentes.
     * `POST /api/v1/acessos/solicitacoes/{id}/aprovar` e `POST /api/v1/acessos/solicitacoes/{id}/recusar` (`Proprietario`) → Ao aprovar, ativa `AcessoVeterinario` automaticamente.
-* [ ] **1.1.4. Testes (TDD — xUnit & NUnit)**
+* [x] **1.1.4. Testes (TDD — xUnit & NUnit)**
   * Bloqueio de escrita para veterinário `SomenteLeitura` (`ErrorType.Forbidden`).
   * Concessão direta por CRMV/e-mail e fluxo completo de solicitação → aprovação/recusa.
 

@@ -65,4 +65,88 @@ public interface IAcessoService
     Task<Result<IReadOnlyList<PacienteAutorizadoDto>>> ListarMeusPacientesAsync(
         Guid veterinarioId,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Atualiza o nível de permissão (<see cref="NivelPermissaoAcesso"/>) de um acesso ativo.
+    /// </summary>
+    /// <param name="acessoId">Identificador único do acesso.</param>
+    /// <param name="proprietarioId">Identificador único do proprietário autenticado.</param>
+    /// <param name="request">Requisição contendo o novo nível de permissão.</param>
+    /// <param name="cancellationToken">Token de cancelamento da operação.</param>
+    /// <returns><see cref="Result{T}"/> com o <see cref="AcessoVeterinarioDto"/> atualizado.</returns>
+    Task<Result<AcessoVeterinarioDto>> AtualizarPermissaoAsync(
+        Guid acessoId,
+        Guid proprietarioId,
+        AtualizarPermissaoAcessoRequest request,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Busca médicos veterinários ativos por e-mail ou CRMV/UF para concessão direta de acesso.
+    /// </summary>
+    /// <param name="termo">Termo de busca (e-mail, CRMV ou CRMV/UF).</param>
+    /// <param name="cancellationToken">Token de cancelamento da operação.</param>
+    /// <returns><see cref="Result{T}"/> com a lista de médicos veterinários correspondentes.</returns>
+    Task<Result<IReadOnlyList<VeterinarioBuscaDto>>> BuscarVeterinariosAsync(
+        string termo,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Concede acesso diretamente a um médico veterinário selecionado sem necessidade de código temporário.
+    /// </summary>
+    /// <param name="proprietarioId">Identificador único do proprietário autenticado.</param>
+    /// <param name="request">Requisição com animal, veterinário e nível de permissão.</param>
+    /// <param name="cancellationToken">Token de cancelamento da operação.</param>
+    /// <returns><see cref="Result{T}"/> com o <see cref="AcessoVeterinarioDto"/> criado.</returns>
+    Task<Result<AcessoVeterinarioDto>> ConcederAcessoDiretoAsync(
+        Guid proprietarioId,
+        ConcederAcessoDiretoRequest request,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Abre uma solicitação rápida de acesso de um médico veterinário para aprovação de um proprietário.
+    /// </summary>
+    /// <param name="veterinarioId">Identificador único do médico veterinário solicitante.</param>
+    /// <param name="request">Requisição contendo e-mail ou telefone do proprietário, animal opcional e nível solicitado.</param>
+    /// <param name="cancellationToken">Token de cancelamento da operação.</param>
+    /// <returns><see cref="Result{T}"/> com a <see cref="SolicitacaoAcessoDto"/> criada.</returns>
+    Task<Result<SolicitacaoAcessoDto>> CriarSolicitacaoAsync(
+        Guid veterinarioId,
+        CriarSolicitacaoAcessoRequest request,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Lista todas as solicitações de acesso pendentes recebidas pelo proprietário autenticado.
+    /// </summary>
+    /// <param name="proprietarioId">Identificador único do proprietário autenticado.</param>
+    /// <param name="cancellationToken">Token de cancelamento da operação.</param>
+    /// <returns><see cref="Result{T}"/> com a lista de solicitações pendentes.</returns>
+    Task<Result<IReadOnlyList<SolicitacaoAcessoDto>>> ListarSolicitacoesPendentesAsync(
+        Guid proprietarioId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Aprova uma solicitação de acesso pendente, ativando automaticamente as permissões de acesso correspondentes.
+    /// </summary>
+    /// <param name="solicitacaoId">Identificador único da solicitação.</param>
+    /// <param name="proprietarioId">Identificador único do proprietário autenticado.</param>
+    /// <param name="request">Seleção de animais (quando aplicável) e nível de permissão aprovado.</param>
+    /// <param name="cancellationToken">Token de cancelamento da operação.</param>
+    /// <returns><see cref="Result{T}"/> com a lista de <see cref="AcessoVeterinarioDto"/> ativados/atualizados.</returns>
+    Task<Result<IReadOnlyList<AcessoVeterinarioDto>>> AprovarSolicitacaoAsync(
+        Guid solicitacaoId,
+        Guid proprietarioId,
+        AprovarSolicitacaoAcessoRequest request,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Recusa uma solicitação de acesso pendente recebida pelo proprietário.
+    /// </summary>
+    /// <param name="solicitacaoId">Identificador único da solicitação.</param>
+    /// <param name="proprietarioId">Identificador único do proprietário autenticado.</param>
+    /// <param name="cancellationToken">Token de cancelamento da operação.</param>
+    /// <returns><see cref="Result"/> indicando sucesso ou falha tipada.</returns>
+    Task<Result> RecusarSolicitacaoAsync(
+        Guid solicitacaoId,
+        Guid proprietarioId,
+        CancellationToken cancellationToken = default);
 }

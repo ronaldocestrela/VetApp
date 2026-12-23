@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using VetApp.Modules.Identidade.Data;
 using VetApp.Modules.Identidade.Data.Entities;
 using VetApp.Modules.Identidade.Validation;
+using VetApp.Shared.Contracts.Acesso;
 using VetApp.Shared.Contracts.Identidade;
 using VetApp.Shared.Contracts.Modules;
 using VetApp.Shared.Results;
@@ -328,6 +329,129 @@ public sealed class IdentidadeModuleApi : IIdentidadeModuleApi
             .ToList();
 
         return Result.Success(lista);
+    }
+
+    /// <inheritdoc />
+    public async Task<Result<IReadOnlyList<VeterinarioBuscaDto>>> BuscarVeterinariosAsync(
+        string termo,
+        int limite = 10,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(termo) || termo.Trim().Length < 3)
+        {
+            return Result.Failure<IReadOnlyList<VeterinarioBuscaDto>>(
+                Error.Validation("Identidade.TermoBuscaInvalido", "Informe ao menos 3 caracteres (e-mail ou CRMV/UF) para buscar um veterinário."));
+        }
+
+        var limiteSeguro = Math.Clamp(limite, 1, 25);
+        var termoTrim = termo.Trim();
+        var termoUpper = termoTrim.ToUpperInvariant();
+
+        // Suporta buscas no formato "12345/SP" ou "12345-SP" além de e-mail ou número do CRMV isolado.
+        string? crmvParte = null;
+        string? ufParte = null;
+        var separadores = new[] { '/', '-' };
+        var partes = termoUpper.Split(separadores, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (partes.Length == 2 && partes[1].Length == 2)
+        {
+            crmvParte = partes[0];
+            ufParte = partes[1];
+        }
+
+        var query = _dbContext.Users
+            .AsNoTracking()
+            .Include(u => u.VeterinarioPerfil)
+            .Where(u => u.Ativo
+                        && !u.CadastroPendente
+                        && u.TipoPerfil == TipoPerfilUsuario.Veterinario
+                        && u.VeterinarioPerfil != null);
+
+        if (crmvParte is not null && ufParte is not null)
+        {
+            query = query.Where(u =>
+                (u.NormalizedEmail != null && u.NormalizedEmail.Contains(termoUpper))
+                || (u.VeterinarioPerfil!.Crmv.ToUpper().Contains(crmvParte)
+                    && u.VeterinarioPerfil.UfCrmv.ToUpper() == ufParte));
+        }
+        else
+        {
+            query = query.Where(u =>
+                (u.NormalizedEmail != null && u.NormalizedEmail.Contains(termoUpper))
+                || u.VeterinarioPerfil!.Crmv.ToUpper().Contains(termoUpper));
+        }
+
+        IReadOnlyList<VeterinarioBuscaDto> resultados = await query
+            .OrderBy(u => u.NomeCompleto)
+            .Take(limiteSeguro)
+            .Select(u => new VeterinarioBuscaDto(
+                u.Id,
+                u.NomeCompleto,
+                u.Email ?? string.Empty,
+                u.VeterinarioPerfil!.Crmv,
+                u.VeterinarioPerfil.UfCrmv))
+            .ToListAsync(cancellationToken);
+
+        return Result.Success(resultados);
+    }
+
+    /// <inheritdoc />
+    public async Task<Result<UsuarioResumoDto>> ObterProprietarioPorEmailOuTelefoneAsync(
+        string identificador,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(identificador))
+        {
+            return Result.Failure<UsuarioResumoDto>(
+                Error.Validation("Identidade.IdentificadorObrigatorio", "Informe o e-mail ou telefone do proprietário."));
+        }
+
+        var trimmed = identificador.Trim();
+        ApplicationUser? user = null;
+
+        if (trimmed.Contains('@', StringComparison.Ordinal))
+        {
+            var normalizedEmail = _userManager.NormalizeEmail(trimmed);
+            user = await _dbContext.Users
+                .AsNoTracking()
+                .FirstOrDefaultAsync(
+                    u => u.Ativo
+                         && !u.CadastroPendente
+                         && u.TipoPerfil == TipoPerfilUsuario.Proprietario
+                         && u.NormalizedEmail == normalizedEmail,
+                    cancellationToken);
+        }
+        else if (IdentidadeValidacoes.TryNormalizarTelefone(trimmed, out var telefoneNormalizado))
+        {
+            user = await _dbContext.Users
+                .AsNoTracking()
+                .FirstOrDefaultAsync(
+                    u => u.Ativo
+                         && !u.CadastroPendente
+                         && u.TipoPerfil == TipoPerfilUsuario.Proprietario
+                         && u.TelefoneNormalizado == telefoneNormalizado,
+                    cancellationToken);
+        }
+        else
+        {
+            return Result.Failure<UsuarioResumoDto>(
+                Error.Validation("Identidade.IdentificadorInvalido", "Informe um e-mail válido ou telefone com DDD do proprietário."));
+        }
+
+        if (user is null)
+        {
+            return Result.Failure<UsuarioResumoDto>(
+                Error.NotFound("Identidade.ProprietarioNaoEncontrado", "Nenhum proprietário ativo foi encontrado com o e-mail ou telefone informado."));
+        }
+
+        return Result.Success(new UsuarioResumoDto(
+            Id: user.Id,
+            NomeCompleto: user.NomeCompleto,
+            Email: user.Email ?? string.Empty,
+            TipoPerfil: user.TipoPerfil,
+            Role: VetAppRoles.FromTipoPerfil(user.TipoPerfil),
+            Crmv: null,
+            UfCrmv: null,
+            CadastroPendente: user.CadastroPendente));
     }
 
     private static ProprietarioPendenteDto MapearProprietarioPendente(ApplicationUser user) =>
