@@ -1,0 +1,566 @@
+@page "/animais/{AnimalId:guid}/ficha"
+@attribute [Authorize(Roles = $"{VetAppRoles.Proprietario},{VetAppRoles.Veterinario}")]
+@inject AnimaisApiClient AnimaisApiClient
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+@inject NotificationService NotificationService
+
+<PageTitle>@(_animal?.Nome ?? "Ficha do Animal") — VetPorte</PageTitle>
+
+<div class="vet-page-stack">
+    <div class="vet-page-header">
+        <div style="display: flex; align-items: center; gap: 0.75rem;">
+            <RadzenButton Icon="arrow_back" ButtonStyle="ButtonStyle.Light" Size="ButtonSize.Small"
+                          Click="@(() => NavigationManager.NavigateTo("/meus-animais"))" />
+            <div>
+                <h1 class="vet-page-title">@(_animal?.Nome ?? "Ficha do Animal")</h1>
+                @if (_animal is not null)
+                {
+                    <p class="vet-page-subtitle" style="margin: 0;">
+                        @_animal.Especie @(string.IsNullOrWhiteSpace(_animal.Raca) ? string.Empty : $"• {_animal.Raca}")
+                        @(_animal.PesoKg.HasValue ? $" • {_animal.PesoKg.Value:0.##} kg" : string.Empty)
+                    </p>
+                }
+            </div>
+        </div>
+
+        <div class="vet-action-group">
+            <button type="button" class="vet-btn vet-btn-sm vet-btn-outline"
+                    @onclick="@(() => NavigationManager.NavigateTo($"/animais/{AnimalId}/reproducao"))">
+                Reprodução
+            </button>
+            <button type="button" class="vet-btn vet-btn-sm vet-btn-outline"
+                    @onclick="@(() => NavigationManager.NavigateTo($"/animais/{AnimalId}/vacinacao"))">
+                Vacinação
+            </button>
+            <button type="button" class="vet-btn vet-btn-sm vet-btn-outline"
+                    @onclick="@(() => NavigationManager.NavigateTo($"/animais/{AnimalId}/pesagens"))">
+                Pesagens / GMD
+            </button>
+            <button type="button" class="vet-btn vet-btn-sm vet-btn-outline"
+                    @onclick="@(() => NavigationManager.NavigateTo($"/animais/{AnimalId}/historico"))">
+                Histórico Clínico
+            </button>
+        </div>
+    </div>
+
+    @if (_carregando)
+    {
+        <RadzenStack AlignItems="AlignItems.Center" class="rz-p-4">
+            <RadzenProgressBarCircular ShowValue="false" Mode="ProgressBarMode.Indeterminate" />
+        </RadzenStack>
+    }
+    else if (_animal is not null)
+    {
+        <RadzenTabs>
+            <Tabs>
+                <RadzenTabsItem Text="Identificadores & QR Code" Icon="qr_code_2">
+                    <RadzenRow Gap="1rem" class="rz-mt-2">
+                        <RadzenColumn Size="12" SizeMD="7">
+                            <RadzenCard>
+                                <RadzenText TextStyle="TextStyle.H6">Identificadores Físicos Ativos</RadzenText>
+                                <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem" Wrap="FlexWrap.Wrap" class="rz-mb-3">
+                                    <RadzenDropDown @bind-Value="_novoTipoIdentificador"
+                                                    Data="@_tiposIdentificador"
+                                                    TextProperty="Rotulo"
+                                                    ValueProperty="Valor"
+                                                    Style="min-width: 180px;" />
+                                    <RadzenTextBox @bind-Value="_novoCodigoIdentificador"
+                                                   Placeholder="Número do brinco, RFID ou marca..."
+                                                   MaxLength="80"
+                                                   Style="flex: 1; min-width: 180px;" />
+                                    <RadzenButton Text="Vincular" Icon="add" ButtonStyle="ButtonStyle.Primary"
+                                                  IsBusy="@_salvandoIdentificador" Click="@AdicionarIdentificadorAsync" />
+                                </RadzenStack>
+
+                                @if (_identificadores.Count == 0)
+                                {
+                                    <p style="color: var(--vet-on-surface-variant);">Nenhum identificador físico cadastrado.</p>
+                                }
+                                else
+                                {
+                                    <RadzenDataGrid Data="@_identificadores" TItem="IdentificadorAnimalDto" AllowPaging="false">
+                                        <Columns>
+                                            <RadzenDataGridColumn TItem="IdentificadorAnimalDto" Property="Tipo" Title="Tipo" />
+                                            <RadzenDataGridColumn TItem="IdentificadorAnimalDto" Property="Codigo" Title="Código" />
+                                            <RadzenDataGridColumn TItem="IdentificadorAnimalDto" Title="Ação" Width="90px">
+                                                <Template Context="item">
+                                                    <RadzenButton Icon="delete" ButtonStyle="ButtonStyle.Danger" Variant="Variant.Text" Size="ButtonSize.Small"
+                                                                  Click="@(() => InativarIdentificadorAsync(item.Id))" />
+                                                </Template>
+                                            </RadzenDataGridColumn>
+                                        </Columns>
+                                    </RadzenDataGrid>
+                                }
+                            </RadzenCard>
+                        </RadzenColumn>
+
+                        <RadzenColumn Size="12" SizeMD="5">
+                            <RadzenCard>
+                                <RadzenStack AlignItems="AlignItems.Center" Gap="0.75rem">
+                                    <RadzenText TextStyle="TextStyle.H6">QR Code Individual (Baia / Brinco)</RadzenText>
+                                    @if (!string.IsNullOrWhiteSpace(_qrSvg))
+                                    {
+                                        <div style="width: 180px; height: 180px; padding: 8px; background: #fff; border: 1px solid var(--vet-outline-variant); border-radius: 8px;">
+                                            @((MarkupString)_qrSvg)
+                                        </div>
+                                    }
+                                    <p style="margin: 0; font-size: 0.85rem; text-align: center; color: var(--vet-on-surface-variant);">
+                                        Rota segura: <code>/a/@AnimalId</code>
+                                    </p>
+                                    <RadzenButton Text="Baixar Etiqueta PDF Imprimível"
+                                                  Icon="picture_as_pdf"
+                                                  ButtonStyle="ButtonStyle.Primary"
+                                                  IsBusy="@_baixandoQr"
+                                                  Click="@BaixarEtiquetaQrPdfAsync" />
+                                </RadzenStack>
+                            </RadzenCard>
+                        </RadzenColumn>
+                    </RadzenRow>
+                </RadzenTabsItem>
+
+                <RadzenTabsItem Text="Documentos Oficiais & GTA" Icon="verified">
+                    <RadzenStack Gap="1rem" class="rz-mt-2">
+                        @if (_resumoGta is not null)
+                        {
+                            <RadzenAlert AlertStyle="@(_resumoGta.AptoParaTransito ? AlertStyle.Success : AlertStyle.Warning)"
+                                         Variant="Variant.Flat" AllowClose="false">
+                                <strong>Resumo para GTA:</strong>
+                                @(_resumoGta.AptoParaTransito
+                                    ? "Animal apto para emissão de GTA sem pendências impeditivas."
+                                    : "Existem pendências sanitárias/documentais antes da emissão da GTA.")
+                            </RadzenAlert>
+
+                            @if (_resumoGta.Pendencias.Count > 0)
+                            {
+                                <RadzenCard>
+                                    <RadzenText TextStyle="TextStyle.Subtitle1">Checklist de Pendências GTA</RadzenText>
+                                    <ul style="margin: 0.5rem 0 0; padding-left: 1.25rem;">
+                                        @foreach (var p in _resumoGta.Pendencias)
+                                        {
+                                            <li style="margin-bottom: 0.25rem;">
+                                                <strong>@(p.Impeditiva ? "[Impeditiva] " : "[Aviso] ")</strong>@p.Descricao
+                                            </li>
+                                        }
+                                    </ul>
+                                </RadzenCard>
+                            }
+                        }
+
+                        <RadzenCard>
+                            <RadzenText TextStyle="TextStyle.H6">Anexar Documento Sanitário Oficial (Mormo, AIE, GTA, Certificado)</RadzenText>
+                            <RadzenRow Gap="0.75rem" class="rz-mt-2">
+                                <RadzenColumn Size="12" SizeMD="4">
+                                    <RadzenFormField Text="Tipo *" Variant="Variant.Outlined" Style="width: 100%;">
+                                        <RadzenDropDown @bind-Value="_docTipo" Data="@_tiposDocumento" TextProperty="Rotulo" ValueProperty="Valor" Style="width: 100%;" />
+                                    </RadzenFormField>
+                                </RadzenColumn>
+                                <RadzenColumn Size="12" SizeMD="4">
+                                    <RadzenFormField Text="Número do Laudo/Guia *" Variant="Variant.Outlined" Style="width: 100%;">
+                                        <RadzenTextBox @bind-Value="_docNumero" MaxLength="80" Style="width: 100%;" />
+                                    </RadzenFormField>
+                                </RadzenColumn>
+                                <RadzenColumn Size="12" SizeMD="4">
+                                    <RadzenFormField Text="Laboratório / Órgão Emissor *" Variant="Variant.Outlined" Style="width: 100%;">
+                                        <RadzenTextBox @bind-Value="_docEmissor" MaxLength="150" Style="width: 100%;" />
+                                    </RadzenFormField>
+                                </RadzenColumn>
+                                <RadzenColumn Size="12" SizeMD="4">
+                                    <RadzenFormField Text="Data Emissão *" Variant="Variant.Outlined" Style="width: 100%;">
+                                        <RadzenDatePicker @bind-Value="_docEmissao" DateFormat="dd/MM/yyyy" Style="width: 100%;" />
+                                    </RadzenFormField>
+                                </RadzenColumn>
+                                <RadzenColumn Size="12" SizeMD="4">
+                                    <RadzenFormField Text="Data Validade" Variant="Variant.Outlined" Style="width: 100%;">
+                                        <RadzenDatePicker @bind-Value="_docValidade" DateFormat="dd/MM/yyyy" Style="width: 100%;" />
+                                    </RadzenFormField>
+                                </RadzenColumn>
+                                <RadzenColumn Size="12" SizeMD="4">
+                                    <RadzenFormField Text="Resultado" Variant="Variant.Outlined" Style="width: 100%;">
+                                        <RadzenDropDown @bind-Value="_docResultado" Data="@_resultadosExame" TextProperty="Rotulo" ValueProperty="Valor" Style="width: 100%;" />
+                                    </RadzenFormField>
+                                </RadzenColumn>
+                                <RadzenColumn Size="12">
+                                    <InputFile OnChange="@AoSelecionarArquivoDocumentoAsync" accept=".pdf,image/png,image/jpeg,image/webp" />
+                                    @if (!string.IsNullOrWhiteSpace(_arquivoSelecionadoNome))
+                                    {
+                                        <span style="margin-left: 0.5rem; font-size: 0.85rem;">Selecionado: @_arquivoSelecionadoNome</span>
+                                    }
+                                </RadzenColumn>
+                                <RadzenColumn Size="12">
+                                    <RadzenButton Text="Enviar Documento Oficial" Icon="upload_file" ButtonStyle="ButtonStyle.Primary"
+                                                  IsBusy="@_enviandoDocumento" Click="@AnexarDocumentoAsync" />
+                                </RadzenColumn>
+                            </RadzenRow>
+                        </RadzenCard>
+
+                        <RadzenCard>
+                            <RadzenText TextStyle="TextStyle.H6">Documentos Anexados</RadzenText>
+                            @if (_documentos.Count == 0)
+                            {
+                                <p style="color: var(--vet-on-surface-variant);">Nenhum documento oficial anexado.</p>
+                            }
+                            else
+                            {
+                                <RadzenDataGrid Data="@_documentos" TItem="DocumentoSanitarioOficialDto" AllowPaging="false">
+                                    <Columns>
+                                        <RadzenDataGridColumn TItem="DocumentoSanitarioOficialDto" Property="Tipo" Title="Tipo" />
+                                        <RadzenDataGridColumn TItem="DocumentoSanitarioOficialDto" Property="NumeroDocumento" Title="Número" />
+                                        <RadzenDataGridColumn TItem="DocumentoSanitarioOficialDto" Property="LaboratorioOrgaoEmissor" Title="Emissor" />
+                                        <RadzenDataGridColumn TItem="DocumentoSanitarioOficialDto" Property="Resultado" Title="Resultado" />
+                                        <RadzenDataGridColumn TItem="DocumentoSanitarioOficialDto" Title="Validade">
+                                            <Template Context="d">
+                                                @(d.DataValidade?.ToString("dd/MM/yyyy") ?? "Sem validade") (@d.StatusValidade)
+                                            </Template>
+                                        </RadzenDataGridColumn>
+                                        <RadzenDataGridColumn TItem="DocumentoSanitarioOficialDto" Title="Ações" Width="120px">
+                                            <Template Context="d">
+                                                <RadzenButton Icon="download" ButtonStyle="ButtonStyle.Info" Variant="Variant.Text" Size="ButtonSize.Small"
+                                                              Click="@(() => BaixarDocumentoAsync(d))" />
+                                                <RadzenButton Icon="delete" ButtonStyle="ButtonStyle.Danger" Variant="Variant.Text" Size="ButtonSize.Small"
+                                                              Click="@(() => ExcluirDocumentoAsync(d.Id))" />
+                                            </Template>
+                                        </RadzenDataGridColumn>
+                                    </Columns>
+                                </RadzenDataGrid>
+                            }
+                        </RadzenCard>
+                    </RadzenStack>
+                </RadzenTabsItem>
+
+                <RadzenTabsItem Text="Genealogia & Cria" Icon="account_tree">
+                    <RadzenStack Gap="1rem" class="rz-mt-2">
+                        @if (_pedigree is not null)
+                        {
+                            <RadzenCard>
+                                <RadzenText TextStyle="TextStyle.H6">Árvore Genealógica (Pedigree)</RadzenText>
+                                <div class="rz-mt-2" style="display: grid; gap: 0.75rem;">
+                                    @RenderizarNoPedigree(_pedigree.Raiz, "Animal")
+                                </div>
+                            </RadzenCard>
+
+                            <RadzenCard>
+                                <RadzenText TextStyle="TextStyle.H6">Prole / Desempenho de Crias (@_pedigree.Prole.Count)</RadzenText>
+                                @if (_pedigree.Prole.Count == 0)
+                                {
+                                    <p style="color: var(--vet-on-surface-variant);">Nenhuma cria vinculada a este animal.</p>
+                                }
+                                else
+                                {
+                                    <RadzenDataGrid Data="@_pedigree.Prole" TItem="ProleResumoDto" AllowPaging="false">
+                                        <Columns>
+                                            <RadzenDataGridColumn TItem="ProleResumoDto" Property="Nome" Title="Cria" />
+                                            <RadzenDataGridColumn TItem="ProleResumoDto" Title="Nascimento">
+                                                <Template Context="p">
+                                                    @(p.DataNascimento?.ToString("dd/MM/yyyy") ?? "—")
+                                                    @(p.PesoNascimentoKg.HasValue ? $" ({p.PesoNascimentoKg:0.##} kg)" : string.Empty)
+                                                </Template>
+                                            </RadzenDataGridColumn>
+                                            <RadzenDataGridColumn TItem="ProleResumoDto" Title="Desmama">
+                                                <Template Context="p">
+                                                    @(p.DataDesmama?.ToString("dd/MM/yyyy") ?? "—")
+                                                    @(p.PesoDesmamaKg.HasValue ? $" ({p.PesoDesmamaKg:0.##} kg)" : string.Empty)
+                                                </Template>
+                                            </RadzenDataGridColumn>
+                                            <RadzenDataGridColumn TItem="ProleResumoDto" Title="Ganho / GMD">
+                                                <Template Context="p">
+                                                    @(p.GanhoNascimentoDesmamaKg.HasValue ? $"+{p.GanhoNascimentoDesmamaKg:0.##} kg" : "—")
+                                                    @(p.GmdNascimentoDesmamaKgDia.HasValue ? $" ({p.GmdNascimentoDesmamaKgDia:0.###} kg/dia)" : string.Empty)
+                                                </Template>
+                                            </RadzenDataGridColumn>
+                                        </Columns>
+                                    </RadzenDataGrid>
+                                }
+                            </RadzenCard>
+                        }
+                    </RadzenStack>
+                </RadzenTabsItem>
+            </Tabs>
+        </RadzenTabs>
+    }
+</div>
+
+@code {
+    /// <summary>
+    /// Identificador único do animal exibido na ficha completa.
+    /// </summary>
+    [Parameter]
+    public Guid AnimalId { get; set; }
+
+    private AnimalDto? _animal;
+    private List<IdentificadorAnimalDto> _identificadores = [];
+    private List<DocumentoSanitarioOficialDto> _documentos = [];
+    private ResumoGtaAnimalDto? _resumoGta;
+    private PedigreeAnimalDto? _pedigree;
+    private string? _qrSvg;
+    private bool _carregando = true;
+    private bool _salvandoIdentificador;
+    private bool _baixandoQr;
+    private bool _enviandoDocumento;
+
+    private TipoIdentificadorFisico _novoTipoIdentificador = TipoIdentificadorFisico.BrincoVisual;
+    private string _novoCodigoIdentificador = string.Empty;
+
+    private TipoDocumentoSanitarioOficial _docTipo = TipoDocumentoSanitarioOficial.ExameAie;
+    private string _docNumero = string.Empty;
+    private string _docEmissor = string.Empty;
+    private DateTime? _docEmissao = DateTime.Today;
+    private DateTime? _docValidade;
+    private ResultadoExameOficial _docResultado = ResultadoExameOficial.Negativo;
+    private byte[]? _arquivoSelecionadoBytes;
+    private string? _arquivoSelecionadoNome;
+    private string? _arquivoSelecionadoContentType;
+
+    private readonly List<OpcaoEnum<TipoIdentificadorFisico>> _tiposIdentificador =
+    [
+        new("Brinco Visual", TipoIdentificadorFisico.BrincoVisual),
+        new("Chip RFID", TipoIdentificadorFisico.ChipRfid),
+        new("Marca a Ferro", TipoIdentificadorFisico.MarcaFerro),
+        new("Tatuagem", TipoIdentificadorFisico.Tatuagem),
+        new("Registro Genealógico", TipoIdentificadorFisico.RegistroGenealogico)
+    ];
+
+    private readonly List<OpcaoEnum<TipoDocumentoSanitarioOficial>> _tiposDocumento =
+    [
+        new("Exame AIE", TipoDocumentoSanitarioOficial.ExameAie),
+        new("Exame Mormo", TipoDocumentoSanitarioOficial.ExameMormo),
+        new("Certificado de Vacinação", TipoDocumentoSanitarioOficial.CertificadoVacinacao),
+        new("GTA", TipoDocumentoSanitarioOficial.Gta),
+        new("Outro", TipoDocumentoSanitarioOficial.Outro)
+    ];
+
+    private readonly List<OpcaoEnum<ResultadoExameOficial>> _resultadosExame =
+    [
+        new("Negativo", ResultadoExameOficial.Negativo),
+        new("Positivo", ResultadoExameOficial.Positivo),
+        new("Não Aplicável", ResultadoExameOficial.NaoAplicavel)
+    ];
+
+    /// <inheritdoc />
+    protected override async Task OnParametersSetAsync()
+    {
+        await CarregarDadosAsync();
+    }
+
+    private async Task CarregarDadosAsync()
+    {
+        _carregando = true;
+        var animalRes = await AnimaisApiClient.ObterPorIdAsync(AnimalId);
+        if (animalRes.IsFailure)
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Erro ao carregar animal", animalRes.Error.Message);
+            _carregando = false;
+            return;
+        }
+
+        _animal = animalRes.Value;
+
+        var urlQr = $"{NavigationManager.BaseUri.TrimEnd('/')}/a/{AnimalId:D}";
+        var svgRes = VetApp.Shared.QrCode.QrCodeSvgGenerator.GerarSvg(urlQr);
+        if (svgRes.IsSuccess)
+        {
+            _qrSvg = svgRes.Value;
+        }
+
+        var idTask = AnimaisApiClient.ListarIdentificadoresAsync(AnimalId);
+        var docTask = AnimaisApiClient.ListarDocumentosOficiaisAsync(AnimalId);
+        var gtaTask = AnimaisApiClient.ObterResumoGtaAsync(AnimalId);
+        var pedTask = AnimaisApiClient.ObterPedigreeAsync(AnimalId, 3);
+
+        await Task.WhenAll(idTask, docTask, gtaTask, pedTask);
+
+        if (idTask.Result.IsSuccess) _identificadores = idTask.Result.Value.ToList();
+        if (docTask.Result.IsSuccess) _documentos = docTask.Result.Value.ToList();
+        if (gtaTask.Result.IsSuccess) _resumoGta = gtaTask.Result.Value;
+        if (pedTask.Result.IsSuccess) _pedigree = pedTask.Result.Value;
+
+        _carregando = false;
+    }
+
+    private async Task AdicionarIdentificadorAsync()
+    {
+        _salvandoIdentificador = true;
+        try
+        {
+            var res = await AnimaisApiClient.AdicionarIdentificadorAsync(
+                AnimalId,
+                new CriarIdentificadorAnimalRequest(_novoTipoIdentificador, _novoCodigoIdentificador));
+
+            if (res.IsSuccess)
+            {
+                _novoCodigoIdentificador = string.Empty;
+                NotificationService.Notify(NotificationSeverity.Success, "Identificador vinculado", "Código registrado com sucesso.");
+                await CarregarDadosAsync();
+            }
+            else
+            {
+                NotificationService.Notify(NotificationSeverity.Error, "Erro", res.Error.Message);
+            }
+        }
+        finally
+        {
+            _salvandoIdentificador = false;
+        }
+    }
+
+    private async Task InativarIdentificadorAsync(Guid identificadorId)
+    {
+        var res = await AnimaisApiClient.InativarIdentificadorAsync(AnimalId, identificadorId);
+        if (res.IsSuccess)
+        {
+            NotificationService.Notify(NotificationSeverity.Info, "Removido", "Identificador inativado.");
+            await CarregarDadosAsync();
+        }
+        else
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Erro", res.Error.Message);
+        }
+    }
+
+    private async Task BaixarEtiquetaQrPdfAsync()
+    {
+        _baixandoQr = true;
+        try
+        {
+            var res = await AnimaisApiClient.BaixarEtiquetaQrCodeAsync(AnimalId, NavigationManager.BaseUri.TrimEnd('/'), "pdf");
+            if (res.IsSuccess)
+            {
+                await JSRuntime.InvokeAsync<string>(
+                    "vetAppOffline.baixarOuCompartilharPdf",
+                    res.Value.Conteudo,
+                    res.Value.NomeArquivo,
+                    $"Etiqueta QR — {_animal?.Nome}");
+            }
+            else
+            {
+                NotificationService.Notify(NotificationSeverity.Error, "Erro ao gerar etiqueta", res.Error.Message);
+            }
+        }
+        finally
+        {
+            _baixandoQr = false;
+        }
+    }
+
+    private async Task AoSelecionarArquivoDocumentoAsync(InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+        await using var stream = file.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024);
+        using var ms = new MemoryStream();
+        await stream.CopyToAsync(ms);
+        _arquivoSelecionadoBytes = ms.ToArray();
+        _arquivoSelecionadoNome = file.Name;
+        _arquivoSelecionadoContentType = string.IsNullOrWhiteSpace(file.ContentType) ? "application/pdf" : file.ContentType;
+    }
+
+    private async Task AnexarDocumentoAsync()
+    {
+        if (_arquivoSelecionadoBytes is null || string.IsNullOrWhiteSpace(_arquivoSelecionadoNome) || !_docEmissao.HasValue)
+        {
+            NotificationService.Notify(NotificationSeverity.Warning, "Campos obrigatórios", "Selecione um arquivo e preencha os dados do documento.");
+            return;
+        }
+
+        _enviandoDocumento = true;
+        try
+        {
+            var req = new CriarDocumentoSanitarioOficialRequest(
+                _docTipo,
+                _docNumero,
+                _docEmissor,
+                DateOnly.FromDateTime(_docEmissao.Value),
+                _docValidade.HasValue ? DateOnly.FromDateTime(_docValidade.Value) : null,
+                _docResultado);
+
+            var res = await AnimaisApiClient.AnexarDocumentoOficialAsync(
+                AnimalId,
+                req,
+                _arquivoSelecionadoBytes,
+                _arquivoSelecionadoNome,
+                _arquivoSelecionadoContentType ?? "application/pdf");
+
+            if (res.IsSuccess)
+            {
+                _docNumero = string.Empty;
+                _docEmissor = string.Empty;
+                _arquivoSelecionadoBytes = null;
+                _arquivoSelecionadoNome = null;
+                NotificationService.Notify(NotificationSeverity.Success, "Documento anexado", "Arquivo salvo com segurança.");
+                await CarregarDadosAsync();
+            }
+            else
+            {
+                NotificationService.Notify(NotificationSeverity.Error, "Erro no envio", res.Error.Message);
+            }
+        }
+        finally
+        {
+            _enviandoDocumento = false;
+        }
+    }
+
+    private async Task BaixarDocumentoAsync(DocumentoSanitarioOficialDto doc)
+    {
+        var res = await AnimaisApiClient.BaixarDocumentoOficialAsync(AnimalId, doc.Id);
+        if (res.IsSuccess)
+        {
+            await JSRuntime.InvokeAsync<string>(
+                "vetAppOffline.baixarOuCompartilharPdf",
+                res.Value.Conteudo,
+                res.Value.NomeArquivo,
+                $"{doc.Tipo} — {doc.NumeroDocumento}");
+        }
+        else
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Erro no download", res.Error.Message);
+        }
+    }
+
+    private async Task ExcluirDocumentoAsync(Guid documentoId)
+    {
+        var res = await AnimaisApiClient.ExcluirDocumentoOficialAsync(AnimalId, documentoId);
+        if (res.IsSuccess)
+        {
+            NotificationService.Notify(NotificationSeverity.Info, "Documento excluído", "Registro removido.");
+            await CarregarDadosAsync();
+        }
+        else
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Erro", res.Error.Message);
+        }
+    }
+
+    private RenderFragment RenderizarNoPedigree(NoPedigreeDto no, string rotulo) => builder =>
+    {
+        builder.OpenElement(0, "div");
+        builder.AddAttribute(1, "style", "border-left: 3px solid var(--vet-primary); padding-left: 0.75rem; margin-left: 0.5rem;");
+        builder.OpenElement(2, "div");
+        builder.AddContent(3, $"{rotulo}: ");
+        builder.OpenElement(4, "strong");
+        builder.AddContent(5, no.Nome);
+        builder.CloseElement();
+        if (!string.IsNullOrWhiteSpace(no.LinhagemGenetica))
+        {
+            builder.AddContent(6, $" ({no.LinhagemGenetica})");
+        }
+        if (!string.IsNullOrWhiteSpace(no.BrincoPrincipal))
+        {
+            builder.AddContent(7, $" • ID: {no.BrincoPrincipal}");
+        }
+        builder.CloseElement();
+
+        if (no.Pai is not null)
+        {
+            builder.AddContent(8, RenderizarNoPedigree(no.Pai, "Pai"));
+        }
+
+        if (no.Mae is not null)
+        {
+            builder.AddContent(9, RenderizarNoPedigree(no.Mae, "Mãe"));
+        }
+
+        builder.CloseElement();
+    };
+
+    private sealed record OpcaoEnum<T>(string Rotulo, T Valor);
+}

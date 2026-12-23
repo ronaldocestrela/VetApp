@@ -110,11 +110,11 @@ public sealed record ConcederAcessoDiretoRequest(
 /// <summary>
 /// Requisição do médico veterinário para abrir uma solicitação rápida de acesso junto a um proprietário.
 /// </summary>
-/// <param name="IdentificadorProprietario">E-mail ou telefone do proprietário cadastrado no VetApp.</param>
+/// <param name="IdentificadorProprietario">E-mail ou telefone do proprietário cadastrado no VetApp; opcional quando <paramref name="AnimalId"/> for informado (ex.: leitura de QR Code individual).</param>
 /// <param name="AnimalId">Identificador opcional de um animal específico; quando nulo, o proprietário escolherá os animais na aprovação.</param>
 /// <param name="NivelSolicitado">Nível de permissão solicitado pelo veterinário.</param>
 public sealed record CriarSolicitacaoAcessoRequest(
-    string IdentificadorProprietario,
+    string? IdentificadorProprietario = null,
     Guid? AnimalId = null,
     NivelPermissaoAcesso NivelSolicitado = NivelPermissaoAcesso.EdicaoTotal);
 

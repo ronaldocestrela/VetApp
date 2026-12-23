@@ -13,6 +13,15 @@ namespace VetApp.Shared.Contracts.Animais;
 /// <param name="PesoKg">Peso aproximado em quilogramas (opcional, maior que zero).</param>
 /// <param name="Alimentacao">Descrição da dieta/alimentação do animal (opcional, máximo de 300 caracteres).</param>
 /// <param name="AmbienteVive">Descrição do ambiente em que o animal vive (opcional, máximo de 300 caracteres).</param>
+/// <param name="PaiId">Identificador opcional do pai cadastrado no sistema.</param>
+/// <param name="MaeId">Identificador opcional da mãe cadastrada no sistema.</param>
+/// <param name="NomePaiExterno">Nome do pai externo quando não cadastrado no sistema (máximo de 120 caracteres).</param>
+/// <param name="NomeMaeExterno">Nome da mãe externa quando não cadastrada no sistema (máximo de 120 caracteres).</param>
+/// <param name="LinhagemGenetica">Descrição da linhagem genética ou registro de sangue (máximo de 150 caracteres).</param>
+/// <param name="PesoNascimentoKg">Peso ao nascimento em quilogramas (opcional, maior que zero).</param>
+/// <param name="DataNascimento">Data de nascimento do animal (opcional).</param>
+/// <param name="PesoDesmamaKg">Peso à desmama em quilogramas (opcional, maior que zero).</param>
+/// <param name="DataDesmama">Data da desmama do animal (opcional).</param>
 public sealed record CriarAnimalRequest(
     string Nome,
     EspecieAnimal Especie,
@@ -21,7 +30,16 @@ public sealed record CriarAnimalRequest(
     decimal? TamanhoCm,
     decimal? PesoKg,
     string? Alimentacao,
-    string? AmbienteVive);
+    string? AmbienteVive,
+    Guid? PaiId = null,
+    Guid? MaeId = null,
+    string? NomePaiExterno = null,
+    string? NomeMaeExterno = null,
+    string? LinhagemGenetica = null,
+    decimal? PesoNascimentoKg = null,
+    DateOnly? DataNascimento = null,
+    decimal? PesoDesmamaKg = null,
+    DateOnly? DataDesmama = null);
 
 /// <summary>
 /// Requisição para cadastro de um novo animal pelo médico veterinário vinculado a um proprietário pré-cadastrado (pendente).
@@ -36,6 +54,15 @@ public sealed record CriarAnimalRequest(
 /// <param name="AmbienteVive">Descrição do ambiente em que o animal vive (opcional, máximo de 300 caracteres).</param>
 /// <param name="ProprietarioId">Identificador de um proprietário pendente já pré-cadastrado anteriormente (opcional se <paramref name="Proprietario"/> for informado).</param>
 /// <param name="Proprietario">Dados do proprietário para pré-cadastro ou reutilização de vínculo pendente (opcional se <paramref name="ProprietarioId"/> for informado).</param>
+/// <param name="PaiId">Identificador opcional do pai cadastrado no sistema.</param>
+/// <param name="MaeId">Identificador opcional da mãe cadastrada no sistema.</param>
+/// <param name="NomePaiExterno">Nome do pai externo quando não cadastrado no sistema (máximo de 120 caracteres).</param>
+/// <param name="NomeMaeExterno">Nome da mãe externa quando não cadastrada no sistema (máximo de 120 caracteres).</param>
+/// <param name="LinhagemGenetica">Descrição da linhagem genética ou registro de sangue (máximo de 150 caracteres).</param>
+/// <param name="PesoNascimentoKg">Peso ao nascimento em quilogramas (opcional, maior que zero).</param>
+/// <param name="DataNascimento">Data de nascimento do animal (opcional).</param>
+/// <param name="PesoDesmamaKg">Peso à desmama em quilogramas (opcional, maior que zero).</param>
+/// <param name="DataDesmama">Data da desmama do animal (opcional).</param>
 public sealed record CriarAnimalPeloVeterinarioRequest(
     string Nome,
     EspecieAnimal Especie,
@@ -46,7 +73,16 @@ public sealed record CriarAnimalPeloVeterinarioRequest(
     string? Alimentacao,
     string? AmbienteVive,
     Guid? ProprietarioId = null,
-    ProprietarioPendenteRequest? Proprietario = null);
+    ProprietarioPendenteRequest? Proprietario = null,
+    Guid? PaiId = null,
+    Guid? MaeId = null,
+    string? NomePaiExterno = null,
+    string? NomeMaeExterno = null,
+    string? LinhagemGenetica = null,
+    decimal? PesoNascimentoKg = null,
+    DateOnly? DataNascimento = null,
+    decimal? PesoDesmamaKg = null,
+    DateOnly? DataDesmama = null);
 
 /// <summary>
 /// Requisição para atualização dos dados cadastrais de um animal existente.
@@ -59,6 +95,15 @@ public sealed record CriarAnimalPeloVeterinarioRequest(
 /// <param name="PesoKg">Peso aproximado em quilogramas (opcional, maior que zero).</param>
 /// <param name="Alimentacao">Descrição da dieta/alimentação do animal (opcional, máximo de 300 caracteres).</param>
 /// <param name="AmbienteVive">Descrição do ambiente em que o animal vive (opcional, máximo de 300 caracteres).</param>
+/// <param name="PaiId">Identificador opcional do pai cadastrado no sistema.</param>
+/// <param name="MaeId">Identificador opcional da mãe cadastrada no sistema.</param>
+/// <param name="NomePaiExterno">Nome do pai externo quando não cadastrado no sistema (máximo de 120 caracteres).</param>
+/// <param name="NomeMaeExterno">Nome da mãe externa quando não cadastrada no sistema (máximo de 120 caracteres).</param>
+/// <param name="LinhagemGenetica">Descrição da linhagem genética ou registro de sangue (máximo de 150 caracteres).</param>
+/// <param name="PesoNascimentoKg">Peso ao nascimento em quilogramas (opcional, maior que zero).</param>
+/// <param name="DataNascimento">Data de nascimento do animal (opcional).</param>
+/// <param name="PesoDesmamaKg">Peso à desmama em quilogramas (opcional, maior que zero).</param>
+/// <param name="DataDesmama">Data da desmama do animal (opcional).</param>
 public sealed record AtualizarAnimalRequest(
     string Nome,
     EspecieAnimal Especie,
@@ -67,7 +112,16 @@ public sealed record AtualizarAnimalRequest(
     decimal? TamanhoCm,
     decimal? PesoKg,
     string? Alimentacao,
-    string? AmbienteVive);
+    string? AmbienteVive,
+    Guid? PaiId = null,
+    Guid? MaeId = null,
+    string? NomePaiExterno = null,
+    string? NomeMaeExterno = null,
+    string? LinhagemGenetica = null,
+    decimal? PesoNascimentoKg = null,
+    DateOnly? DataNascimento = null,
+    decimal? PesoDesmamaKg = null,
+    DateOnly? DataDesmama = null);
 
 /// <summary>
 /// Representação completa de um animal cadastrado no VetApp.
@@ -87,6 +141,15 @@ public sealed record AtualizarAnimalRequest(
 /// <param name="DataAtualizacaoUtc">Data e hora UTC da última atualização.</param>
 /// <param name="CadastradoPorVeterinarioId">Identificador do médico veterinário que cadastrou o animal em nome de um proprietário pendente, quando aplicável.</param>
 /// <param name="ProprietarioCadastroPendente">Indica se o proprietário vinculado ainda não ativou sua conta no VetApp.</param>
+/// <param name="PaiId">Identificador do pai cadastrado no sistema, quando vinculado.</param>
+/// <param name="MaeId">Identificador da mãe cadastrada no sistema, quando vinculada.</param>
+/// <param name="NomePaiExterno">Nome do pai externo, quando informado.</param>
+/// <param name="NomeMaeExterno">Nome da mãe externa, quando informada.</param>
+/// <param name="LinhagemGenetica">Linhagem genética registrada, quando informada.</param>
+/// <param name="PesoNascimentoKg">Peso ao nascimento em quilogramas, quando informado.</param>
+/// <param name="DataNascimento">Data de nascimento do animal, quando informada.</param>
+/// <param name="PesoDesmamaKg">Peso à desmama em quilogramas, quando informado.</param>
+/// <param name="DataDesmama">Data da desmama do animal, quando informada.</param>
 public sealed record AnimalDto(
     Guid Id,
     Guid ProprietarioId,
@@ -102,7 +165,16 @@ public sealed record AnimalDto(
     DateTime DataCadastroUtc,
     DateTime DataAtualizacaoUtc,
     Guid? CadastradoPorVeterinarioId = null,
-    bool ProprietarioCadastroPendente = false);
+    bool ProprietarioCadastroPendente = false,
+    Guid? PaiId = null,
+    Guid? MaeId = null,
+    string? NomePaiExterno = null,
+    string? NomeMaeExterno = null,
+    string? LinhagemGenetica = null,
+    decimal? PesoNascimentoKg = null,
+    DateOnly? DataNascimento = null,
+    decimal? PesoDesmamaKg = null,
+    DateOnly? DataDesmama = null);
 
 /// <summary>
 /// Metadados resumidos de um animal expostos via contrato inter-módulos (<c>IAnimaisModuleApi</c>).

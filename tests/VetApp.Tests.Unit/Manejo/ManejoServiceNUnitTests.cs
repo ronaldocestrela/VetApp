@@ -247,6 +247,13 @@ public sealed class ManejoServiceNUnitTests
 
             return Task.FromResult(Result.Success(count));
         }
+
+        public Task<Result> VincularFiliacaoCriaAsync(
+            Guid animalCriaId,
+            Guid maeId,
+            Guid? paiId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success());
     }
 
     private sealed class FakeAcessoModuleApi : IAcessoModuleApi
@@ -321,5 +328,10 @@ public sealed class ManejoServiceNUnitTests
                 .ToList();
             return Task.FromResult(Result.Success(dtos));
         }
+
+        public Task<Result<IReadOnlyList<RegistroVacinaDto>>> ListarVacinasVigentesAsync(
+            Guid animalId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success<IReadOnlyList<RegistroVacinaDto>>([]));
     }
 }

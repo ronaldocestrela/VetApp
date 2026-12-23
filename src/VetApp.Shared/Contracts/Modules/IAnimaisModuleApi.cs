@@ -48,4 +48,19 @@ public interface IAnimaisModuleApi
     Task<Result<int>> AtualizarPesosEmLoteAsync(
         IReadOnlyDictionary<Guid, decimal> pesosPorAnimalId,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Vincula automaticamente a filiação (<c>MaeId</c> e opcionalmente <c>PaiId</c>) de uma cria cadastrada
+    /// ao registrar um evento de parto no módulo de Reprodução, respeitando a integridade genealógica.
+    /// </summary>
+    /// <param name="animalCriaId">Identificador único da cria cadastrada.</param>
+    /// <param name="maeId">Identificador único da fêmea (mãe).</param>
+    /// <param name="paiId">Identificador opcional do reprodutor (pai).</param>
+    /// <param name="cancellationToken">Token de cancelamento da operação.</param>
+    /// <returns><see cref="Result"/> indicando sucesso ou falha de validação/não encontrado.</returns>
+    Task<Result> VincularFiliacaoCriaAsync(
+        Guid animalCriaId,
+        Guid maeId,
+        Guid? paiId,
+        CancellationToken cancellationToken = default);
 }

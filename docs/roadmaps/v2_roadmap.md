@@ -176,55 +176,55 @@ Este documento especifica em profundidade cada fase, tarefa macro e subtarefa pa
 *Objetivo: Equipar o VetApp com rastreabilidade física (brincos/RFID/QR Code), exames oficiais para trânsito (Mormo/AIE/GTA), pedigree/desempenho de cria e o novo módulo `Reproducao`.*
 
 ### 4.1. Identificadores Físicos e QR Code Individual (`Animais` — Schema `animais`)
-* [ ] **4.1.1. Entidade `IdentificadorAnimal`**
+* [x] **4.1.1. Entidade `IdentificadorAnimal`**
   * **Especificação:**
     * **Enum `TipoIdentificadorFisico`:** `BrincoVisual = 1`, `ChipRfid = 2`, `MarcaFerro = 3`, `Tatuagem = 4`, `RegistroGenealogico = 5`.
     * **Entidade:** `Id`, `AnimalId`, `Tipo` (`TipoIdentificadorFisico`), `Codigo` (obrigatório, max 80), `Ativo` (`bool`), `DataVinculoUtc`.
     * Índice único por `(ProprietarioId/AnimalId, Tipo, Codigo)` para códigos ativos e suporte a busca de animal pelo número do brinco/chip RFID.
-* [ ] **4.1.2. QR Code Individual (Baia / Brinco)**
+* [x] **4.1.2. QR Code Individual (Baia / Brinco)**
   * **Especificação:** Rota dedicada `/a/{animalId:guid}` no `VetApp.Client` + endpoint de geração de etiqueta imprimível em PDF/PNG com QR Code, nome e brinco do animal (`GET /api/v1/animais/{id}/qrcode`).
   * **Regra de Segurança (Obrigatória):**
     * Usuário não autenticado → redireciona para `/login?returnUrl=/a/{animalId}`.
     * Proprietário do animal ou Veterinário com acesso ativo → abre diretamente a ficha completa do animal.
     * Veterinário autenticado **sem** acesso → exibe tela restrita apenas com opção de disparar **Solicitação Rápida de Acesso** ao proprietário.
     * Outro proprietário sem relação → retorna estado de acesso negado (`403`).
-* [ ] **4.1.3. Testes (TDD)**
+* [x] **4.1.3. Testes (TDD)**
   * Cadastro e busca por múltiplos identificadores físicos; validação rigorosa dos 4 cenários de segurança do QR Code individual.
 
 ### 4.2. Documentação Sanitária Oficial — Exames (Mormo, AIE) e GTA (`Animais` + MinIO)
-* [ ] **4.2.1. Entidade `DocumentoSanitarioOficial`**
+* [x] **4.2.1. Entidade `DocumentoSanitarioOficial`**
   * **Especificação:** `Id`, `AnimalId`, `Tipo`: `ExameMormo | ExameAie | CertificadoVacinacao | Gta | Outro`, `NumeroDocumento` (max 80), `LaboratorioOrgaoEmissor` (max 150), `DataEmissao` (`DateOnly`), `DataValidade` (`DateOnly?`), `Resultado`: `Negativo | Positivo | NaoAplicavel`, `ArquivoStorageKey` (MinIO), `NomeArquivoOriginal`, `ContentType`, `RegistradoPorUserId`.
-* [ ] **4.2.2. Upload Seguro e Checklist para GTA**
+* [x] **4.2.2. Upload Seguro e Checklist para GTA**
   * **Endpoints (`/api/v1/animais/{animalId}/documentos-oficiais`):** Upload (foto/PDF via `IFileStorageService` no MinIO), listagem com status (`Valido | Vencendo | Vencido`), download autenticado e exclusão.
   * **Resumo para GTA (`GET /api/v1/animais/{animalId}/resumo-gta`):** Consolida dados do proprietário, propriedade, identificadores físicos, exames obrigatórios válidos (ex.: AIE e Mormo para equinos) e vacinas vigentes em tela/exportação pronta para preenchimento da Guia de Trânsito Animal.
-* [ ] **4.2.3. Testes (TDD)**
+* [x] **4.2.3. Testes (TDD)**
   * Upload/download via mock de `IFileStorageService`, cálculo de validade de exames (AIE/Mormo vencidos sinalizados como pendência no resumo GTA).
 
 ### 4.3. Novo Módulo `Reproducao` (Schema `reproducao`)
-* [ ] **4.3.1. Setup do Projeto `src/Modules/VetApp.Modules.Reproducao`**
+* [x] **4.3.1. Setup do Projeto `src/Modules/VetApp.Modules.Reproducao`**
   * **Especificação:** Criar `ReproducaoDbContext` (schema `reproducao`), DI extension `AddReproducaoModule()`, contrato `IReproducaoModuleApi` e migrations iniciais.
-* [ ] **4.3.2. Modelagem do Ciclo Reprodutivo**
+* [x] **4.3.2. Modelagem do Ciclo Reprodutivo**
   * **Enum `TipoEventoReprodutivo`:** `CoberturaNatural = 1`, `InseminacaoArtificial = 2`, `DiagnosticoGestacao = 3`, `Parto = 4`, `Aborto = 5`.
   * **Enum `ResultadoGestacao`:** `Positivo = 1`, `Negativo = 2`, `Inconclusivo = 3`.
   * **Entidade `EventoReprodutivo`:** `Id`, `AnimalFemeaId`, `AnimalReprodutorId?` (opcional se cadastrado no sistema), `NomeSemenOuReprodutorExterno` (max 150), `Tipo` (`TipoEventoReprodutivo`), `DataEvento` (`DateOnly`), `MetodoDiagnostico` (ex.: Ultrassom, Palpação), `ResultadoGestacao` (`ResultadoGestacao?`), `DataPrevistaParto` (`DateOnly?`), `Observacoes`, `RegistradoPorUserId`.
   * **Regra de negócio:** Calcular `DataPrevistaParto` automaticamente a partir da cobertura/IA conforme a espécie (ex.: Bovino ~285 dias, Equino ~340 dias, Caprino ~150 dias), permitindo ajuste após ultrassom.
-* [ ] **4.3.3. Endpoints e Interface (`/animais/{id}/reproducao`)**
+* [x] **4.3.3. Endpoints e Interface (`/animais/{id}/reproducao`)**
   * `POST /api/v1/reproducao/eventos`, `GET /api/v1/reproducao/animal/{animalId}`, `GET /api/v1/reproducao/partos-previstos` (agenda de partos próximos do rebanho).
   * **UI (Radzen Blazor):** Linha do tempo reprodutiva na ficha da fêmea e painel de alertas de partos previstos.
-* [ ] **4.3.4. Testes (TDD)**
+* [x] **4.3.4. Testes (TDD)**
   * Cálculo automático de previsão de parto por espécie, validação de acesso (proprietário ou vet com `EdicaoTotal`) e vínculo de cria ao registrar parto.
 
 ### 4.4. Árvore Genealógica (Pedigree) e Desempenho da Cria (`Animais` — Schema `animais`)
-* [ ] **4.4.1. Genealogia e Dados de Cria em `Animal`**
+* [x] **4.4.1. Genealogia e Dados de Cria em `Animal`**
   * **Especificação:** Adicionar em `Animal`: `PaiId` (`Guid?`, FK auto-referenciada opcional), `MaeId` (`Guid?`, FK auto-referenciada opcional), `NomePaiExterno` (max 120), `NomeMaeExterno` (max 120), `LinhagemGenetica` (max 150), `PesoNascimentoKg` (`decimal?`), `DataNascimento` (`DateOnly?`), `PesoDesmamaKg` (`decimal?`), `DataDesmama` (`DateOnly?`).
   * **Regras de negócio:** Impedir ciclos na árvore genealógica (um animal não pode ser pai/mãe de si mesmo nem de seus ancestrais).
-* [ ] **4.4.2. Endpoint e Visualização de Pedigree + Prole**
+* [x] **4.4.2. Endpoint e Visualização de Pedigree + Prole**
   * `GET /api/v1/animais/{id}/pedigree?profundidade=3` → Retorna árvore recursiva (pais, avós, bisavós) e lista de filhos/prole com resumo de peso ao nascimento e peso à desmama.
   * **UI (Radzen Blazor):** Aba "Genealogia & Cria" exibindo a árvore genealógica visual (`RadzenTree` / cards hierárquicos) e tabela de desempenho da prole.
-* [ ] **4.4.3. Testes (TDD)**
+* [x] **4.4.3. Testes (TDD)**
   * Bloqueio de referência circular em `PaiId`/`MaeId`, recuperação multi-geracional do pedigree e cálculo de ganho nascimento → desmama.
-* [ ] **4.4.4. ADR da Fase 4 (`docs/adr/`)**
-  * `0014-modulo-reproducao-pedigree-e-rastreabilidade.md`
+* [x] **4.4.4. ADR da Fase 4 (`docs/adr/`)**
+  * `0015-modulo-reproducao-pedigree-e-rastreabilidade.md` (sequência após `0014-catalogo-hibrido-principios-ativos-antiparasitarios.md`)
 
 ---
 

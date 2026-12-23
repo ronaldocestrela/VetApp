@@ -1,0 +1,217 @@
+@page "/animais/{AnimalId:guid}/reproducao"
+@attribute [Authorize(Roles = $"{VetAppRoles.Proprietario},{VetAppRoles.Veterinario}")]
+@inject AnimaisApiClient AnimaisApiClient
+@inject IReproducaoApiClient ReproducaoApiClient
+@inject NavigationManager NavigationManager
+@inject NotificationService NotificationService
+
+<PageTitle>Reprodução — VetPorte</PageTitle>
+
+<div class="vet-page-stack">
+    <div class="vet-page-header">
+        <div style="display: flex; align-items: center; gap: 0.75rem;">
+            <RadzenButton Icon="arrow_back" ButtonStyle="ButtonStyle.Light" Size="ButtonSize.Small"
+                          Click="@(() => NavigationManager.NavigateTo($"/animais/{AnimalId}/ficha"))" />
+            <div>
+                <h1 class="vet-page-title">Histórico Reprodutivo</h1>
+                <p class="vet-page-subtitle" style="margin: 0;">@(_animal?.Nome ?? "Carregando...")</p>
+            </div>
+        </div>
+    </div>
+
+    <RadzenCard>
+        <RadzenText TextStyle="TextStyle.H6">Registrar Evento Reprodutivo</RadzenText>
+        <RadzenRow Gap="0.75rem" class="rz-mt-2">
+            <RadzenColumn Size="12" SizeMD="4">
+                <RadzenFormField Text="Tipo de Evento *" Variant="Variant.Outlined" Style="width: 100%;">
+                    <RadzenDropDown @bind-Value="_tipo" Data="@_tiposEvento" TextProperty="Rotulo" ValueProperty="Valor" Style="width: 100%;" />
+                </RadzenFormField>
+            </RadzenColumn>
+            <RadzenColumn Size="12" SizeMD="4">
+                <RadzenFormField Text="Data do Evento *" Variant="Variant.Outlined" Style="width: 100%;">
+                    <RadzenDatePicker @bind-Value="_dataEvento" DateFormat="dd/MM/yyyy" Style="width: 100%;" />
+                </RadzenFormField>
+            </RadzenColumn>
+            <RadzenColumn Size="12" SizeMD="4">
+                <RadzenFormField Text="Sêmen / Reprodutor Externo" Variant="Variant.Outlined" Style="width: 100%;">
+                    <RadzenTextBox @bind-Value="_nomeSemen" MaxLength="150" Style="width: 100%;" />
+                </RadzenFormField>
+            </RadzenColumn>
+
+            @if (_tipo == TipoEventoReprodutivo.DiagnosticoGestacao)
+            {
+                <RadzenColumn Size="12" SizeMD="4">
+                    <RadzenFormField Text="Resultado da Gestação *" Variant="Variant.Outlined" Style="width: 100%;">
+                        <RadzenDropDown @bind-Value="_resultadoGestacao" Data="@_resultadosGestacao" TextProperty="Rotulo" ValueProperty="Valor" Style="width: 100%;" />
+                    </RadzenFormField>
+                </RadzenColumn>
+                <RadzenColumn Size="12" SizeMD="4">
+                    <RadzenFormField Text="Método Diagnóstico" Variant="Variant.Outlined" Style="width: 100%;">
+                        <RadzenTextBox @bind-Value="_metodoDiagnostico" Placeholder="Ex.: Ultrassom, Palpação" MaxLength="100" Style="width: 100%;" />
+                    </RadzenFormField>
+                </RadzenColumn>
+            }
+
+            <RadzenColumn Size="12" SizeMD="4">
+                <RadzenFormField Text="Previsão de Parto (auto em IA/Cobertura)" Variant="Variant.Outlined" Style="width: 100%;">
+                    <RadzenDatePicker @bind-Value="_dataPrevistaParto" DateFormat="dd/MM/yyyy" Style="width: 100%;" />
+                </RadzenFormField>
+            </RadzenColumn>
+
+            <RadzenColumn Size="12">
+                <RadzenFormField Text="Observações" Variant="Variant.Outlined" Style="width: 100%;">
+                    <RadzenTextArea @bind-Value="_observacoes" Rows="2" MaxLength="500" Style="width: 100%;" />
+                </RadzenFormField>
+            </RadzenColumn>
+
+            <RadzenColumn Size="12">
+                <RadzenButton Text="Registrar Evento" Icon="add" ButtonStyle="ButtonStyle.Primary"
+                              IsBusy="@_salvando" Click="@RegistrarEventoAsync" />
+            </RadzenColumn>
+        </RadzenRow>
+    </RadzenCard>
+
+    <RadzenCard>
+        <RadzenText TextStyle="TextStyle.H6">Linha do Tempo Reprodutiva</RadzenText>
+        @if (_carregando)
+        {
+            <RadzenProgressBarCircular ShowValue="false" Mode="ProgressBarMode.Indeterminate" />
+        }
+        else if (_eventos.Count == 0)
+        {
+            <p style="color: var(--vet-on-surface-variant);">Nenhum evento reprodutivo registrado.</p>
+        }
+        else
+        {
+            <RadzenDataGrid Data="@_eventos" TItem="EventoReprodutivoDto" AllowPaging="false">
+                <Columns>
+                    <RadzenDataGridColumn TItem="EventoReprodutivoDto" Title="Data" Width="110px">
+                        <Template Context="e">@e.DataEvento.ToString("dd/MM/yyyy")</Template>
+                    </RadzenDataGridColumn>
+                    <RadzenDataGridColumn TItem="EventoReprodutivoDto" Property="Tipo" Title="Evento" />
+                    <RadzenDataGridColumn TItem="EventoReprodutivoDto" Property="NomeReprodutor" Title="Reprodutor / Sêmen" />
+                    <RadzenDataGridColumn TItem="EventoReprodutivoDto" Title="Diagnóstico">
+                        <Template Context="e">
+                            @(e.ResultadoGestacao.HasValue ? $"{e.ResultadoGestacao} ({e.MetodoDiagnostico ?? "—"})" : "—")
+                        </Template>
+                    </RadzenDataGridColumn>
+                    <RadzenDataGridColumn TItem="EventoReprodutivoDto" Title="Previsão de Parto" Width="130px">
+                        <Template Context="e">@(e.DataPrevistaParto?.ToString("dd/MM/yyyy") ?? "—")</Template>
+                    </RadzenDataGridColumn>
+                    <RadzenDataGridColumn TItem="EventoReprodutivoDto" Title="Ação" Width="80px">
+                        <Template Context="e">
+                            <RadzenButton Icon="delete" ButtonStyle="ButtonStyle.Danger" Variant="Variant.Text" Size="ButtonSize.Small"
+                                          Click="@(() => ExcluirEventoAsync(e.Id))" />
+                        </Template>
+                    </RadzenDataGridColumn>
+                </Columns>
+            </RadzenDataGrid>
+        }
+    </RadzenCard>
+</div>
+
+@code {
+    /// <summary>
+    /// Identificador único da fêmea consultada.
+    /// </summary>
+    [Parameter]
+    public Guid AnimalId { get; set; }
+
+    private AnimalDto? _animal;
+    private List<EventoReprodutivoDto> _eventos = [];
+    private bool _carregando = true;
+    private bool _salvando;
+
+    private TipoEventoReprodutivo _tipo = TipoEventoReprodutivo.InseminacaoArtificial;
+    private DateTime? _dataEvento = DateTime.Today;
+    private string? _nomeSemen;
+    private string? _metodoDiagnostico;
+    private ResultadoGestacao? _resultadoGestacao = ResultadoGestacao.Positivo;
+    private DateTime? _dataPrevistaParto;
+    private string? _observacoes;
+
+    private readonly List<OpcaoEnum<TipoEventoReprodutivo>> _tiposEvento =
+    [
+        new("Inseminação Artificial", TipoEventoReprodutivo.InseminacaoArtificial),
+        new("Cobertura Natural", TipoEventoReprodutivo.CoberturaNatural),
+        new("Diagnóstico de Gestação", TipoEventoReprodutivo.DiagnosticoGestacao),
+        new("Parto", TipoEventoReprodutivo.Parto),
+        new("Aborto", TipoEventoReprodutivo.Aborto)
+    ];
+
+    private readonly List<OpcaoEnum<ResultadoGestacao?>> _resultadosGestacao =
+    [
+        new("Positivo (Prenhe)", ResultadoGestacao.Positivo),
+        new("Negativo (Vazia)", ResultadoGestacao.Negativo),
+        new("Inconclusivo", ResultadoGestacao.Inconclusivo)
+    ];
+
+    /// <inheritdoc />
+    protected override async Task OnParametersSetAsync()
+    {
+        await CarregarAsync();
+    }
+
+    private async Task CarregarAsync()
+    {
+        _carregando = true;
+        var animalRes = await AnimaisApiClient.ObterPorIdAsync(AnimalId);
+        if (animalRes.IsSuccess) _animal = animalRes.Value;
+
+        var evRes = await ReproducaoApiClient.ListarEventosPorAnimalAsync(AnimalId);
+        if (evRes.IsSuccess) _eventos = evRes.Value.ToList();
+        _carregando = false;
+    }
+
+    private async Task RegistrarEventoAsync()
+    {
+        if (!_dataEvento.HasValue) return;
+        _salvando = true;
+        try
+        {
+            var req = new CriarEventoReprodutivoRequest(
+                AnimalFemeaId: AnimalId,
+                Tipo: _tipo,
+                DataEvento: DateOnly.FromDateTime(_dataEvento.Value),
+                NomeSemenOuReprodutorExterno: _nomeSemen,
+                MetodoDiagnostico: _tipo == TipoEventoReprodutivo.DiagnosticoGestacao ? _metodoDiagnostico : null,
+                ResultadoGestacao: _tipo == TipoEventoReprodutivo.DiagnosticoGestacao ? _resultadoGestacao : null,
+                DataPrevistaParto: _dataPrevistaParto.HasValue ? DateOnly.FromDateTime(_dataPrevistaParto.Value) : null,
+                Observacoes: _observacoes);
+
+            var res = await ReproducaoApiClient.RegistrarEventoAsync(req);
+            if (res.IsSuccess)
+            {
+                _nomeSemen = null;
+                _observacoes = null;
+                _dataPrevistaParto = null;
+                NotificationService.Notify(NotificationSeverity.Success, "Evento registrado", "Linha do tempo reprodutiva atualizada.");
+                await CarregarAsync();
+            }
+            else
+            {
+                NotificationService.Notify(NotificationSeverity.Error, "Erro ao registrar", res.Error.Message);
+            }
+        }
+        finally
+        {
+            _salvando = false;
+        }
+    }
+
+    private async Task ExcluirEventoAsync(Guid eventoId)
+    {
+        var res = await ReproducaoApiClient.ExcluirEventoAsync(eventoId);
+        if (res.IsSuccess)
+        {
+            NotificationService.Notify(NotificationSeverity.Info, "Removido", "Evento reprodutivo excluído.");
+            await CarregarAsync();
+        }
+        else
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Erro", res.Error.Message);
+        }
+    }
+
+    private sealed record OpcaoEnum<T>(string Rotulo, T Valor);
+}

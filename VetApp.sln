@@ -31,6 +31,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "VetApp.Modules.AtendimentoC
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "VetApp.Modules.Manejo", "src\Modules\VetApp.Modules.Manejo\VetApp.Modules.Manejo.csproj", "{5475BF69-96E1-45F0-B45A-0FD89D6905AA}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "VetApp.Modules.Reproducao", "src\Modules\VetApp.Modules.Reproducao\VetApp.Modules.Reproducao.csproj", "{9DD03C40-41F2-435D-8DAE-14716B8CCE4C}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -173,6 +175,18 @@ Global
 		{5475BF69-96E1-45F0-B45A-0FD89D6905AA}.Release|x64.Build.0 = Release|Any CPU
 		{5475BF69-96E1-45F0-B45A-0FD89D6905AA}.Release|x86.ActiveCfg = Release|Any CPU
 		{5475BF69-96E1-45F0-B45A-0FD89D6905AA}.Release|x86.Build.0 = Release|Any CPU
+		{9DD03C40-41F2-435D-8DAE-14716B8CCE4C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{9DD03C40-41F2-435D-8DAE-14716B8CCE4C}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{9DD03C40-41F2-435D-8DAE-14716B8CCE4C}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{9DD03C40-41F2-435D-8DAE-14716B8CCE4C}.Debug|x64.Build.0 = Debug|Any CPU
+		{9DD03C40-41F2-435D-8DAE-14716B8CCE4C}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{9DD03C40-41F2-435D-8DAE-14716B8CCE4C}.Debug|x86.Build.0 = Debug|Any CPU
+		{9DD03C40-41F2-435D-8DAE-14716B8CCE4C}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{9DD03C40-41F2-435D-8DAE-14716B8CCE4C}.Release|Any CPU.Build.0 = Release|Any CPU
+		{9DD03C40-41F2-435D-8DAE-14716B8CCE4C}.Release|x64.ActiveCfg = Release|Any CPU
+		{9DD03C40-41F2-435D-8DAE-14716B8CCE4C}.Release|x64.Build.0 = Release|Any CPU
+		{9DD03C40-41F2-435D-8DAE-14716B8CCE4C}.Release|x86.ActiveCfg = Release|Any CPU
+		{9DD03C40-41F2-435D-8DAE-14716B8CCE4C}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -190,5 +204,6 @@ Global
 		{1414C7D1-F19B-4E6E-BD76-E4471808616E} = {D4E8F1A2-3B5C-4D6E-9F01-2A3B4C5D6E7F}
 		{9B1257A6-A648-4A33-9D00-12AE0B79966C} = {D4E8F1A2-3B5C-4D6E-9F01-2A3B4C5D6E7F}
 		{5475BF69-96E1-45F0-B45A-0FD89D6905AA} = {D4E8F1A2-3B5C-4D6E-9F01-2A3B4C5D6E7F}
+		{9DD03C40-41F2-435D-8DAE-14716B8CCE4C} = {D4E8F1A2-3B5C-4D6E-9F01-2A3B4C5D6E7F}
 	EndGlobalSection
 EndGlobal

@@ -1,0 +1,138 @@
+@page "/a/{AnimalId:guid}"
+@inject AuthenticationStateProvider AuthStateProvider
+@inject AnimaisApiClient AnimaisApiClient
+@inject AcessoApiClient AcessoApiClient
+@inject NavigationManager NavigationManager
+@inject NotificationService NotificationService
+
+<PageTitle>Acesso QR Code — VetPorte</PageTitle>
+
+<div class="vet-page-stack" style="max-width: 640px; margin: 2rem auto;">
+    @if (_carregando)
+    {
+        <RadzenCard>
+            <RadzenStack AlignItems="AlignItems.Center" Gap="1rem" class="rz-p-4">
+                <RadzenProgressBarCircular ShowValue="false" Mode="ProgressBarMode.Indeterminate" />
+                <p style="margin: 0;">Verificando permissão de acesso ao animal...</p>
+            </RadzenStack>
+        </RadzenCard>
+    }
+    else if (_podeSolicitarAcesso)
+    {
+        <RadzenCard>
+            <RadzenStack Gap="1rem">
+                <RadzenAlert AlertStyle="AlertStyle.Info" Variant="Variant.Flat" AllowClose="false">
+                    <strong>Acesso restrito:</strong> você ainda não possui permissão ativa para visualizar a ficha deste animal.
+                </RadzenAlert>
+                <p style="margin: 0; color: var(--vet-on-surface-variant);">
+                    Envie uma solicitação rápida ao proprietário para liberar acesso clínico (edição total) imediatamente.
+                </p>
+
+                @if (_solicitacaoEnviada)
+                {
+                    <RadzenAlert AlertStyle="AlertStyle.Success" Variant="Variant.Flat" AllowClose="false">
+                        Solicitação enviada com sucesso! Assim que o proprietário aprovar, este QR Code abrirá diretamente a ficha do animal.
+                    </RadzenAlert>
+                }
+                else
+                {
+                    <RadzenButton Text="Solicitar Acesso ao Proprietário"
+                                  Icon="vpn_key"
+                                  ButtonStyle="ButtonStyle.Primary"
+                                  IsBusy="@_enviandoSolicitacao"
+                                  Click="@SolicitarAcessoRapidoAsync" />
+                }
+
+                <RadzenButton Text="Ir para meus pacientes"
+                              ButtonStyle="ButtonStyle.Light"
+                              Click="@(() => NavigationManager.NavigateTo("/pacientes"))" />
+            </RadzenStack>
+        </RadzenCard>
+    }
+    else if (!string.IsNullOrWhiteSpace(_mensagemErro))
+    {
+        <RadzenCard>
+            <RadzenStack Gap="1rem">
+                <RadzenAlert AlertStyle="AlertStyle.Danger" Variant="Variant.Flat" AllowClose="false">
+                    @_mensagemErro
+                </RadzenAlert>
+                <RadzenButton Text="Voltar ao Início"
+                              ButtonStyle="ButtonStyle.Light"
+                              Click="@(() => NavigationManager.NavigateTo("/"))" />
+            </RadzenStack>
+        </RadzenCard>
+    }
+</div>
+
+@code {
+    /// <summary>
+    /// Identificador único do animal codificado no QR Code da baia/brinco.
+    /// </summary>
+    [Parameter]
+    public Guid AnimalId { get; set; }
+
+    private bool _carregando = true;
+    private bool _podeSolicitarAcesso;
+    private bool _enviandoSolicitacao;
+    private bool _solicitacaoEnviada;
+    private string? _mensagemErro;
+
+    /// <inheritdoc />
+    protected override async Task OnParametersSetAsync()
+    {
+        _carregando = true;
+        _podeSolicitarAcesso = false;
+        _mensagemErro = null;
+
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        if (authState.User.Identity?.IsAuthenticated != true)
+        {
+            var returnUrl = Uri.EscapeDataString($"/a/{AnimalId}");
+            NavigationManager.NavigateTo($"/login?returnUrl={returnUrl}", replace: true);
+            return;
+        }
+
+        var statusResult = await AnimaisApiClient.VerificarAcessoQrCodeAsync(AnimalId);
+        if (statusResult.IsFailure)
+        {
+            _mensagemErro = statusResult.Error.Message;
+            _carregando = false;
+            return;
+        }
+
+        if (statusResult.Value.Status == StatusAcessoQrAnimal.AcessoPermitido)
+        {
+            NavigationManager.NavigateTo($"/animais/{AnimalId}/ficha", replace: true);
+            return;
+        }
+
+        _podeSolicitarAcesso = statusResult.Value.Status == StatusAcessoQrAnimal.PodeSolicitarAcesso;
+        _carregando = false;
+    }
+
+    private async Task SolicitarAcessoRapidoAsync()
+    {
+        _enviandoSolicitacao = true;
+        try
+        {
+            var res = await AcessoApiClient.CriarSolicitacaoAsync(new CriarSolicitacaoAcessoRequest(
+                IdentificadorProprietario: null,
+                AnimalId: AnimalId,
+                NivelSolicitado: NivelPermissaoAcesso.EdicaoTotal));
+
+            if (res.IsSuccess)
+            {
+                _solicitacaoEnviada = true;
+                NotificationService.Notify(NotificationSeverity.Success, "Solicitação enviada", "Aguarde a aprovação do proprietário.");
+            }
+            else
+            {
+                NotificationService.Notify(NotificationSeverity.Error, "Não foi possível solicitar acesso", res.Error.Message);
+            }
+        }
+        finally
+        {
+            _enviandoSolicitacao = false;
+        }
+    }
+}

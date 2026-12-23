@@ -24,6 +24,7 @@
     <ProjectReference Include="..\..\src\Modules\VetApp.Modules.AtendimentoClinico\VetApp.Modules.AtendimentoClinico.csproj" />
     <ProjectReference Include="..\..\src\Modules\VetApp.Modules.Identidade\VetApp.Modules.Identidade.csproj" />
     <ProjectReference Include="..\..\src\Modules\VetApp.Modules.Manejo\VetApp.Modules.Manejo.csproj" />
+    <ProjectReference Include="..\..\src\Modules\VetApp.Modules.Reproducao\VetApp.Modules.Reproducao.csproj" />
     <ProjectReference Include="..\..\src\Modules\VetApp.Modules.Vacinacao\VetApp.Modules.Vacinacao.csproj" />
   </ItemGroup>
 

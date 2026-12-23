@@ -41,6 +41,8 @@ builder.Services.AddScoped<IVacinacaoApiClient>(sp => sp.GetRequiredService<Vaci
 builder.Services.AddScoped<ManejoApiClient>();
 builder.Services.AddScoped<IManejoApiClient>(sp => sp.GetRequiredService<ManejoApiClient>());
 builder.Services.AddScoped<IPesagemOfflineSyncClient>(sp => sp.GetRequiredService<ManejoApiClient>());
+builder.Services.AddScoped<ReproducaoApiClient>();
+builder.Services.AddScoped<IReproducaoApiClient>(sp => sp.GetRequiredService<ReproducaoApiClient>());
 builder.Services.AddScoped<AcessoApiClient>();
 builder.Services.AddScoped<AtendimentoClinicoApiClient>();
 builder.Services.AddScoped<IAtendimentoClinicoApiClient>(sp => sp.GetRequiredService<AtendimentoClinicoApiClient>());

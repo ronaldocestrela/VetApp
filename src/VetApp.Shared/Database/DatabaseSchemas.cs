@@ -36,6 +36,11 @@ public static class DatabaseSchemas
     public const string Manejo = "manejo";
 
     /// <summary>
+    /// Schema dedicado ao módulo de histórico reprodutivo, inseminação artificial, diagnóstico de gestação e previsão de parto.
+    /// </summary>
+    public const string Reproducao = "reproducao";
+
+    /// <summary>
     /// Lista somente leitura contendo todos os schemas registrados para os módulos do VetApp.
     /// </summary>
     public static IReadOnlyList<string> All { get; } =
@@ -45,6 +50,7 @@ public static class DatabaseSchemas
         Vacinacao,
         Acesso,
         Clinico,
-        Manejo
+        Manejo,
+        Reproducao
     ];
 }

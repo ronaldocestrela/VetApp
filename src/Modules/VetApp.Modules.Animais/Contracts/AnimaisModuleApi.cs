@@ -137,4 +137,74 @@ public sealed class AnimaisModuleApi : IAnimaisModuleApi
         await _dbContext.SaveChangesAsync(cancellationToken);
         return Result.Success(animais.Count);
     }
+
+    /// <inheritdoc />
+    public async Task<Result> VincularFiliacaoCriaAsync(
+        Guid animalCriaId,
+        Guid maeId,
+        Guid? paiId,
+        CancellationToken cancellationToken = default)
+    {
+        if (animalCriaId == Guid.Empty || maeId == Guid.Empty)
+        {
+            return Result.Failure(Error.Validation(
+                "Animais.FiliacaoInvalida",
+                "Identificadores da cria e da mãe são obrigatórios."));
+        }
+
+        if (animalCriaId == maeId || (paiId.HasValue && (animalCriaId == paiId.Value || paiId.Value == maeId)))
+        {
+            return Result.Failure(Error.Validation(
+                "Animais.CicloGenealogico",
+                "A filiação informada cria uma referência circular inválida."));
+        }
+
+        var cria = await _dbContext.Animais
+            .FirstOrDefaultAsync(a => a.Id == animalCriaId && a.Ativo, cancellationToken);
+
+        if (cria is null)
+        {
+            return Result.Failure(Error.NotFound("Animais.NaoEncontrado", "Animal cria não encontrado."));
+        }
+
+        var maeExiste = await _dbContext.Animais
+            .AnyAsync(a => a.Id == maeId && a.Ativo, cancellationToken);
+
+        if (!maeExiste)
+        {
+            return Result.Failure(Error.NotFound("Animais.MaeNaoEncontrada", "Animal mãe não encontrado."));
+        }
+
+        if (paiId.HasValue)
+        {
+            var paiExiste = await _dbContext.Animais
+                .AnyAsync(a => a.Id == paiId.Value && a.Ativo, cancellationToken);
+
+            if (!paiExiste)
+            {
+                return Result.Failure(Error.NotFound("Animais.PaiNaoEncontrado", "Animal pai não encontrado."));
+            }
+        }
+
+        var alterado = false;
+        if (!cria.MaeId.HasValue)
+        {
+            cria.MaeId = maeId;
+            alterado = true;
+        }
+
+        if (paiId.HasValue && !cria.PaiId.HasValue)
+        {
+            cria.PaiId = paiId;
+            alterado = true;
+        }
+
+        if (alterado)
+        {
+            cria.DataAtualizacaoUtc = DateTime.UtcNow;
+            await _dbContext.SaveChangesAsync(cancellationToken);
+        }
+
+        return Result.Success();
+    }
 }

@@ -373,6 +373,13 @@ public sealed class AtendimentoClinicoServiceNUnitTests
             IReadOnlyDictionary<Guid, decimal> pesosPorAnimalId,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(Result.Success(pesosPorAnimalId.Count));
+
+        public Task<Result> VincularFiliacaoCriaAsync(
+            Guid animalCriaId,
+            Guid maeId,
+            Guid? paiId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success());
     }
 
     private sealed class FakeAcessoModuleApi : IAcessoModuleApi

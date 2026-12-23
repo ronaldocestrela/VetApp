@@ -70,4 +70,14 @@ public interface IVacinacaoModuleApi
         Guid registradoPorUserId,
         CriarRegistroVacinaRequest request,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Lista as vacinas vigentes (não vencidas) registradas para o animal informado, para composição do resumo de GTA.
+    /// </summary>
+    /// <param name="animalId">Identificador único do animal.</param>
+    /// <param name="cancellationToken">Token de cancelamento da operação.</param>
+    /// <returns><see cref="Result{T}"/> com a lista de vacinas vigentes ordenadas por data de aplicação decrescente.</returns>
+    Task<Result<IReadOnlyList<RegistroVacinaDto>>> ListarVacinasVigentesAsync(
+        Guid animalId,
+        CancellationToken cancellationToken = default);
 }

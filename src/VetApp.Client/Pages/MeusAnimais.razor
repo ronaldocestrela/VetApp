@@ -82,8 +82,8 @@
             <div class="vet-input-icon-wrap">
                 <span class="material-symbols-outlined vet-input-icon-left" aria-hidden="true">search</span>
                 <input type="search"
-                       placeholder="Buscar animal pelo nome..."
-                       aria-label="Buscar animal pelo nome"
+                       placeholder="Buscar animal pelo nome, brinco ou chip RFID..."
+                       aria-label="Buscar animal pelo nome, brinco ou chip RFID"
                        class="vet-input vet-input-with-left-icon"
                        @bind="_termoBusca" />
             </div>
@@ -137,6 +137,16 @@
 
                     <footer class="vet-entity-card-footer">
                         <div class="vet-action-group">
+                            <button type="button"
+                                    class="vet-btn vet-btn-sm vet-btn-primary"
+                                    @onclick="@(() => NavigationManager.NavigateTo($"/animais/{animal.Id}/ficha"))">
+                                Ficha &amp; QR
+                            </button>
+                            <button type="button"
+                                    class="vet-btn vet-btn-sm vet-btn-outline"
+                                    @onclick="@(() => NavigationManager.NavigateTo($"/animais/{animal.Id}/reproducao"))">
+                                Reprodução
+                            </button>
                             <button type="button"
                                     class="vet-btn vet-btn-sm vet-btn-outline"
                                     @onclick="@(() => NavigationManager.NavigateTo($"/animais/{animal.Id}/historico"))">

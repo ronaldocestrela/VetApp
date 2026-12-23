@@ -35,6 +35,9 @@ public static class AnimaisModuleExtensions
         });
 
         services.AddScoped<IAnimaisService, AnimaisService>();
+        services.AddScoped<RastreabilidadeService>();
+        services.AddScoped<IRastreabilidadeService>(sp => sp.GetRequiredService<RastreabilidadeService>());
+        services.AddScoped<IDocumentoSanitarioOficialService, DocumentoSanitarioOficialService>();
         services.AddScoped<IAnimaisModuleApi, AnimaisModuleApi>();
         services.AddScoped<IModuleDatabaseMigrator, AnimaisDatabaseMigrator>();
 

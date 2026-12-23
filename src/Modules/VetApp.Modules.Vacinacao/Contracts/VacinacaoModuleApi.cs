@@ -248,4 +248,53 @@ public sealed class VacinacaoModuleApi : IVacinacaoModuleApi
 
         return Result.Success(dtos);
     }
+
+    /// <inheritdoc />
+    public async Task<Result<IReadOnlyList<RegistroVacinaDto>>> ListarVacinasVigentesAsync(
+        Guid animalId,
+        CancellationToken cancellationToken = default)
+    {
+        var hoje = DateOnly.FromDateTime(_timeProvider.GetUtcNow().UtcDateTime);
+
+        var registros = await _dbContext.RegistrosVacinasVermifugos
+            .AsNoTracking()
+            .Where(r => r.AnimalId == animalId
+                        && r.Tipo == TipoAplicacaoSanitaria.Vacina
+                        && (r.ProximaDose == null || r.ProximaDose >= hoje))
+            .OrderByDescending(r => r.DataAplicacao)
+            .ToListAsync(cancellationToken);
+
+        IReadOnlyList<RegistroVacinaDto> dtos = registros
+            .Select(e =>
+            {
+                var (vencida, proximaDoVencimento, status) = VacinacaoValidacoes.CalcularStatus(e.ProximaDose, hoje);
+                var carenciaCarneAtiva = VacinacaoValidacoes.CalcularDiasRestantesCarencia(e.DataLiberacaoCarne, hoje) > 0;
+                var carenciaLeiteAtiva = VacinacaoValidacoes.CalcularDiasRestantesCarencia(e.DataLiberacaoLeite, hoje) > 0;
+
+                return new RegistroVacinaDto(
+                    e.Id,
+                    e.AnimalId,
+                    e.Tipo,
+                    e.NomeProduto,
+                    e.DataAplicacao,
+                    e.ProximaDose,
+                    e.Observacoes,
+                    e.RegistradoPorUserId,
+                    vencida,
+                    proximaDoVencimento,
+                    status,
+                    e.PrincipioAtivo,
+                    e.GrupoQuimico,
+                    e.CarenciaCarneDias,
+                    e.CarenciaLeiteDias,
+                    e.DataLiberacaoCarne,
+                    e.DataLiberacaoLeite,
+                    carenciaCarneAtiva,
+                    carenciaLeiteAtiva,
+                    e.CampanhaProfilaticaId);
+            })
+            .ToList();
+
+        return Result.Success(dtos);
+    }
 }

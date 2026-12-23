@@ -596,32 +596,59 @@ public sealed class AcessoService : IAcessoService
             return Result.Failure<SolicitacaoAcessoDto>(validacaoNivel.Error);
         }
 
-        var proprietarioResult = await _identidadeModuleApi.ObterProprietarioPorEmailOuTelefoneAsync(
-            request.IdentificadorProprietario,
-            cancellationToken);
-
-        if (proprietarioResult.IsFailure)
-        {
-            return Result.Failure<SolicitacaoAcessoDto>(proprietarioResult.Error);
-        }
-
-        var proprietario = proprietarioResult.Value;
+        Guid proprietarioId;
         string? nomeAnimal = null;
 
-        if (request.AnimalId.HasValue)
+        if (!string.IsNullOrWhiteSpace(request.IdentificadorProprietario))
         {
+            var proprietarioResult = await _identidadeModuleApi.ObterProprietarioPorEmailOuTelefoneAsync(
+                request.IdentificadorProprietario,
+                cancellationToken);
+
+            if (proprietarioResult.IsFailure)
+            {
+                return Result.Failure<SolicitacaoAcessoDto>(proprietarioResult.Error);
+            }
+
+            proprietarioId = proprietarioResult.Value.Id;
+
+            if (request.AnimalId.HasValue)
+            {
+                var animalResult = await _animaisModuleApi.ObterResumoAnimalAsync(request.AnimalId.Value, cancellationToken);
+                if (animalResult.IsFailure)
+                {
+                    return Result.Failure<SolicitacaoAcessoDto>(animalResult.Error);
+                }
+
+                if (animalResult.Value.ProprietarioId != proprietarioId)
+                {
+                    return Result.Failure<SolicitacaoAcessoDto>(
+                        Error.Validation("Acesso.AnimalNaoPertenceAoProprietario", "O animal informado não pertence ao proprietário localizado."));
+                }
+
+                nomeAnimal = animalResult.Value.Nome;
+            }
+        }
+        else if (request.AnimalId.HasValue)
+        {
+            // Fluxo de solicitação rápida via QR Code individual (/a/{animalId}): resolve o proprietário pelo animal.
             var animalResult = await _animaisModuleApi.ObterResumoAnimalAsync(request.AnimalId.Value, cancellationToken);
             if (animalResult.IsFailure)
             {
                 return Result.Failure<SolicitacaoAcessoDto>(animalResult.Error);
             }
 
-            if (animalResult.Value.ProprietarioId != proprietario.Id)
-            {
-                return Result.Failure<SolicitacaoAcessoDto>(
-                    Error.Validation("Acesso.AnimalNaoPertenceAoProprietario", "O animal informado não pertence ao proprietário localizado."));
-            }
+            proprietarioId = animalResult.Value.ProprietarioId;
+            nomeAnimal = animalResult.Value.Nome;
+        }
+        else
+        {
+            return Result.Failure<SolicitacaoAcessoDto>(
+                Error.Validation("Acesso.IdentificadorOuAnimalObrigatorio", "Informe o e-mail/telefone do proprietário ou o identificador do animal."));
+        }
 
+        if (request.AnimalId.HasValue)
+        {
             var jaPossuiAcesso = await _dbContext.AcessosVeterinarios
                 .AnyAsync(a => a.AnimalId == request.AnimalId.Value && a.VeterinarioId == veterinarioId && a.Ativo, cancellationToken);
 
@@ -630,14 +657,12 @@ public sealed class AcessoService : IAcessoService
                 return Result.Failure<SolicitacaoAcessoDto>(
                     Error.Conflict("Acesso.JaAutorizado", "Você já possui acesso ativo a este animal."));
             }
-
-            nomeAnimal = animalResult.Value.Nome;
         }
 
         var jaExistePendente = await _dbContext.SolicitacoesAcesso
             .AnyAsync(
                 s => s.VeterinarioId == veterinarioId
-                     && s.ProprietarioId == proprietario.Id
+                     && s.ProprietarioId == proprietarioId
                      && s.AnimalId == request.AnimalId
                      && s.Status == StatusSolicitacaoAcesso.Pendente,
                 cancellationToken);
@@ -653,7 +678,7 @@ public sealed class AcessoService : IAcessoService
         {
             Id = Guid.NewGuid(),
             AnimalId = request.AnimalId,
-            ProprietarioId = proprietario.Id,
+            ProprietarioId = proprietarioId,
             VeterinarioId = veterinarioId,
             NivelSolicitado = request.NivelSolicitado,
             Status = StatusSolicitacaoAcesso.Pendente,

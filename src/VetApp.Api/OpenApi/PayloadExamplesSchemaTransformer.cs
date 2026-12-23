@@ -7,6 +7,7 @@ using VetApp.Shared.Contracts.Animais;
 using VetApp.Shared.Contracts.AtendimentoClinico;
 using VetApp.Shared.Contracts.Identidade;
 using VetApp.Shared.Contracts.Manejo;
+using VetApp.Shared.Contracts.Reproducao;
 using VetApp.Shared.Contracts.Sistema;
 using VetApp.Shared.Contracts.Vacinacao;
 
@@ -93,6 +94,95 @@ public sealed class PayloadExamplesSchemaTransformer : IOpenApiSchemaTransformer
                 PossuiAssinaturaVisual: true,
                 TamanhoBytes: 18432,
                 ContentType: "image/png"),
+            [typeof(CriarIdentificadorAnimalRequest)] = () => new CriarIdentificadorAnimalRequest(
+                Tipo: TipoIdentificadorFisico.ChipRfid,
+                Codigo: "982000123456789"),
+            [typeof(IdentificadorAnimalDto)] = () => new IdentificadorAnimalDto(
+                Id: ExemploRegistroId,
+                AnimalId: ExemploAnimalId,
+                Tipo: TipoIdentificadorFisico.ChipRfid,
+                Codigo: "982000123456789",
+                Ativo: true,
+                DataVinculoUtc: ExemploDataUtc),
+            [typeof(BuscaAnimalPorIdentificadorDto)] = () => new BuscaAnimalPorIdentificadorDto(
+                AnimalId: ExemploAnimalId,
+                NomeAnimal: "Égua Aurora",
+                Especie: EspecieAnimal.Equino,
+                Raca: "Mangalarga",
+                TipoIdentificador: TipoIdentificadorFisico.ChipRfid,
+                CodigoIdentificador: "982000123456789"),
+            [typeof(QrCodeAcessoAnimalDto)] = () => new QrCodeAcessoAnimalDto(
+                AnimalId: ExemploAnimalId,
+                Status: StatusAcessoQrAnimal.AcessoPermitido,
+                NomeAnimal: "Égua Aurora",
+                Mensagem: "Acesso liberado ao proprietário do animal."),
+            [typeof(DocumentoSanitarioOficialDto)] = () => new DocumentoSanitarioOficialDto(
+                Id: ExemploRegistroId,
+                AnimalId: ExemploAnimalId,
+                Tipo: TipoDocumentoSanitarioOficial.ExameAie,
+                NumeroDocumento: "AIE-2026-001",
+                LaboratorioOrgaoEmissor: "Laboratório Oficial Credenciado",
+                DataEmissao: new DateOnly(2026, 6, 1),
+                DataValidade: new DateOnly(2026, 7, 31),
+                Resultado: ResultadoExameOficial.Negativo,
+                NomeArquivoOriginal: "laudo-aie.pdf",
+                ContentType: "application/pdf",
+                StatusValidade: StatusValidadeDocumentoOficial.Valido,
+                DiasParaVencimento: 46,
+                RegistradoPorUserId: ExemploVeterinarioId,
+                DataCriacaoUtc: ExemploDataUtc),
+            [typeof(ResumoGtaAnimalDto)] = () => new ResumoGtaAnimalDto(
+                AnimalId: ExemploAnimalId,
+                NomeAnimal: "Égua Aurora",
+                Especie: EspecieAnimal.Equino,
+                Raca: "Mangalarga",
+                NomeProprietario: "João da Silva",
+                NomePropriedade: "Fazenda Boa Vista",
+                Cidade: "Uberaba",
+                Estado: "MG",
+                AptoParaTransito: true,
+                IdentificadoresAtivos: [],
+                DocumentosOficiais: [],
+                VacinasVigentes: [],
+                CarenciasAtivas: [],
+                Pendencias: []),
+            [typeof(PedigreeAnimalDto)] = () => new PedigreeAnimalDto(
+                AnimalId: ExemploAnimalId,
+                Profundidade: 3,
+                Raiz: new NoPedigreeDto(ExemploAnimalId, "Égua Aurora", EspecieAnimal.Equino, "Mangalarga", "MM Elite", "BR-001", 0, null, null),
+                Prole: []),
+            [typeof(CriarEventoReprodutivoRequest)] = () => new CriarEventoReprodutivoRequest(
+                AnimalFemeaId: ExemploAnimalId,
+                Tipo: TipoEventoReprodutivo.InseminacaoArtificial,
+                DataEvento: new DateOnly(2026, 6, 15),
+                NomeSemenOuReprodutorExterno: "Sêmen Garanhão Campeão #42",
+                Observacoes: "Inseminação em cio induzido."),
+            [typeof(EventoReprodutivoDto)] = () => new EventoReprodutivoDto(
+                Id: ExemploRegistroId,
+                AnimalFemeaId: ExemploAnimalId,
+                AnimalReprodutorId: null,
+                NomeReprodutor: "Sêmen Garanhão Campeão #42",
+                NomeSemenOuReprodutorExterno: "Sêmen Garanhão Campeão #42",
+                Tipo: TipoEventoReprodutivo.InseminacaoArtificial,
+                DataEvento: new DateOnly(2026, 6, 15),
+                MetodoDiagnostico: null,
+                ResultadoGestacao: null,
+                DataPrevistaParto: new DateOnly(2027, 5, 21),
+                AnimalCriaId: null,
+                Observacoes: "Inseminação em cio induzido.",
+                RegistradoPorUserId: ExemploVeterinarioId,
+                DataCriacaoUtc: ExemploDataUtc),
+            [typeof(PartoPrevistoDto)] = () => new PartoPrevistoDto(
+                EventoId: ExemploRegistroId,
+                AnimalFemeaId: ExemploAnimalId,
+                NomeFemea: "Égua Aurora",
+                Especie: EspecieAnimal.Equino,
+                Raca: "Mangalarga",
+                TipoEventoOrigem: TipoEventoReprodutivo.InseminacaoArtificial,
+                DataEventoOrigem: new DateOnly(2026, 6, 15),
+                DataPrevistaParto: new DateOnly(2027, 5, 21),
+                DiasParaParto: 45,
+                NomeReprodutor: "Sêmen Garanhão Campeão #42"),
             [typeof(EmitirDocumentoClinicoRequest)] = () => new EmitirDocumentoClinicoRequest
             {
                 AnimalId = ExemploAnimalId,

@@ -95,6 +95,121 @@ public static class AnimaisEndpoints
             .Produces<ProblemDetails>(StatusCodes.Status403Forbidden)
             .Produces<ProblemDetails>(StatusCodes.Status404NotFound);
 
+        group.MapGet("/buscar-identificador", BuscarPorIdentificadorAsync)
+            .RequireAuthorization(policy => policy.RequireRole(VetAppRoles.Proprietario, VetAppRoles.Veterinario))
+            .WithName("BuscarAnimalPorIdentificador")
+            .WithSummary("Busca animais acessíveis pelo código do brinco visual, chip RFID ou outro identificador físico.")
+            .WithDescription("Localiza animais ativos vinculados ao proprietário autenticado ou autorizados ao veterinário por busca parcial no código do identificador físico.")
+            .Produces<IReadOnlyList<BuscaAnimalPorIdentificadorDto>>(StatusCodes.Status200OK)
+            .Produces<ProblemDetails>(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status401Unauthorized);
+
+        group.MapGet("/{id:guid}/identificadores", ListarIdentificadoresAsync)
+            .RequireAuthorization(policy => policy.RequireRole(VetAppRoles.Proprietario, VetAppRoles.Veterinario))
+            .WithName("ListarIdentificadoresAnimal")
+            .WithSummary("Lista os identificadores físicos ativos vinculados ao animal.")
+            .WithDescription("Retorna brincos visuais, chips RFID, marcas a ferro, tatuagens e registros genealógicos ativos do animal autorizado.")
+            .Produces<IReadOnlyList<IdentificadorAnimalDto>>(StatusCodes.Status200OK)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces<ProblemDetails>(StatusCodes.Status403Forbidden)
+            .Produces<ProblemDetails>(StatusCodes.Status404NotFound);
+
+        group.MapPost("/{id:guid}/identificadores", AdicionarIdentificadorAsync)
+            .RequireAuthorization(policy => policy.RequireRole(VetAppRoles.Proprietario, VetAppRoles.Veterinario))
+            .WithName("AdicionarIdentificadorAnimal")
+            .WithSummary("Vincula um identificador físico (brinco, chip RFID, marca, tatuagem ou registro) ao animal.")
+            .WithDescription("Registra um identificador físico único por propriedade, tipo e código normalizado. Permitido ao proprietário ou veterinário com edição total.")
+            .Produces<IdentificadorAnimalDto>(StatusCodes.Status201Created)
+            .Produces<ProblemDetails>(StatusCodes.Status400BadRequest)
+            .Produces<ProblemDetails>(StatusCodes.Status403Forbidden)
+            .Produces<ProblemDetails>(StatusCodes.Status404NotFound)
+            .Produces<ProblemDetails>(StatusCodes.Status409Conflict);
+
+        group.MapDelete("/{id:guid}/identificadores/{identificadorId:guid}", InativarIdentificadorAsync)
+            .RequireAuthorization(policy => policy.RequireRole(VetAppRoles.Proprietario, VetAppRoles.Veterinario))
+            .WithName("InativarIdentificadorAnimal")
+            .WithSummary("Inativa um identificador físico vinculado ao animal.")
+            .WithDescription("Realiza inativação lógica de um identificador físico. Permitido ao proprietário ou veterinário com edição total.")
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces<ProblemDetails>(StatusCodes.Status403Forbidden)
+            .Produces<ProblemDetails>(StatusCodes.Status404NotFound);
+
+        group.MapGet("/{id:guid}/qr-status", VerificarAcessoQrCodeAsync)
+            .RequireAuthorization(policy => policy.RequireRole(VetAppRoles.Proprietario, VetAppRoles.Veterinario))
+            .WithName("VerificarAcessoQrCodeAnimal")
+            .WithSummary("Avalia com segurança o acesso ao QR Code individual (/a/{animalId}) sem vazar dados quando não autorizado.")
+            .WithDescription("Retorna AcessoPermitido para dono/vet autorizado, PodeSolicitarAcesso (sem nome do animal) para vet sem acesso e 403 para outro proprietário.")
+            .Produces<QrCodeAcessoAnimalDto>(StatusCodes.Status200OK)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces<ProblemDetails>(StatusCodes.Status403Forbidden)
+            .Produces<ProblemDetails>(StatusCodes.Status404NotFound);
+
+        group.MapGet("/{id:guid}/qrcode", GerarEtiquetaQrCodeAsync)
+            .RequireAuthorization(policy => policy.RequireRole(VetAppRoles.Proprietario, VetAppRoles.Veterinario))
+            .WithName("GerarEtiquetaQrCodeAnimal")
+            .WithSummary("Gera a etiqueta imprimível do QR Code individual do animal em PDF (padrão) ou SVG.")
+            .WithDescription("Gera etiqueta pronta para impressão em baia/curral contendo QR Code apontando para /a/{animalId}, nome, espécie e identificador principal.")
+            .Produces(StatusCodes.Status200OK, contentType: "application/pdf")
+            .Produces<ProblemDetails>(StatusCodes.Status400BadRequest)
+            .Produces<ProblemDetails>(StatusCodes.Status403Forbidden)
+            .Produces<ProblemDetails>(StatusCodes.Status404NotFound);
+
+        group.MapPost("/{id:guid}/documentos-oficiais", AnexarDocumentoOficialAsync)
+            .RequireAuthorization(policy => policy.RequireRole(VetAppRoles.Proprietario, VetAppRoles.Veterinario))
+            .DisableAntiforgery()
+            .WithName("AnexarDocumentoSanitarioOficial")
+            .WithSummary("Anexa um documento sanitário oficial (Mormo, AIE, Certificado ou GTA) no MinIO.")
+            .WithDescription("Recebe multipart/form-data com arquivo PDF ou imagem e metadados do exame/guia, armazenando no MinIO e registrando no schema animais.")
+            .Produces<DocumentoSanitarioOficialDto>(StatusCodes.Status201Created)
+            .Produces<ProblemDetails>(StatusCodes.Status400BadRequest)
+            .Produces<ProblemDetails>(StatusCodes.Status403Forbidden)
+            .Produces<ProblemDetails>(StatusCodes.Status404NotFound);
+
+        group.MapGet("/{id:guid}/documentos-oficiais", ListarDocumentosOficiaisAsync)
+            .RequireAuthorization(policy => policy.RequireRole(VetAppRoles.Proprietario, VetAppRoles.Veterinario))
+            .WithName("ListarDocumentosSanitariosOficiais")
+            .WithSummary("Lista os documentos sanitários oficiais do animal com status de validade calculado.")
+            .WithDescription("Retorna todos os documentos sanitários oficiais do animal ordenados por data de emissão decrescente com classificação Valido, Vencendo ou Vencido.")
+            .Produces<IReadOnlyList<DocumentoSanitarioOficialDto>>(StatusCodes.Status200OK)
+            .Produces<ProblemDetails>(StatusCodes.Status403Forbidden)
+            .Produces<ProblemDetails>(StatusCodes.Status404NotFound);
+
+        group.MapGet("/{id:guid}/documentos-oficiais/{documentoId:guid}/download", BaixarDocumentoOficialAsync)
+            .RequireAuthorization(policy => policy.RequireRole(VetAppRoles.Proprietario, VetAppRoles.Veterinario))
+            .WithName("BaixarDocumentoSanitarioOficial")
+            .WithSummary("Realiza download autenticado do arquivo PDF ou imagem de um documento sanitário oficial.")
+            .WithDescription("Recupera o binário do documento oficial a partir do storage MinIO após validar permissão de acesso ao animal.")
+            .Produces(StatusCodes.Status200OK)
+            .Produces<ProblemDetails>(StatusCodes.Status403Forbidden)
+            .Produces<ProblemDetails>(StatusCodes.Status404NotFound);
+
+        group.MapDelete("/{id:guid}/documentos-oficiais/{documentoId:guid}", ExcluirDocumentoOficialAsync)
+            .RequireAuthorization(policy => policy.RequireRole(VetAppRoles.Proprietario, VetAppRoles.Veterinario))
+            .WithName("ExcluirDocumentoSanitarioOficial")
+            .WithSummary("Remove um documento sanitário oficial do cadastro e do storage MinIO.")
+            .WithDescription("Exclui os metadados do documento no banco de dados e remove o objeto correspondente no MinIO.")
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces<ProblemDetails>(StatusCodes.Status403Forbidden)
+            .Produces<ProblemDetails>(StatusCodes.Status404NotFound);
+
+        group.MapGet("/{id:guid}/resumo-gta", ObterResumoGtaAsync)
+            .RequireAuthorization(policy => policy.RequireRole(VetAppRoles.Proprietario, VetAppRoles.Veterinario))
+            .WithName("ObterResumoGtaAnimal")
+            .WithSummary("Consolida dados do proprietário, identificadores, exames oficiais válidos e vacinas vigentes para emissão de GTA.")
+            .WithDescription("Gera o checklist de trânsito animal (GTA), sinalizando pendências impeditivas como AIE e Mormo ausentes ou vencidos em equinos.")
+            .Produces<ResumoGtaAnimalDto>(StatusCodes.Status200OK)
+            .Produces<ProblemDetails>(StatusCodes.Status403Forbidden)
+            .Produces<ProblemDetails>(StatusCodes.Status404NotFound);
+
+        group.MapGet("/{id:guid}/pedigree", ObterPedigreeAsync)
+            .RequireAuthorization(policy => policy.RequireRole(VetAppRoles.Proprietario, VetAppRoles.Veterinario))
+            .WithName("ObterPedigreeAnimal")
+            .WithSummary("Obtém a árvore genealógica multi-geracional (pedigree) e o desempenho da prole do animal.")
+            .WithDescription("Retorna nós recursivos de ancestrais (cadastrados e externos) até a profundidade solicitada (1 a 5) e a lista de crias com ganho nascimento-desmama.")
+            .Produces<PedigreeAnimalDto>(StatusCodes.Status200OK)
+            .Produces<ProblemDetails>(StatusCodes.Status403Forbidden)
+            .Produces<ProblemDetails>(StatusCodes.Status404NotFound);
+
         return app;
     }
 
@@ -223,6 +338,285 @@ public static class AnimaisEndpoints
         }
 
         var result = await animaisService.ObterPorIdAsync(id, usuario.Value.UserId, usuario.Value.Role, cancellationToken);
+        return result.ToHttpResult();
+    }
+
+    private static async Task<IResult> BuscarPorIdentificadorAsync(
+        [FromQuery] string codigo,
+        ClaimsPrincipal user,
+        IRastreabilidadeService rastreabilidadeService,
+        CancellationToken cancellationToken)
+    {
+        var usuario = user.ExtrairUsuarioAutenticado();
+        if (usuario.IsFailure)
+        {
+            return usuario.ToHttpResult();
+        }
+
+        var result = await rastreabilidadeService.BuscarPorIdentificadorAsync(codigo, usuario.Value.UserId, usuario.Value.Role, cancellationToken);
+        return result.ToHttpResult();
+    }
+
+    private static async Task<IResult> ListarIdentificadoresAsync(
+        Guid id,
+        ClaimsPrincipal user,
+        IRastreabilidadeService rastreabilidadeService,
+        CancellationToken cancellationToken)
+    {
+        var usuario = user.ExtrairUsuarioAutenticado();
+        if (usuario.IsFailure)
+        {
+            return usuario.ToHttpResult();
+        }
+
+        var result = await rastreabilidadeService.ListarIdentificadoresAsync(id, usuario.Value.UserId, usuario.Value.Role, cancellationToken);
+        return result.ToHttpResult();
+    }
+
+    private static async Task<IResult> AdicionarIdentificadorAsync(
+        Guid id,
+        [FromBody] CriarIdentificadorAnimalRequest request,
+        ClaimsPrincipal user,
+        IRastreabilidadeService rastreabilidadeService,
+        CancellationToken cancellationToken)
+    {
+        var usuario = user.ExtrairUsuarioAutenticado();
+        if (usuario.IsFailure)
+        {
+            return usuario.ToHttpResult();
+        }
+
+        var result = await rastreabilidadeService.AdicionarIdentificadorAsync(id, usuario.Value.UserId, usuario.Value.Role, request, cancellationToken);
+        return result.IsSuccess
+            ? result.ToCreatedHttpResult($"/api/v1/animais/{id}/identificadores/{result.Value.Id}")
+            : result.ToHttpResult();
+    }
+
+    private static async Task<IResult> InativarIdentificadorAsync(
+        Guid id,
+        Guid identificadorId,
+        ClaimsPrincipal user,
+        IRastreabilidadeService rastreabilidadeService,
+        CancellationToken cancellationToken)
+    {
+        var usuario = user.ExtrairUsuarioAutenticado();
+        if (usuario.IsFailure)
+        {
+            return usuario.ToHttpResult();
+        }
+
+        var result = await rastreabilidadeService.InativarIdentificadorAsync(id, identificadorId, usuario.Value.UserId, usuario.Value.Role, cancellationToken);
+        return result.ToHttpResult();
+    }
+
+    private static async Task<IResult> VerificarAcessoQrCodeAsync(
+        Guid id,
+        ClaimsPrincipal user,
+        IRastreabilidadeService rastreabilidadeService,
+        CancellationToken cancellationToken)
+    {
+        var usuario = user.ExtrairUsuarioAutenticado();
+        if (usuario.IsFailure)
+        {
+            return usuario.ToHttpResult();
+        }
+
+        var result = await rastreabilidadeService.VerificarAcessoQrCodeAsync(id, usuario.Value.UserId, usuario.Value.Role, cancellationToken);
+        return result.ToHttpResult();
+    }
+
+    private static async Task<IResult> GerarEtiquetaQrCodeAsync(
+        Guid id,
+        [FromQuery] string? formato,
+        [FromQuery] string? baseUrl,
+        HttpContext httpContext,
+        ClaimsPrincipal user,
+        IRastreabilidadeService rastreabilidadeService,
+        CancellationToken cancellationToken)
+    {
+        var usuario = user.ExtrairUsuarioAutenticado();
+        if (usuario.IsFailure)
+        {
+            return usuario.ToHttpResult();
+        }
+
+        var origem = string.IsNullOrWhiteSpace(baseUrl)
+            ? $"{httpContext.Request.Scheme}://{httpContext.Request.Host}"
+            : baseUrl;
+
+        var result = await rastreabilidadeService.GerarEtiquetaQrCodeAsync(
+            id, usuario.Value.UserId, usuario.Value.Role, origem, formato, cancellationToken);
+
+        return result.IsSuccess
+            ? Results.File(result.Value.Conteudo, result.Value.ContentType, result.Value.NomeArquivo)
+            : result.ToHttpResult();
+    }
+
+    private static async Task<IResult> AnexarDocumentoOficialAsync(
+        Guid id,
+        HttpRequest httpRequest,
+        ClaimsPrincipal user,
+        IDocumentoSanitarioOficialService documentoService,
+        CancellationToken cancellationToken)
+    {
+        var usuario = user.ExtrairUsuarioAutenticado();
+        if (usuario.IsFailure)
+        {
+            return usuario.ToHttpResult();
+        }
+
+        if (!httpRequest.HasFormContentType)
+        {
+            return Results.Problem(
+                title: "Requisição inválida",
+                detail: "Envie os dados e o arquivo em formato multipart/form-data.",
+                statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        var form = await httpRequest.ReadFormAsync(cancellationToken);
+        var arquivo = form.Files.GetFile("arquivo") ?? form.Files.FirstOrDefault();
+        if (arquivo is null || arquivo.Length == 0)
+        {
+            return Results.Problem(
+                title: "Arquivo obrigatório",
+                detail: "Envie um arquivo PDF ou imagem no campo 'arquivo'.",
+                statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        if (!Enum.TryParse<TipoDocumentoSanitarioOficial>(form["tipo"], ignoreCase: true, out var tipo))
+        {
+            return Results.Problem(title: "Tipo inválido", detail: "Informe um tipo de documento sanitário válido.", statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        if (!DateOnly.TryParse(form["dataEmissao"], out var dataEmissao))
+        {
+            return Results.Problem(title: "Data de emissão inválida", detail: "Informe a data de emissão no formato YYYY-MM-DD.", statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        DateOnly? dataValidade = null;
+        if (!string.IsNullOrWhiteSpace(form["dataValidade"]))
+        {
+            if (!DateOnly.TryParse(form["dataValidade"], out var validadeParsed))
+            {
+                return Results.Problem(title: "Data de validade inválida", detail: "Informe a data de validade no formato YYYY-MM-DD.", statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            dataValidade = validadeParsed;
+        }
+
+        var resultado = Enum.TryParse<ResultadoExameOficial>(form["resultado"], ignoreCase: true, out var resultadoParsed)
+            ? resultadoParsed
+            : ResultadoExameOficial.NaoAplicavel;
+
+        await using var ms = new MemoryStream();
+        await arquivo.CopyToAsync(ms, cancellationToken);
+
+        var metadata = new CriarDocumentoSanitarioOficialRequest(
+            Tipo: tipo,
+            NumeroDocumento: form["numeroDocumento"].ToString(),
+            LaboratorioOrgaoEmissor: form["laboratorioOrgaoEmissor"].ToString(),
+            DataEmissao: dataEmissao,
+            DataValidade: dataValidade,
+            Resultado: resultado);
+
+        var result = await documentoService.AnexarDocumentoAsync(
+            id,
+            usuario.Value.UserId,
+            usuario.Value.Role,
+            metadata,
+            ms.ToArray(),
+            arquivo.FileName,
+            arquivo.ContentType ?? "application/octet-stream",
+            cancellationToken);
+
+        return result.IsSuccess
+            ? result.ToCreatedHttpResult($"/api/v1/animais/{id}/documentos-oficiais/{result.Value.Id}")
+            : result.ToHttpResult();
+    }
+
+    private static async Task<IResult> ListarDocumentosOficiaisAsync(
+        Guid id,
+        ClaimsPrincipal user,
+        IDocumentoSanitarioOficialService documentoService,
+        CancellationToken cancellationToken)
+    {
+        var usuario = user.ExtrairUsuarioAutenticado();
+        if (usuario.IsFailure)
+        {
+            return usuario.ToHttpResult();
+        }
+
+        var result = await documentoService.ListarDocumentosAsync(id, usuario.Value.UserId, usuario.Value.Role, cancellationToken);
+        return result.ToHttpResult();
+    }
+
+    private static async Task<IResult> BaixarDocumentoOficialAsync(
+        Guid id,
+        Guid documentoId,
+        ClaimsPrincipal user,
+        IDocumentoSanitarioOficialService documentoService,
+        CancellationToken cancellationToken)
+    {
+        var usuario = user.ExtrairUsuarioAutenticado();
+        if (usuario.IsFailure)
+        {
+            return usuario.ToHttpResult();
+        }
+
+        var result = await documentoService.BaixarDocumentoAsync(id, documentoId, usuario.Value.UserId, usuario.Value.Role, cancellationToken);
+        return result.IsSuccess
+            ? Results.File(result.Value.Arquivo.Conteudo, result.Value.Arquivo.ContentType, result.Value.NomeArquivoOriginal)
+            : result.ToHttpResult();
+    }
+
+    private static async Task<IResult> ExcluirDocumentoOficialAsync(
+        Guid id,
+        Guid documentoId,
+        ClaimsPrincipal user,
+        IDocumentoSanitarioOficialService documentoService,
+        CancellationToken cancellationToken)
+    {
+        var usuario = user.ExtrairUsuarioAutenticado();
+        if (usuario.IsFailure)
+        {
+            return usuario.ToHttpResult();
+        }
+
+        var result = await documentoService.ExcluirDocumentoAsync(id, documentoId, usuario.Value.UserId, usuario.Value.Role, cancellationToken);
+        return result.ToHttpResult();
+    }
+
+    private static async Task<IResult> ObterResumoGtaAsync(
+        Guid id,
+        ClaimsPrincipal user,
+        IDocumentoSanitarioOficialService documentoService,
+        CancellationToken cancellationToken)
+    {
+        var usuario = user.ExtrairUsuarioAutenticado();
+        if (usuario.IsFailure)
+        {
+            return usuario.ToHttpResult();
+        }
+
+        var result = await documentoService.ObterResumoGtaAsync(id, usuario.Value.UserId, usuario.Value.Role, cancellationToken);
+        return result.ToHttpResult();
+    }
+
+    private static async Task<IResult> ObterPedigreeAsync(
+        Guid id,
+        [FromQuery] int? profundidade,
+        ClaimsPrincipal user,
+        IAnimaisService animaisService,
+        CancellationToken cancellationToken)
+    {
+        var usuario = user.ExtrairUsuarioAutenticado();
+        if (usuario.IsFailure)
+        {
+            return usuario.ToHttpResult();
+        }
+
+        var result = await animaisService.ObterPedigreeAsync(
+            id, usuario.Value.UserId, usuario.Value.Role, profundidade ?? 3, cancellationToken);
         return result.ToHttpResult();
     }
 }

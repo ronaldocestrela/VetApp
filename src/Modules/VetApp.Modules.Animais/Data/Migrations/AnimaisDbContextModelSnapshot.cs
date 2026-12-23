@@ -51,18 +51,50 @@ namespace VetApp.Modules.Animais.Data.Migrations
                     b.Property<DateTime>("DataCadastroUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<DateOnly?>("DataDesmama")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("DataNascimento")
+                        .HasColumnType("date");
+
                     b.Property<int>("Especie")
                         .HasColumnType("int");
 
                     b.Property<int?>("IdadeMeses")
                         .HasColumnType("int");
 
+                    b.Property<string>("LinhagemGenetica")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<Guid?>("MaeId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Nome")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<string>("NomeMaeExterno")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("NomePaiExterno")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<Guid?>("PaiId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal?>("PesoDesmamaKg")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
                     b.Property<decimal?>("PesoKg")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<decimal?>("PesoNascimentoKg")
                         .HasPrecision(10, 2)
                         .HasColumnType("decimal(10,2)");
 
@@ -85,6 +117,12 @@ namespace VetApp.Modules.Animais.Data.Migrations
                     b.HasIndex("Especie")
                         .HasDatabaseName("IX_Animais_Especie");
 
+                    b.HasIndex("MaeId")
+                        .HasDatabaseName("IX_Animais_MaeId");
+
+                    b.HasIndex("PaiId")
+                        .HasDatabaseName("IX_Animais_PaiId");
+
                     b.HasIndex("ProprietarioId")
                         .HasDatabaseName("IX_Animais_ProprietarioId");
 
@@ -92,6 +130,161 @@ namespace VetApp.Modules.Animais.Data.Migrations
                         .HasDatabaseName("IX_Animais_ProprietarioId_Ativo");
 
                     b.ToTable("Animais", "animais");
+                });
+
+            modelBuilder.Entity("VetApp.Modules.Animais.Data.Entities.DocumentoSanitarioOficial", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AnimalId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ArquivoStorageKey")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("DataCriacaoUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateOnly>("DataEmissao")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("DataValidade")
+                        .HasColumnType("date");
+
+                    b.Property<string>("LaboratorioOrgaoEmissor")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("NomeArquivoOriginal")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<string>("NumeroDocumento")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<Guid>("RegistradoPorUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Resultado")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Tipo")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AnimalId", "Tipo")
+                        .HasDatabaseName("IX_DocumentosSanitariosOficiais_AnimalId_Tipo");
+
+                    b.ToTable("DocumentosSanitariosOficiais", "animais");
+                });
+
+            modelBuilder.Entity("VetApp.Modules.Animais.Data.Entities.IdentificadorAnimal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AnimalId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("Ativo")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<string>("Codigo")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("CodigoNormalizado")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<DateTime>("DataVinculoUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("ProprietarioId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Tipo")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CodigoNormalizado")
+                        .HasDatabaseName("IX_IdentificadoresAnimais_CodigoNormalizado");
+
+                    b.HasIndex("AnimalId", "Ativo")
+                        .HasDatabaseName("IX_IdentificadoresAnimais_AnimalId_Ativo");
+
+                    b.HasIndex("ProprietarioId", "Tipo", "CodigoNormalizado")
+                        .IsUnique()
+                        .HasDatabaseName("UX_IdentificadoresAnimais_Proprietario_Tipo_Codigo_Ativo")
+                        .HasFilter("[Ativo] = 1");
+
+                    b.ToTable("IdentificadoresAnimais", "animais");
+                });
+
+            modelBuilder.Entity("VetApp.Modules.Animais.Data.Entities.Animal", b =>
+                {
+                    b.HasOne("VetApp.Modules.Animais.Data.Entities.Animal", "Mae")
+                        .WithMany()
+                        .HasForeignKey("MaeId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("VetApp.Modules.Animais.Data.Entities.Animal", "Pai")
+                        .WithMany()
+                        .HasForeignKey("PaiId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.Navigation("Mae");
+
+                    b.Navigation("Pai");
+                });
+
+            modelBuilder.Entity("VetApp.Modules.Animais.Data.Entities.DocumentoSanitarioOficial", b =>
+                {
+                    b.HasOne("VetApp.Modules.Animais.Data.Entities.Animal", "Animal")
+                        .WithMany("DocumentosOficiais")
+                        .HasForeignKey("AnimalId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Animal");
+                });
+
+            modelBuilder.Entity("VetApp.Modules.Animais.Data.Entities.IdentificadorAnimal", b =>
+                {
+                    b.HasOne("VetApp.Modules.Animais.Data.Entities.Animal", "Animal")
+                        .WithMany("Identificadores")
+                        .HasForeignKey("AnimalId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Animal");
+                });
+
+            modelBuilder.Entity("VetApp.Modules.Animais.Data.Entities.Animal", b =>
+                {
+                    b.Navigation("DocumentosOficiais");
+
+                    b.Navigation("Identificadores");
                 });
 #pragma warning restore 612, 618
         }
