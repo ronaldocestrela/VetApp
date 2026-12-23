@@ -134,6 +134,26 @@ public sealed class AcessoApiClient
     }
 
     /// <summary>
+    /// Lista os pacientes autorizados do médico veterinário agrupados por propriedade rural/proprietário,
+    /// com contadores de animais, pendências sanitárias e data do último atendimento clínico.
+    /// </summary>
+    /// <param name="cancellationToken">Token de cancelamento.</param>
+    /// <returns><see cref="Result{T}"/> com a lista de <see cref="PropriedadePacientesDto"/>.</returns>
+    public async Task<Result<IReadOnlyList<PropriedadePacientesDto>>> ListarMeusPacientesPorPropriedadeAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var response = await _httpClient.GetAsync("api/v1/acessos/meus-pacientes/por-propriedade", cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return Result.Failure<IReadOnlyList<PropriedadePacientesDto>>(
+                await ApiErrorReader.LerErroHttpAsync(response, cancellationToken));
+        }
+
+        var lista = await response.Content.ReadFromJsonAsync<List<PropriedadePacientesDto>>(cancellationToken: cancellationToken) ?? [];
+        return Result.Success<IReadOnlyList<PropriedadePacientesDto>>(lista);
+    }
+
+    /// <summary>
     /// Atualiza o nível de permissão de um acesso ativo.
     /// </summary>
     /// <param name="acessoId">Identificador único do acesso.</param>

@@ -213,3 +213,61 @@ public sealed record PacienteAutorizadoDto(
     bool ProprietarioCadastroPendente = false,
     bool PodeEditarAnimal = false,
     NivelPermissaoAcesso NivelPermissao = NivelPermissaoAcesso.EdicaoTotal);
+
+/// <summary>
+/// Resumo de um animal autorizado exibido dentro de um agrupamento por propriedade no painel multi-propriedades do veterinário.
+/// </summary>
+/// <param name="AcessoId">Identificador único da permissão de acesso ativa.</param>
+/// <param name="AnimalId">Identificador único do animal autorizado.</param>
+/// <param name="NomeAnimal">Nome ou identificação do animal.</param>
+/// <param name="Especie">Espécie do animal de grande porte.</param>
+/// <param name="Raca">Raça do animal, quando informada.</param>
+/// <param name="DataConcessaoUtc">Data e hora UTC em que o acesso foi concedido ao veterinário.</param>
+/// <param name="NivelPermissao">Nível de permissão ativo concedido ao médico veterinário sobre este animal.</param>
+/// <param name="PodeEditarAnimal">Indica se o veterinário autenticado pode editar/inativar o animal (proprietário pendente cadastrado por este veterinário).</param>
+/// <param name="TotalVacinasVencidas">Quantidade de vacinas ou vermífugos vencidos do animal.</param>
+/// <param name="TotalVacinasProximas">Quantidade de vacinas ou vermífugos próximos do vencimento (janela de 30 dias).</param>
+/// <param name="TotalPendenciasSanitarias">Total de pendências sanitárias do animal (vencidas + próximas).</param>
+/// <param name="UltimoAtendimentoUtc">Data e hora UTC do último atendimento clínico registrado para o animal, quando houver.</param>
+public sealed record PacientePropriedadeResumoDto(
+    Guid AcessoId,
+    Guid AnimalId,
+    string NomeAnimal,
+    EspecieAnimal Especie,
+    string? Raca,
+    DateTime DataConcessaoUtc,
+    NivelPermissaoAcesso NivelPermissao,
+    bool PodeEditarAnimal,
+    int TotalVacinasVencidas,
+    int TotalVacinasProximas,
+    int TotalPendenciasSanitarias,
+    DateTime? UltimoAtendimentoUtc);
+
+/// <summary>
+/// Agrupamento de pacientes autorizados por propriedade/proprietário para o painel multi-propriedades do veterinário.
+/// </summary>
+/// <param name="ProprietarioId">Identificador único do proprietário responsável pela propriedade.</param>
+/// <param name="NomeProprietario">Nome completo do proprietário.</param>
+/// <param name="NomePropriedade">Nome da fazenda, sítio ou propriedade rural, quando cadastrado.</param>
+/// <param name="Cidade">Cidade onde se localiza a propriedade, quando informada.</param>
+/// <param name="Estado">Sigla da Unidade Federativa (UF) da propriedade, quando informada.</param>
+/// <param name="ProprietarioCadastroPendente">Indica se o proprietário ainda não ativou sua conta no VetApp.</param>
+/// <param name="TotalAnimais">Quantidade total de animais ativos autorizados nesta propriedade.</param>
+/// <param name="TotalVacinasVencidas">Soma de vacinas/vermífugos vencidos entre os animais autorizados da propriedade.</param>
+/// <param name="TotalVacinasProximas">Soma de vacinas/vermífugos próximos do vencimento entre os animais autorizados da propriedade.</param>
+/// <param name="TotalPendenciasSanitarias">Total consolidado de pendências sanitárias (vencidas + próximas) na propriedade.</param>
+/// <param name="UltimoAtendimentoUtc">Data e hora UTC do atendimento clínico mais recente realizado em qualquer animal autorizado da propriedade.</param>
+/// <param name="Animais">Lista ordenada de animais autorizados pertencentes à propriedade.</param>
+public sealed record PropriedadePacientesDto(
+    Guid ProprietarioId,
+    string NomeProprietario,
+    string? NomePropriedade,
+    string? Cidade,
+    string? Estado,
+    bool ProprietarioCadastroPendente,
+    int TotalAnimais,
+    int TotalVacinasVencidas,
+    int TotalVacinasProximas,
+    int TotalPendenciasSanitarias,
+    DateTime? UltimoAtendimentoUtc,
+    IReadOnlyList<PacientePropriedadeResumoDto> Animais);

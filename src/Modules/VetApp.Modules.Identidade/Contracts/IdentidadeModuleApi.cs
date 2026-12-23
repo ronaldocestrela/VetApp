@@ -46,6 +46,7 @@ public sealed class IdentidadeModuleApi : IIdentidadeModuleApi
         var user = await _dbContext.Users
             .AsNoTracking()
             .Include(u => u.VeterinarioPerfil)
+            .Include(u => u.ProprietarioPerfil)
             .FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
 
         if (user is null)
@@ -64,7 +65,10 @@ public sealed class IdentidadeModuleApi : IIdentidadeModuleApi
             Role: role,
             Crmv: user.VeterinarioPerfil?.Crmv,
             UfCrmv: user.VeterinarioPerfil?.UfCrmv,
-            CadastroPendente: user.CadastroPendente));
+            CadastroPendente: user.CadastroPendente,
+            NomePropriedade: user.ProprietarioPerfil?.NomePropriedade,
+            Cidade: user.ProprietarioPerfil?.Cidade,
+            Estado: user.ProprietarioPerfil?.Estado));
     }
 
     /// <inheritdoc />
@@ -83,6 +87,7 @@ public sealed class IdentidadeModuleApi : IIdentidadeModuleApi
         var usuarios = await _dbContext.Users
             .AsNoTracking()
             .Include(u => u.VeterinarioPerfil)
+            .Include(u => u.ProprietarioPerfil)
             .Where(u => idsDistintos.Contains(u.Id))
             .ToListAsync(cancellationToken);
 
@@ -96,7 +101,10 @@ public sealed class IdentidadeModuleApi : IIdentidadeModuleApi
                 Role: VetAppRoles.FromTipoPerfil(u.TipoPerfil),
                 Crmv: u.VeterinarioPerfil?.Crmv,
                 UfCrmv: u.VeterinarioPerfil?.UfCrmv,
-                CadastroPendente: u.CadastroPendente));
+                CadastroPendente: u.CadastroPendente,
+                NomePropriedade: u.ProprietarioPerfil?.NomePropriedade,
+                Cidade: u.ProprietarioPerfil?.Cidade,
+                Estado: u.ProprietarioPerfil?.Estado));
 
         return Result.Success<IReadOnlyDictionary<Guid, UsuarioResumoDto>>(dicionario);
     }

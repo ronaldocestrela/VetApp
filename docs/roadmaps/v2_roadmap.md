@@ -77,7 +77,7 @@ Este documento especifica em profundidade cada fase, tarefa macro e subtarefa pa
   * Geração de PDF de receita, laudo e atestado com retorno `application/pdf` válido e validação do `CodigoVerificacao`.
 
 ### 1.4. Painel Multi-Propriedades e Expansão Offline (PWA)
-* [ ] **1.4.1. Painel Multi-Propriedades do Veterinário (`/propriedades`)**
+* [x] **1.4.1. Painel Multi-Propriedades do Veterinário (`/propriedades`)**
   * **Especificação:** Endpoint `GET /api/v1/acessos/meus-pacientes/por-propriedade` agrupando animais autorizados por `ProprietarioId` / `NomePropriedade` / cidade-UF, com contadores de animais, pendências sanitárias e último atendimento.
   * **Interface (Radzen Blazor):** Tela central com cards/abas por fazenda, busca rápida e filtro por propriedade para transitar entre clientes com um toque.
 * [ ] **1.4.2. Modo Offline Estendido (SQLite WASM para Vacinas e Pesagens)**

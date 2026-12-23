@@ -1,9 +1,11 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using VetApp.Modules.AtendimentoClinico.Contracts;
 using VetApp.Modules.AtendimentoClinico.Data;
 using VetApp.Modules.AtendimentoClinico.Services;
 using VetApp.Shared.Contracts.AtendimentoClinico;
+using VetApp.Shared.Contracts.Modules;
 using VetApp.Shared.Database;
 
 namespace VetApp.Modules.AtendimentoClinico;
@@ -14,7 +16,8 @@ namespace VetApp.Modules.AtendimentoClinico;
 public static class AtendimentoClinicoModuleExtensions
 {
     /// <summary>
-    /// Registra o <see cref="AtendimentoClinicoDbContext"/> (schema <c>clinico</c>) e <see cref="IAtendimentoClinicoService"/>.
+    /// Registra o <see cref="AtendimentoClinicoDbContext"/> (schema <c>clinico</c>), <see cref="IAtendimentoClinicoService"/>
+    /// e o contrato público <see cref="IAtendimentoClinicoModuleApi"/>.
     /// </summary>
     /// <param name="services">Coleção de serviços da aplicação.</param>
     /// <param name="connectionStringFactory">Função que resolve a connection string do SQL Server 2025 via DI.</param>
@@ -37,6 +40,7 @@ public static class AtendimentoClinicoModuleExtensions
         services.TryAddSingleton<IDocumentoClinicoPdfGenerator, QuestPdfDocumentoClinicoGenerator>();
         services.AddScoped<IAtendimentoClinicoService, AtendimentoClinicoService>();
         services.AddScoped<IDocumentoClinicoService, DocumentoClinicoService>();
+        services.AddScoped<IAtendimentoClinicoModuleApi, AtendimentoClinicoModuleApi>();
         services.AddScoped<IModuleDatabaseMigrator, AtendimentoClinicoDatabaseMigrator>();
 
         return services;

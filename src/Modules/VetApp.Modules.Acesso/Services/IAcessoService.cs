@@ -67,6 +67,17 @@ public interface IAcessoService
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Lista os animais ativos autorizados para o médico veterinário agrupados por propriedade/proprietário,
+    /// com contadores de animais, pendências sanitárias e data do último atendimento clínico.
+    /// </summary>
+    /// <param name="veterinarioId">Identificador único do médico veterinário autenticado.</param>
+    /// <param name="cancellationToken">Token de cancelamento da operação.</param>
+    /// <returns><see cref="Result{T}"/> com a lista ordenada de <see cref="PropriedadePacientesDto"/>.</returns>
+    Task<Result<IReadOnlyList<PropriedadePacientesDto>>> ListarMeusPacientesPorPropriedadeAsync(
+        Guid veterinarioId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Atualiza o nível de permissão (<see cref="NivelPermissaoAcesso"/>) de um acesso ativo.
     /// </summary>
     /// <param name="acessoId">Identificador único do acesso.</param>

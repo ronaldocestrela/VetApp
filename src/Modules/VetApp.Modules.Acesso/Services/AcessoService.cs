@@ -19,6 +19,8 @@ public sealed class AcessoService : IAcessoService
     private readonly AcessoDbContext _dbContext;
     private readonly IAnimaisModuleApi _animaisModuleApi;
     private readonly IIdentidadeModuleApi _identidadeModuleApi;
+    private readonly IVacinacaoModuleApi _vacinacaoModuleApi;
+    private readonly IAtendimentoClinicoModuleApi _atendimentoClinicoModuleApi;
     private readonly TimeProvider _timeProvider;
 
     /// <summary>
@@ -27,16 +29,22 @@ public sealed class AcessoService : IAcessoService
     /// <param name="dbContext">Contexto EF Core isolado do módulo de Acesso.</param>
     /// <param name="animaisModuleApi">Contrato público de leitura de animais.</param>
     /// <param name="identidadeModuleApi">Contrato público de leitura de usuários.</param>
+    /// <param name="vacinacaoModuleApi">Contrato público de leitura de pendências sanitárias.</param>
+    /// <param name="atendimentoClinicoModuleApi">Contrato público de leitura de últimos atendimentos clínicos.</param>
     /// <param name="timeProvider">Provedor determinístico de data/hora UTC.</param>
     public AcessoService(
         AcessoDbContext dbContext,
         IAnimaisModuleApi animaisModuleApi,
         IIdentidadeModuleApi identidadeModuleApi,
+        IVacinacaoModuleApi vacinacaoModuleApi,
+        IAtendimentoClinicoModuleApi atendimentoClinicoModuleApi,
         TimeProvider timeProvider)
     {
         _dbContext = dbContext;
         _animaisModuleApi = animaisModuleApi;
         _identidadeModuleApi = identidadeModuleApi;
+        _vacinacaoModuleApi = vacinacaoModuleApi;
+        _atendimentoClinicoModuleApi = atendimentoClinicoModuleApi;
         _timeProvider = timeProvider;
     }
 
@@ -322,6 +330,131 @@ public sealed class AcessoService : IAcessoService
             .ToList();
 
         return Result.Success(pacientes);
+    }
+
+    /// <inheritdoc />
+    public async Task<Result<IReadOnlyList<PropriedadePacientesDto>>> ListarMeusPacientesPorPropriedadeAsync(
+        Guid veterinarioId,
+        CancellationToken cancellationToken = default)
+    {
+        var acessosAtivos = await _dbContext.AcessosVeterinarios
+            .AsNoTracking()
+            .Where(a => a.VeterinarioId == veterinarioId && a.Ativo)
+            .ToListAsync(cancellationToken);
+
+        if (acessosAtivos.Count == 0)
+        {
+            return Result.Success<IReadOnlyList<PropriedadePacientesDto>>([]);
+        }
+
+        var animalIds = acessosAtivos.Select(a => a.AnimalId).Distinct().ToArray();
+        var animaisResult = await _animaisModuleApi.ListarResumosAnimaisAsync(animalIds, cancellationToken);
+        if (animaisResult.IsFailure)
+        {
+            return Result.Failure<IReadOnlyList<PropriedadePacientesDto>>(animaisResult.Error);
+        }
+
+        var animaisAtivos = animaisResult.Value;
+        if (animaisAtivos.Count == 0)
+        {
+            return Result.Success<IReadOnlyList<PropriedadePacientesDto>>([]);
+        }
+
+        var animalIdsAtivos = animaisAtivos.Select(a => a.Id).ToArray();
+        var proprietarioIds = animaisAtivos.Select(a => a.ProprietarioId).Distinct().ToArray();
+
+        // Consulta os módulos provedores via contratos públicos (DI padrão do .NET) sem acesso cruzado de DbContext.
+        var proprietariosResult = await _identidadeModuleApi.ObterResumosUsuariosAsync(proprietarioIds, cancellationToken);
+        if (proprietariosResult.IsFailure)
+        {
+            return Result.Failure<IReadOnlyList<PropriedadePacientesDto>>(proprietariosResult.Error);
+        }
+
+        var vacinacaoResult = await _vacinacaoModuleApi.ObterResumosSanitariosAnimaisAsync(animalIdsAtivos, cancellationToken);
+        if (vacinacaoResult.IsFailure)
+        {
+            return Result.Failure<IReadOnlyList<PropriedadePacientesDto>>(vacinacaoResult.Error);
+        }
+
+        var atendimentosResult = await _atendimentoClinicoModuleApi.ObterUltimosAtendimentosPorAnimaisAsync(animalIdsAtivos, cancellationToken);
+        if (atendimentosResult.IsFailure)
+        {
+            return Result.Failure<IReadOnlyList<PropriedadePacientesDto>>(atendimentosResult.Error);
+        }
+
+        var proprietarios = proprietariosResult.Value;
+        var resumosSanitarios = vacinacaoResult.Value;
+        var ultimosAtendimentos = atendimentosResult.Value;
+
+        var acessoPorAnimal = acessosAtivos
+            .GroupBy(a => a.AnimalId)
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.DataConcessaoUtc).First());
+
+        IReadOnlyList<PropriedadePacientesDto> propriedades = animaisAtivos
+            .GroupBy(a => a.ProprietarioId)
+            .Select(grupo =>
+            {
+                var proprietarioId = grupo.Key;
+                var prop = proprietarios.GetValueOrDefault(proprietarioId);
+                var nomeProprietario = prop?.NomeCompleto ?? "Proprietário";
+                var proprietarioPendente = prop?.CadastroPendente ?? false;
+
+                var animaisPropriedade = grupo
+                    .Select(animal =>
+                    {
+                        var acesso = acessoPorAnimal[animal.Id];
+                        var sanitario = resumosSanitarios.GetValueOrDefault(animal.Id);
+                        var vencidas = sanitario?.TotalVencidas ?? 0;
+                        var proximas = sanitario?.TotalProximasDoVencimento ?? 0;
+                        DateTime? ultimoAtendimento = ultimosAtendimentos.TryGetValue(animal.Id, out var dataUtc)
+                            ? dataUtc
+                            : null;
+                        var podeEditar = proprietarioPendente && animal.CadastradoPorVeterinarioId == veterinarioId;
+
+                        return new PacientePropriedadeResumoDto(
+                            AcessoId: acesso.Id,
+                            AnimalId: animal.Id,
+                            NomeAnimal: animal.Nome,
+                            Especie: animal.Especie,
+                            Raca: animal.Raca,
+                            DataConcessaoUtc: acesso.DataConcessaoUtc,
+                            NivelPermissao: acesso.NivelPermissao,
+                            PodeEditarAnimal: podeEditar,
+                            TotalVacinasVencidas: vencidas,
+                            TotalVacinasProximas: proximas,
+                            TotalPendenciasSanitarias: vencidas + proximas,
+                            UltimoAtendimentoUtc: ultimoAtendimento);
+                    })
+                    .OrderBy(a => a.NomeAnimal, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                var totalVencidas = animaisPropriedade.Sum(a => a.TotalVacinasVencidas);
+                var totalProximas = animaisPropriedade.Sum(a => a.TotalVacinasProximas);
+                var ultimoAtendimentoPropriedade = animaisPropriedade
+                    .Where(a => a.UltimoAtendimentoUtc.HasValue)
+                    .Select(a => a.UltimoAtendimentoUtc)
+                    .DefaultIfEmpty(null)
+                    .Max();
+
+                return new PropriedadePacientesDto(
+                    ProprietarioId: proprietarioId,
+                    NomeProprietario: nomeProprietario,
+                    NomePropriedade: prop?.NomePropriedade,
+                    Cidade: prop?.Cidade,
+                    Estado: prop?.Estado,
+                    ProprietarioCadastroPendente: proprietarioPendente,
+                    TotalAnimais: animaisPropriedade.Count,
+                    TotalVacinasVencidas: totalVencidas,
+                    TotalVacinasProximas: totalProximas,
+                    TotalPendenciasSanitarias: totalVencidas + totalProximas,
+                    UltimoAtendimentoUtc: ultimoAtendimentoPropriedade,
+                    Animais: animaisPropriedade);
+            })
+            .OrderBy(p => string.IsNullOrWhiteSpace(p.NomePropriedade) ? p.NomeProprietario : p.NomePropriedade, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(p => p.NomeProprietario, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        return Result.Success(propriedades);
     }
 
     /// <inheritdoc />

@@ -75,6 +75,15 @@ public static class AcessoEndpoints
             .Produces(StatusCodes.Status401Unauthorized)
             .Produces(StatusCodes.Status403Forbidden);
 
+        group.MapGet("/meus-pacientes/por-propriedade", ListarMeusPacientesPorPropriedadeAsync)
+            .RequireAuthorization(policy => policy.RequireRole(VetAppRoles.Veterinario))
+            .WithName("ListarMeusPacientesPorPropriedade")
+            .WithSummary("Lista os pacientes autorizados do médico veterinário agrupados por propriedade.")
+            .WithDescription("Agrupa animais ativos autorizados por proprietário/propriedade rural (cidade/UF), retornando contadores de animais, pendências sanitárias (vacinas vencidas e próximas) e data do último atendimento clínico.")
+            .Produces<IReadOnlyList<PropriedadePacientesDto>>(StatusCodes.Status200OK)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status403Forbidden);
+
         group.MapPatch("/{acessoId:guid}/permissao", AtualizarPermissaoAsync)
             .RequireAuthorization(policy => policy.RequireRole(VetAppRoles.Proprietario))
             .WithName("AtualizarPermissaoAcesso")
@@ -236,6 +245,21 @@ public static class AcessoEndpoints
         }
 
         var result = await acessoService.ListarMeusPacientesAsync(usuario.Value.UserId, cancellationToken);
+        return result.ToHttpResult();
+    }
+
+    private static async Task<IResult> ListarMeusPacientesPorPropriedadeAsync(
+        ClaimsPrincipal user,
+        IAcessoService acessoService,
+        CancellationToken cancellationToken)
+    {
+        var usuario = user.ExtrairUsuarioAutenticado();
+        if (usuario.IsFailure)
+        {
+            return usuario.ToHttpResult();
+        }
+
+        var result = await acessoService.ListarMeusPacientesPorPropriedadeAsync(usuario.Value.UserId, cancellationToken);
         return result.ToHttpResult();
     }
 

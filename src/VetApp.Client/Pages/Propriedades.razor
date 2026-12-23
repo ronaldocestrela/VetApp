@@ -1,0 +1,439 @@
+@page "/propriedades"
+@using System.Security.Claims
+@attribute [Authorize(Roles = VetAppRoles.Veterinario)]
+@inject AcessoApiClient AcessoApiClient
+@inject IOfflineDatabaseService OfflineDb
+@inject IConnectivityService ConnectivityService
+@inject AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager NavigationManager
+@inject NotificationService NotificationService
+
+<PageTitle>Painel Multi-Propriedades — VetPorte</PageTitle>
+
+<div class="vet-page-stack">
+    <div class="vet-page-header">
+        <div>
+            <h1 class="vet-page-title">Minhas Propriedades</h1>
+            <p class="vet-page-subtitle" style="margin: 0.2rem 0 0;">
+                Transite entre fazendas, acompanhe pendências sanitárias e acesse seus pacientes com um toque.
+            </p>
+        </div>
+
+        <div class="vet-action-group">
+            <button type="button"
+                    class="vet-btn vet-btn-outline"
+                    @onclick="@(() => NavigationManager.NavigateTo("/pacientes"))">
+                <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">medical_services</span>
+                <span>Todos os Pacientes</span>
+            </button>
+            <button type="button"
+                    class="vet-btn vet-btn-primary"
+                    @onclick="@(() => NavigationManager.NavigateTo("/pacientes/novo-animal"))">
+                <span class="material-symbols-outlined" style="font-size: 20px;" aria-hidden="true">add</span>
+                <span>Cadastrar Animal</span>
+            </button>
+        </div>
+    </div>
+
+    @if (_usandoCacheOffline)
+    {
+        <RadzenAlert AlertStyle="AlertStyle.Warning" Variant="Variant.Flat" Shade="Shade.Lighter" AllowClose="false">
+            Modo offline ativo — exibindo agrupamento aproximado a partir do cache local de pacientes. Os contadores de pendências sanitárias e último atendimento serão atualizados quando a conexão retornar.
+        </RadzenAlert>
+    }
+
+    <!-- KPIs Consolidados -->
+    <section aria-label="Resumo geral das propriedades" class="vet-card-grid">
+        <RadzenCard Variant="Variant.Outlined" class="rz-p-4">
+            <RadzenText TextStyle="TextStyle.Overline" class="rz-m-0">Propriedades Atendidas</RadzenText>
+            <RadzenText TextStyle="TextStyle.H4" class="rz-mt-1 rz-mb-0 vet-tabular">@_propriedades.Count</RadzenText>
+        </RadzenCard>
+        <RadzenCard Variant="Variant.Outlined" class="rz-p-4">
+            <RadzenText TextStyle="TextStyle.Overline" class="rz-m-0">Animais Autorizados</RadzenText>
+            <RadzenText TextStyle="TextStyle.H4" class="rz-mt-1 rz-mb-0 vet-tabular">@_propriedades.Sum(p => p.TotalAnimais)</RadzenText>
+        </RadzenCard>
+        <RadzenCard Variant="Variant.Outlined" class="rz-p-4">
+            <RadzenText TextStyle="TextStyle.Overline" class="rz-m-0">Pendências Sanitárias</RadzenText>
+            <div style="display: flex; align-items: baseline; gap: 0.5rem; margin-top: 0.25rem;">
+                <RadzenText TextStyle="TextStyle.H4" class="rz-m-0 vet-tabular">@_propriedades.Sum(p => p.TotalPendenciasSanitarias)</RadzenText>
+                @if (_propriedades.Sum(p => p.TotalVacinasVencidas) > 0)
+                {
+                    <span class="vet-pill vet-pill-error">@_propriedades.Sum(p => p.TotalVacinasVencidas) vencida(s)</span>
+                }
+            </div>
+        </RadzenCard>
+    </section>
+
+    <!-- Barra de Busca e Filtros Rápidos -->
+    <section aria-label="Filtros do painel multi-propriedades" class="vet-card" style="display: flex; flex-direction: column; gap: 0.85rem;">
+        <div style="display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center;">
+            <RadzenTextBox Placeholder="Buscar por fazenda, proprietário, cidade/UF ou animal..."
+                           Style="flex: 1; min-width: 240px;"
+                           Value="@_termoBusca"
+                           ValueChanged="@((string valor) => _termoBusca = valor ?? string.Empty)" />
+
+            <label style="display: inline-flex; align-items: center; gap: 0.45rem; cursor: pointer; font-size: 0.9rem;">
+                <RadzenCheckBox TValue="bool" @bind-Value="_somenteComPendencias" />
+                <span>Apenas com pendências sanitárias</span>
+            </label>
+
+            @if (_propriedadeSelecionadaId.HasValue || !string.IsNullOrWhiteSpace(_termoBusca) || _somenteComPendencias)
+            {
+                <button type="button" class="vet-btn vet-btn-sm vet-btn-outline" @onclick="LimparFiltros">
+                    Limpar filtros
+                </button>
+            }
+        </div>
+
+        @if (_propriedades.Count > 0)
+        {
+            <!-- Abas/Chips de Seleção Rápida por Propriedade (1 toque) -->
+            <div role="tablist" aria-label="Selecionar propriedade" style="display: flex; flex-wrap: wrap; gap: 0.5rem;">
+                <button type="button"
+                        role="tab"
+                        aria-selected="@(!_propriedadeSelecionadaId.HasValue)"
+                        class="vet-btn vet-btn-sm @(!_propriedadeSelecionadaId.HasValue ? "vet-btn-primary" : "vet-btn-outline")"
+                        @onclick="@(() => _propriedadeSelecionadaId = null)">
+                    <span>Todas (@_propriedades.Count)</span>
+                </button>
+
+                @foreach (var prop in _propriedades)
+                {
+                    var selecionada = _propriedadeSelecionadaId == prop.ProprietarioId;
+                    <button type="button"
+                            role="tab"
+                            aria-selected="@selecionada"
+                            class="vet-btn vet-btn-sm @(selecionada ? "vet-btn-primary" : "vet-btn-outline")"
+                            @onclick="@(() => _propriedadeSelecionadaId = selecionada ? null : prop.ProprietarioId)">
+                        <span>@ObterTituloPropriedade(prop)</span>
+                        <span class="vet-count-pill">@prop.TotalAnimais</span>
+                        @if (prop.TotalVacinasVencidas > 0)
+                        {
+                            <span class="vet-pill vet-pill-error" style="font-size: 0.72rem; padding: 0.05rem 0.4rem;">
+                                @prop.TotalVacinasVencidas
+                            </span>
+                        }
+                    </button>
+                }
+            </div>
+        }
+    </section>
+
+    <!-- Lista de Propriedades e Animais -->
+    @if (_carregando)
+    {
+        <RadzenStack AlignItems="AlignItems.Center" class="rz-p-4">
+            <RadzenProgressBarCircular ShowValue="false" Mode="ProgressBarMode.Indeterminate" />
+        </RadzenStack>
+    }
+    else if (PropriedadesFiltradas.Count == 0)
+    {
+        <div class="vet-empty-state">
+            <span class="material-symbols-outlined" style="font-size: 32px; color: var(--vet-on-surface-variant);" aria-hidden="true">agriculture</span>
+            <p class="vet-entity-card-title" style="margin: 0;">
+                @(_propriedades.Count == 0 ? "Nenhuma propriedade vinculada" : "Nenhuma propriedade encontrada para o filtro atual")
+            </p>
+            <p class="vet-page-subtitle" style="margin: 0; font-size: 0.92rem;">
+                @(_propriedades.Count == 0
+                    ? "Vincule animais por código/QR Code ou solicite acesso em Pacientes para visualizar as fazendas aqui."
+                    : "Tente ajustar o termo de busca ou limpar os filtros selecionados.")
+            </p>
+        </div>
+    }
+    else
+    {
+        <div style="display: flex; flex-direction: column; gap: 1rem;">
+            @foreach (var prop in PropriedadesFiltradas)
+            {
+                <article class="vet-card" style="display: flex; flex-direction: column; gap: 0.9rem;">
+                    <header style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 0.75rem;">
+                        <div>
+                            <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;">
+                                <h2 class="vet-section-title" style="margin: 0;">@ObterTituloPropriedade(prop)</h2>
+                                @if (prop.ProprietarioCadastroPendente)
+                                {
+                                    <span class="vet-pill vet-pill-warning">Cadastro pendente</span>
+                                }
+                            </div>
+                            <p class="vet-entity-card-meta" style="margin: 0.2rem 0 0;">
+                                Proprietário: @prop.NomeProprietario
+                                @if (!string.IsNullOrWhiteSpace(ObterLocalizacao(prop)))
+                                {
+                                    <span> &bull; @ObterLocalizacao(prop)</span>
+                                }
+                            </p>
+                        </div>
+
+                        <div style="display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center;">
+                            <span class="vet-pill vet-pill-info">@prop.TotalAnimais @(prop.TotalAnimais == 1 ? "animal" : "animais")</span>
+                            @if (prop.TotalVacinasVencidas > 0)
+                            {
+                                <span class="vet-pill vet-pill-error">@prop.TotalVacinasVencidas vencida(s)</span>
+                            }
+                            @if (prop.TotalVacinasProximas > 0)
+                            {
+                                <span class="vet-pill vet-pill-warning">@prop.TotalVacinasProximas próxima(s)</span>
+                            }
+                            @if (prop.TotalPendenciasSanitarias == 0 && !_usandoCacheOffline)
+                            {
+                                <span class="vet-pill vet-pill-success">Sanidade em dia</span>
+                            }
+                            <span class="vet-pill vet-pill-neutral vet-tabular">
+                                @(prop.UltimoAtendimentoUtc.HasValue
+                                    ? $"Último atendimento: {prop.UltimoAtendimentoUtc.Value.ToLocalTime():dd/MM/yyyy}"
+                                    : "Sem atendimentos")
+                            </span>
+                        </div>
+                    </header>
+
+                    <div class="vet-card-grid">
+                        @foreach (var animal in FiltrarAnimaisDaPropriedade(prop))
+                        {
+                            <div class="vet-entity-card">
+                                <header class="vet-entity-card-header">
+                                    <div>
+                                        <h3 class="vet-entity-card-title" style="font-size: 1rem;">@animal.NomeAnimal</h3>
+                                        <p class="vet-entity-card-meta vet-tabular">
+                                            @(!string.IsNullOrWhiteSpace(animal.Raca) ? $"{animal.Raca} • " : string.Empty)
+                                            @(animal.UltimoAtendimentoUtc.HasValue
+                                                ? $"Último atendimento {animal.UltimoAtendimentoUtc.Value.ToLocalTime():dd/MM/yyyy}"
+                                                : $"Autorizado em {animal.DataConcessaoUtc.ToLocalTime():dd/MM/yyyy}")
+                                        </p>
+                                    </div>
+                                    <span class="vet-pill vet-pill-info">@ObterRotuloEspecie(animal.Especie)</span>
+                                </header>
+
+                                <div style="display: flex; flex-wrap: wrap; gap: 0.35rem;">
+                                    <span class="vet-pill @(animal.NivelPermissao == NivelPermissaoAcesso.SomenteLeitura ? "vet-pill-neutral" : "vet-pill-success")">
+                                        @(animal.NivelPermissao == NivelPermissaoAcesso.SomenteLeitura ? "Somente Leitura" : "Edição Total")
+                                    </span>
+                                    @if (animal.TotalVacinasVencidas > 0)
+                                    {
+                                        <span class="vet-pill vet-pill-error">@animal.TotalVacinasVencidas vacina(s) vencida(s)</span>
+                                    }
+                                    @if (animal.TotalVacinasProximas > 0)
+                                    {
+                                        <span class="vet-pill vet-pill-warning">@animal.TotalVacinasProximas próxima(s)</span>
+                                    }
+                                </div>
+
+                                <footer class="vet-entity-card-footer">
+                                    <div class="vet-action-group">
+                                        @if (animal.NivelPermissao == NivelPermissaoAcesso.EdicaoTotal)
+                                        {
+                                            <button type="button"
+                                                    class="vet-btn vet-btn-sm vet-btn-primary"
+                                                    @onclick="@(() => NavigationManager.NavigateTo($"/pacientes/{animal.AnimalId}/novo-atendimento"))">
+                                                Novo Atendimento
+                                            </button>
+                                        }
+                                        <button type="button"
+                                                class="vet-btn vet-btn-sm vet-btn-outline"
+                                                disabled="@(!ConnectivityService.IsOnline)"
+                                                @onclick="@(() => NavigationManager.NavigateTo($"/animais/{animal.AnimalId}/historico"))">
+                                            Histórico
+                                        </button>
+                                        <button type="button"
+                                                class="vet-btn vet-btn-sm vet-btn-outline"
+                                                disabled="@(!ConnectivityService.IsOnline)"
+                                                @onclick="@(() => NavigationManager.NavigateTo($"/animais/{animal.AnimalId}/vacinacao"))">
+                                            Vacinas
+                                        </button>
+                                    </div>
+                                </footer>
+                            </div>
+                        }
+                    </div>
+                </article>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private Guid? _veterinarioId;
+    private List<PropriedadePacientesDto> _propriedades = [];
+    private Guid? _propriedadeSelecionadaId;
+    private string _termoBusca = string.Empty;
+    private bool _somenteComPendencias;
+    private bool _carregando = true;
+    private bool _usandoCacheOffline;
+
+    private IReadOnlyList<PropriedadePacientesDto> PropriedadesFiltradas
+    {
+        get
+        {
+            IEnumerable<PropriedadePacientesDto> query = _propriedades;
+
+            if (_propriedadeSelecionadaId.HasValue)
+            {
+                query = query.Where(p => p.ProprietarioId == _propriedadeSelecionadaId.Value);
+            }
+
+            if (_somenteComPendencias)
+            {
+                query = query.Where(p => p.TotalPendenciasSanitarias > 0);
+            }
+
+            var termo = _termoBusca.Trim();
+            if (!string.IsNullOrWhiteSpace(termo))
+            {
+                query = query.Where(p =>
+                    CorrespondePropriedade(p, termo)
+                    || p.Animais.Any(a => CorrespondeAnimal(a, termo)));
+            }
+
+            return query.ToList();
+        }
+    }
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var sub = authState.User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? authState.User.FindFirst("sub")?.Value;
+        if (Guid.TryParse(sub, out var vetId))
+        {
+            _veterinarioId = vetId;
+        }
+
+        if (ConnectivityService.IsOnline)
+        {
+            try
+            {
+                var result = await AcessoApiClient.ListarMeusPacientesPorPropriedadeAsync();
+                if (result.IsSuccess)
+                {
+                    _propriedades = result.Value.ToList();
+                    _usandoCacheOffline = false;
+                }
+                else
+                {
+                    await CarregarDoCacheOfflineAsync(result.Error.Message);
+                }
+            }
+            catch (HttpRequestException)
+            {
+                await CarregarDoCacheOfflineAsync(null);
+            }
+        }
+        else
+        {
+            await CarregarDoCacheOfflineAsync(null);
+        }
+
+        _carregando = false;
+    }
+
+    private async Task CarregarDoCacheOfflineAsync(string? erroOnline)
+    {
+        if (_veterinarioId.HasValue)
+        {
+            try
+            {
+                var cache = await OfflineDb.ListarCachePacientesAsync(_veterinarioId.Value);
+                _propriedades = cache
+                    .Where(c => !c.PendenteSincronizacao)
+                    .GroupBy(c => c.NomeProprietario, StringComparer.OrdinalIgnoreCase)
+                    .Select(g =>
+                    {
+                        var animais = g
+                            .Select(c => new PacientePropriedadeResumoDto(
+                                AcessoId: Guid.Empty,
+                                AnimalId: c.AnimalId,
+                                NomeAnimal: c.NomeAnimal,
+                                Especie: c.Especie,
+                                Raca: c.Raca,
+                                DataConcessaoUtc: c.DataConcessaoUtc,
+                                NivelPermissao: NivelPermissaoAcesso.EdicaoTotal,
+                                PodeEditarAnimal: c.PodeEditarAnimal,
+                                TotalVacinasVencidas: 0,
+                                TotalVacinasProximas: 0,
+                                TotalPendenciasSanitarias: 0,
+                                UltimoAtendimentoUtc: null))
+                            .OrderBy(a => a.NomeAnimal, StringComparer.OrdinalIgnoreCase)
+                            .ToList();
+
+                        return new PropriedadePacientesDto(
+                            ProprietarioId: Guid.NewGuid(),
+                            NomeProprietario: g.Key,
+                            NomePropriedade: null,
+                            Cidade: null,
+                            Estado: null,
+                            ProprietarioCadastroPendente: g.Any(c => c.ProprietarioCadastroPendente),
+                            TotalAnimais: animais.Count,
+                            TotalVacinasVencidas: 0,
+                            TotalVacinasProximas: 0,
+                            TotalPendenciasSanitarias: 0,
+                            UltimoAtendimentoUtc: null,
+                            Animais: animais);
+                    })
+                    .OrderBy(p => p.NomeProprietario, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                _usandoCacheOffline = true;
+                return;
+            }
+            catch
+            {
+                // Segue para exibição de erro abaixo.
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(erroOnline))
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Erro ao carregar propriedades", erroOnline);
+        }
+    }
+
+    private IReadOnlyList<PacientePropriedadeResumoDto> FiltrarAnimaisDaPropriedade(PropriedadePacientesDto prop)
+    {
+        var termo = _termoBusca.Trim();
+        if (string.IsNullOrWhiteSpace(termo) || CorrespondePropriedade(prop, termo))
+        {
+            return prop.Animais;
+        }
+
+        return prop.Animais.Where(a => CorrespondeAnimal(a, termo)).ToList();
+    }
+
+    private static bool CorrespondePropriedade(PropriedadePacientesDto prop, string termo) =>
+        (!string.IsNullOrWhiteSpace(prop.NomePropriedade) && prop.NomePropriedade.Contains(termo, StringComparison.OrdinalIgnoreCase))
+        || prop.NomeProprietario.Contains(termo, StringComparison.OrdinalIgnoreCase)
+        || (!string.IsNullOrWhiteSpace(prop.Cidade) && prop.Cidade.Contains(termo, StringComparison.OrdinalIgnoreCase))
+        || (!string.IsNullOrWhiteSpace(prop.Estado) && prop.Estado.Contains(termo, StringComparison.OrdinalIgnoreCase));
+
+    private static bool CorrespondeAnimal(PacientePropriedadeResumoDto animal, string termo) =>
+        animal.NomeAnimal.Contains(termo, StringComparison.OrdinalIgnoreCase)
+        || (!string.IsNullOrWhiteSpace(animal.Raca) && animal.Raca.Contains(termo, StringComparison.OrdinalIgnoreCase));
+
+    private void LimparFiltros()
+    {
+        _propriedadeSelecionadaId = null;
+        _termoBusca = string.Empty;
+        _somenteComPendencias = false;
+    }
+
+    private static string ObterTituloPropriedade(PropriedadePacientesDto prop) =>
+        string.IsNullOrWhiteSpace(prop.NomePropriedade)
+            ? $"Propriedade de {prop.NomeProprietario}"
+            : prop.NomePropriedade;
+
+    private static string? ObterLocalizacao(PropriedadePacientesDto prop)
+    {
+        if (!string.IsNullOrWhiteSpace(prop.Cidade) && !string.IsNullOrWhiteSpace(prop.Estado))
+        {
+            return $"{prop.Cidade} / {prop.Estado}";
+        }
+
+        return !string.IsNullOrWhiteSpace(prop.Cidade) ? prop.Cidade : prop.Estado;
+    }
+
+    private static string ObterRotuloEspecie(EspecieAnimal especie) => especie switch
+    {
+        EspecieAnimal.Bovino => "Bovino",
+        EspecieAnimal.Equino => "Equino",
+        EspecieAnimal.Caprino => "Caprino",
+        _ => "Outro"
+    };
+}

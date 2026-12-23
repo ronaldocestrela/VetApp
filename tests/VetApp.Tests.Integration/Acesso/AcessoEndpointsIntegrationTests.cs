@@ -223,6 +223,146 @@ public sealed class AcessoEndpointsIntegrationTests
         Assert.Equal(HttpStatusCode.NoContent, recusarResp.StatusCode);
     }
 
+    /// <summary>
+    /// Valida o endpoint <c>GET /api/v1/acessos/meus-pacientes/por-propriedade</c>:
+    /// agrupamento por propriedade com cidade/UF, contagem de animais, pendências sanitárias,
+    /// último atendimento clínico e restrição de acesso por role.
+    /// </summary>
+    [Fact]
+    public async Task ListarMeusPacientesPorPropriedade_DeveAgruparPropriedadesComContadoresERestringirRole()
+    {
+        await using var factory = new VetAppWebApplicationFactory();
+        using var clientProp1 = factory.CreateClient();
+        using var clientProp2 = factory.CreateClient();
+        using var clientVet = factory.CreateClient();
+
+        var authProp1 = await RegistrarProprietarioComLocalizacaoAsync(
+            clientProp1, "prop1.multi@vetapp.com", "fazendeiro Um", "11977770001", "Fazenda Bela Vista", "Uberaba", "MG");
+        clientProp1.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", authProp1.AccessToken);
+
+        var authProp2 = await RegistrarProprietarioComLocalizacaoAsync(
+            clientProp2, "prop2.multi@vetapp.com", "Fazendeira Dois", "11977770002", "Haras Horizonte", "Campinas", "SP");
+        clientProp2.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", authProp2.AccessToken);
+
+        var authVet = await RegistrarVeterinarioAsync(clientVet, "vet.multi@vetapp.com", "Dr. Lucas Vet", "88990", "MG");
+        clientVet.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", authVet.AccessToken);
+
+        // Proprietário não pode acessar endpoint exclusivo de veterinário (403).
+        var forbiddenProp = await clientProp1.GetAsync("/api/v1/acessos/meus-pacientes/por-propriedade");
+        Assert.Equal(HttpStatusCode.Forbidden, forbiddenProp.StatusCode);
+
+        // Cadastra animais nas duas propriedades.
+        var a1 = (await (await clientProp1.PostAsJsonAsync("/api/v1/animais", new CriarAnimalRequest(
+            "Trovão", EspecieAnimal.Equino, "Mangalarga", 48, 155m, 480m, "Pasto", "Baia"))).Content.ReadFromJsonAsync<AnimalDto>())!;
+        var a2 = (await (await clientProp1.PostAsJsonAsync("/api/v1/animais", new CriarAnimalRequest(
+            "Estrela", EspecieAnimal.Bovino, "Nelore", 36, 140m, 420m, "Pasto", "Piquete"))).Content.ReadFromJsonAsync<AnimalDto>())!;
+        var a3 = (await (await clientProp2.PostAsJsonAsync("/api/v1/animais", new CriarAnimalRequest(
+            "Brisa", EspecieAnimal.Caprino, "Saanen", 24, 80m, 60m, "Feno", "Aprisco"))).Content.ReadFromJsonAsync<AnimalDto>())!;
+
+        // Concede acesso direto ao veterinário.
+        await clientProp1.PostAsJsonAsync("/api/v1/acessos/conceder-direto",
+            new ConcederAcessoDiretoRequest(a1.Id, authVet.Usuario.Id, NivelPermissaoAcesso.EdicaoTotal));
+        await clientProp1.PostAsJsonAsync("/api/v1/acessos/conceder-direto",
+            new ConcederAcessoDiretoRequest(a2.Id, authVet.Usuario.Id, NivelPermissaoAcesso.SomenteLeitura));
+        await clientProp2.PostAsJsonAsync("/api/v1/acessos/conceder-direto",
+            new ConcederAcessoDiretoRequest(a3.Id, authVet.Usuario.Id, NivelPermissaoAcesso.EdicaoTotal));
+
+        // Registra vacina vencida em a1 e vacina próxima do vencimento em a2.
+        var hoje = DateOnly.FromDateTime(DateTime.UtcNow);
+        var vacVencidaResp = await clientProp1.PostAsJsonAsync(
+            $"/api/v1/animais/{a1.Id}/vacinas",
+            new CriarRegistroVacinaRequest(TipoAplicacaoSanitaria.Vacina, "Raiva", hoje.AddDays(-60), hoje.AddDays(-5), null));
+        Assert.Equal(HttpStatusCode.Created, vacVencidaResp.StatusCode);
+
+        var vacProximaResp = await clientProp1.PostAsJsonAsync(
+            $"/api/v1/animais/{a2.Id}/vacinas",
+            new CriarRegistroVacinaRequest(TipoAplicacaoSanitaria.Vermifugo, "Ivermectina", hoje.AddDays(-20), hoje.AddDays(10), null));
+        Assert.Equal(HttpStatusCode.Created, vacProximaResp.StatusCode);
+
+        // Registra atendimento clínico em a1.
+        var dataAtendimento = DateTime.UtcNow.AddHours(-2);
+        var atendResp = await clientVet.PostAsJsonAsync(
+            "/api/v1/atendimentos",
+            new VetApp.Shared.Contracts.AtendimentoClinico.CriarAtendimentoClinicoRequest(
+                AnimalId: a1.Id,
+                DataAtendimentoUtc: dataAtendimento,
+                QueixaPrincipal: "Revisão periódica de rotina",
+                HistoricoMedicoPregresso: null,
+                FormaContencao: "Cabresto",
+                Temperamento: null,
+                NivelConsciencia: null,
+                Postura: null,
+                EstadoNutricional: null,
+                FrequenciaCardiacaBpm: 36,
+                ClassificacaoFC: null,
+                FrequenciaRespiratoriaMpm: 12,
+                ClassificacaoFR: null,
+                TemperaturaCelsius: 37.8m,
+                ClassificacaoTemp: null,
+                Hidratacao: null,
+                Mucosa: null,
+                GloboOcular: null,
+                Comportamento: null,
+                TempoPreenchimentoCapilar: null,
+                Pulso: null,
+                ExamesSistemas: null,
+                SuspeitaClinica: "Animal saudável",
+                ExamesComplementares: null,
+                Prognostico: null,
+                PrescricaoTratamentos: null));
+        Assert.Equal(HttpStatusCode.Created, atendResp.StatusCode);
+
+        var resp = await clientVet.GetAsync("/api/v1/acessos/meus-pacientes/por-propriedade");
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+
+        var propriedades = await resp.Content.ReadFromJsonAsync<List<PropriedadePacientesDto>>();
+        Assert.NotNull(propriedades);
+        Assert.Equal(2, propriedades!.Count);
+
+        var fazenda = propriedades[0];
+        Assert.Equal("Fazenda Bela Vista", fazenda.NomePropriedade);
+        Assert.Equal("Uberaba", fazenda.Cidade);
+        Assert.Equal("MG", fazenda.Estado);
+        Assert.Equal(2, fazenda.TotalAnimais);
+        Assert.Equal(1, fazenda.TotalVacinasVencidas);
+        Assert.Equal(1, fazenda.TotalVacinasProximas);
+        Assert.Equal(2, fazenda.TotalPendenciasSanitarias);
+        Assert.NotNull(fazenda.UltimoAtendimentoUtc);
+        Assert.Equal(2, fazenda.Animais.Count);
+
+        var haras = propriedades[1];
+        Assert.Equal("Haras Horizonte", haras.NomePropriedade);
+        Assert.Equal("Campinas", haras.Cidade);
+        Assert.Equal("SP", haras.Estado);
+        Assert.Equal(1, haras.TotalAnimais);
+        Assert.Equal(0, haras.TotalPendenciasSanitarias);
+        Assert.Null(haras.UltimoAtendimentoUtc);
+    }
+
+    private static async Task<AuthResponseDto> RegistrarProprietarioComLocalizacaoAsync(
+        HttpClient client,
+        string email,
+        string nome,
+        string telefone,
+        string nomePropriedade,
+        string cidade,
+        string estado)
+    {
+        var response = await client.PostAsJsonAsync("/api/v1/auth/registrar-proprietario", new RegistrarProprietarioRequest
+        {
+            NomeCompleto = nome,
+            Email = email,
+            Telefone = telefone,
+            Senha = "Password123",
+            NomePropriedade = nomePropriedade,
+            Cidade = cidade,
+            Estado = estado
+        });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<AuthResponseDto>())!;
+    }
+
     private static async Task<AuthResponseDto> RegistrarProprietarioAsync(HttpClient client, string email, string nome)
     {
         var response = await client.PostAsJsonAsync("/api/v1/auth/registrar-proprietario", new RegistrarProprietarioRequest

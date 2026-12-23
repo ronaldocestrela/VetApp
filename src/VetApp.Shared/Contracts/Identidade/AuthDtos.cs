@@ -153,6 +153,9 @@ public sealed record AuthResponseDto(
 /// <param name="Crmv">Número do CRMV, quando aplicável ao perfil veterinário.</param>
 /// <param name="UfCrmv">UF do CRMV, quando aplicável ao perfil veterinário.</param>
 /// <param name="CadastroPendente">Indica se trata de um proprietário pré-cadastrado por veterinário que ainda não ativou sua conta.</param>
+/// <param name="NomePropriedade">Nome da fazenda, sítio ou propriedade rural, quando aplicável ao perfil proprietário.</param>
+/// <param name="Cidade">Cidade da propriedade, quando informada.</param>
+/// <param name="Estado">Sigla da Unidade Federativa (UF) da propriedade, quando informada.</param>
 public sealed record UsuarioResumoDto(
     Guid Id,
     string NomeCompleto,
@@ -161,7 +164,10 @@ public sealed record UsuarioResumoDto(
     string Role,
     string? Crmv = null,
     string? UfCrmv = null,
-    bool CadastroPendente = false);
+    bool CadastroPendente = false,
+    string? NomePropriedade = null,
+    string? Cidade = null,
+    string? Estado = null);
 
 /// <summary>
 /// Dados informados pelo médico veterinário para pré-cadastrar um proprietário que ainda não possui conta no VetApp.
