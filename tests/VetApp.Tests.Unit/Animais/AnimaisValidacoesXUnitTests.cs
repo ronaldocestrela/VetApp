@@ -163,4 +163,108 @@ public sealed class AnimaisValidacoesXUnitTests
         Assert.Equal(ErrorType.Validation, resultado.Error.Type);
         Assert.Equal("Animais.IdadeInvalida", resultado.Error.Code);
     }
+
+    /// <summary>
+    /// Garante que dados válidos de genealogia e cria (completos ou todos nulos) passam na validação.
+    /// </summary>
+    [Fact]
+    public void ValidarGenealogiaECria_ComDadosValidosOuNulos_DeveRetornarSucesso()
+    {
+        var vazio = AnimaisValidacoes.ValidarGenealogiaECria(null, null, null, null, null, null, null, null, null);
+        Assert.True(vazio.IsSuccess);
+
+        var completo = AnimaisValidacoes.ValidarGenealogiaECria(
+            paiId: Guid.NewGuid(),
+            maeId: Guid.NewGuid(),
+            nomePaiExterno: "Touro Importado",
+            nomeMaeExterno: "Matriz Elite",
+            linhagemGenetica: "Nelore PO",
+            pesoNascimentoKg: 35.5m,
+            dataNascimento: new DateOnly(2026, 1, 10),
+            pesoDesmamaKg: 210m,
+            dataDesmama: new DateOnly(2026, 7, 15));
+        Assert.True(completo.IsSuccess);
+    }
+
+    /// <summary>
+    /// Garante que informar o mesmo identificador para pai e mãe é rejeitado.
+    /// </summary>
+    [Fact]
+    public void ValidarGenealogiaECria_ComPaiIgualAMae_DeveRetornarValidation()
+    {
+        var mesmoId = Guid.NewGuid();
+        var resultado = AnimaisValidacoes.ValidarGenealogiaECria(
+            paiId: mesmoId,
+            maeId: mesmoId,
+            nomePaiExterno: null,
+            nomeMaeExterno: null,
+            linhagemGenetica: null,
+            pesoNascimentoKg: null,
+            dataNascimento: null,
+            pesoDesmamaKg: null,
+            dataDesmama: null);
+
+        Assert.True(resultado.IsFailure);
+        Assert.Equal(ErrorType.Validation, resultado.Error.Type);
+        Assert.Equal("Animais.PaiIgualAMae", resultado.Error.Code);
+    }
+
+    /// <summary>
+    /// Garante que limites de tamanho de nomes externos e linhagem genética são respeitados.
+    /// </summary>
+    [Fact]
+    public void ValidarGenealogiaECria_ComTextosAcimaDoLimite_DeveRetornarValidation()
+    {
+        var paiLongo = AnimaisValidacoes.ValidarGenealogiaECria(null, null, new string('P', 121), null, null, null, null, null, null);
+        Assert.True(paiLongo.IsFailure);
+        Assert.Equal("Animais.NomePaiExternoMuitoLongo", paiLongo.Error.Code);
+
+        var maeLonga = AnimaisValidacoes.ValidarGenealogiaECria(null, null, null, new string('M', 121), null, null, null, null, null);
+        Assert.True(maeLonga.IsFailure);
+        Assert.Equal("Animais.NomeMaeExternoMuitoLongo", maeLonga.Error.Code);
+
+        var linhagemLonga = AnimaisValidacoes.ValidarGenealogiaECria(null, null, null, null, new string('L', 151), null, null, null, null);
+        Assert.True(linhagemLonga.IsFailure);
+        Assert.Equal("Animais.LinhagemGeneticaMuitoLonga", linhagemLonga.Error.Code);
+    }
+
+    /// <summary>
+    /// Garante que pesos de nascimento e desmama menores ou iguais a zero são rejeitados.
+    /// </summary>
+    /// <param name="pesoInvalido">Peso inválido em quilogramas.</param>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-2.5)]
+    public void ValidarGenealogiaECria_ComPesosInvalidos_DeveRetornarValidation(decimal pesoInvalido)
+    {
+        var nascInvalido = AnimaisValidacoes.ValidarGenealogiaECria(null, null, null, null, null, pesoInvalido, null, null, null);
+        Assert.True(nascInvalido.IsFailure);
+        Assert.Equal("Animais.PesoNascimentoInvalido", nascInvalido.Error.Code);
+
+        var desmamaInvalida = AnimaisValidacoes.ValidarGenealogiaECria(null, null, null, null, null, null, null, pesoInvalido, null);
+        Assert.True(desmamaInvalida.IsFailure);
+        Assert.Equal("Animais.PesoDesmamaInvalido", desmamaInvalida.Error.Code);
+    }
+
+    /// <summary>
+    /// Garante que data de desmama anterior à data de nascimento é rejeitada.
+    /// </summary>
+    [Fact]
+    public void ValidarGenealogiaECria_ComDataDesmamaAnteriorAoNascimento_DeveRetornarValidation()
+    {
+        var resultado = AnimaisValidacoes.ValidarGenealogiaECria(
+            paiId: null,
+            maeId: null,
+            nomePaiExterno: null,
+            nomeMaeExterno: null,
+            linhagemGenetica: null,
+            pesoNascimentoKg: 35m,
+            dataNascimento: new DateOnly(2026, 6, 1),
+            pesoDesmamaKg: 190m,
+            dataDesmama: new DateOnly(2026, 5, 31));
+
+        Assert.True(resultado.IsFailure);
+        Assert.Equal(ErrorType.Validation, resultado.Error.Type);
+        Assert.Equal("Animais.DataDesmamaInvalida", resultado.Error.Code);
+    }
 }

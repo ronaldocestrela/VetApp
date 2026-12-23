@@ -81,29 +81,41 @@
                         <RadzenTextArea Name="AmbienteVive" @bind-Value="_modelo.AmbienteVive" Rows="2" MaxLength="300" Style="width: 100%;" />
                     </RadzenFormField>
 
-                    <RadzenFieldset Text="Genealogia & Dados de Cria (opcional)" AllowCollapse="true" Collapsed="true">
+                    <RadzenFieldset Text="Genealogia & Dados de Cria (opcional)" AllowCollapse="true" Collapsed="@(!_expandirGenealogia)">
                         <RadzenStack Gap="0.75rem">
                             <RadzenRow Gap="1rem">
                                 <RadzenColumn Size="12" SizeMD="6">
                                     <RadzenFormField Text="Pai cadastrado" Variant="Variant.Outlined" Style="width: 100%;">
                                         <RadzenDropDown @bind-Value="_modelo.PaiId"
-                                                        Data="@_candidatosAncestrais"
+                                                        Data="@CandidatosPai"
                                                         TextProperty="Nome"
                                                         ValueProperty="Id"
                                                         AllowClear="true"
+                                                        AllowFiltering="true"
+                                                        FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive"
                                                         Placeholder="Selecione (opcional)"
-                                                        Style="width: 100%;" />
+                                                        Style="width: 100%;">
+                                            <Template Context="item">
+                                                <span>@item.Nome — @item.Especie@(string.IsNullOrWhiteSpace(item.Raca) ? string.Empty : $" ({item.Raca})")</span>
+                                            </Template>
+                                        </RadzenDropDown>
                                     </RadzenFormField>
                                 </RadzenColumn>
                                 <RadzenColumn Size="12" SizeMD="6">
                                     <RadzenFormField Text="Mãe cadastrada" Variant="Variant.Outlined" Style="width: 100%;">
                                         <RadzenDropDown @bind-Value="_modelo.MaeId"
-                                                        Data="@_candidatosAncestrais"
+                                                        Data="@CandidatosMae"
                                                         TextProperty="Nome"
                                                         ValueProperty="Id"
                                                         AllowClear="true"
+                                                        AllowFiltering="true"
+                                                        FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive"
                                                         Placeholder="Selecione (opcional)"
-                                                        Style="width: 100%;" />
+                                                        Style="width: 100%;">
+                                            <Template Context="item">
+                                                <span>@item.Nome — @item.Especie@(string.IsNullOrWhiteSpace(item.Raca) ? string.Empty : $" ({item.Raca})")</span>
+                                            </Template>
+                                        </RadzenDropDown>
                                     </RadzenFormField>
                                 </RadzenColumn>
                             </RadzenRow>
@@ -183,6 +195,9 @@
 
     private AnimalFormModel _modelo = new();
     private List<AnimalDto> _candidatosAncestrais = [];
+    private IEnumerable<AnimalDto> CandidatosPai => _candidatosAncestrais.Where(a => !_modelo.MaeId.HasValue || a.Id != _modelo.MaeId.Value);
+    private IEnumerable<AnimalDto> CandidatosMae => _candidatosAncestrais.Where(a => !_modelo.PaiId.HasValue || a.Id != _modelo.PaiId.Value);
+    private bool _expandirGenealogia;
     private bool _ehEdicao => Id.HasValue;
     private bool _carregando;
     private bool _salvando;
@@ -201,6 +216,7 @@
         if (!Id.HasValue)
         {
             _modelo = new AnimalFormModel();
+            _expandirGenealogia = false;
             return;
         }
 
@@ -229,6 +245,15 @@
                 PesoDesmamaKg = dto.PesoDesmamaKg,
                 DataDesmama = dto.DataDesmama?.ToDateTime(TimeOnly.MinValue)
             };
+            _expandirGenealogia = dto.PaiId.HasValue
+                || dto.MaeId.HasValue
+                || !string.IsNullOrWhiteSpace(dto.NomePaiExterno)
+                || !string.IsNullOrWhiteSpace(dto.NomeMaeExterno)
+                || !string.IsNullOrWhiteSpace(dto.LinhagemGenetica)
+                || dto.PesoNascimentoKg.HasValue
+                || dto.DataNascimento.HasValue
+                || dto.PesoDesmamaKg.HasValue
+                || dto.DataDesmama.HasValue;
         }
         else
         {

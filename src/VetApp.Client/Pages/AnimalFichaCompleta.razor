@@ -344,13 +344,94 @@
 
                 <RadzenTabsItem Text="Genealogia & Cria" Icon="account_tree">
                     <RadzenStack Gap="1rem" class="rz-mt-2">
+                        <RadzenCard>
+                            <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap" Gap="0.5rem">
+                                <RadzenText TextStyle="TextStyle.H6" style="margin: 0;">Dados Genealógicos &amp; Desempenho de Cria</RadzenText>
+                                <AuthorizeView Roles="@VetAppRoles.Proprietario">
+                                    <RadzenButton Text="Editar Genealogia / Cria" Icon="edit" ButtonStyle="ButtonStyle.Light" Size="ButtonSize.Small"
+                                                  Click="@(() => NavigationManager.NavigateTo($"/animais/{AnimalId}/editar"))" />
+                                </AuthorizeView>
+                                <AuthorizeView Roles="@VetAppRoles.Veterinario">
+                                    @if (_animal.ProprietarioCadastroPendente)
+                                    {
+                                        <RadzenButton Text="Editar Genealogia / Cria" Icon="edit" ButtonStyle="ButtonStyle.Light" Size="ButtonSize.Small"
+                                                      Click="@(() => NavigationManager.NavigateTo($"/pacientes/{AnimalId}/editar-animal"))" />
+                                    }
+                                </AuthorizeView>
+                            </RadzenStack>
+
+                            @{
+                                var ganhoProprio = _animal.PesoNascimentoKg.HasValue && _animal.PesoDesmamaKg.HasValue
+                                    ? Math.Round(_animal.PesoDesmamaKg.Value - _animal.PesoNascimentoKg.Value, 2)
+                                    : (decimal?)null;
+                                decimal? gmdProprio = null;
+                                if (ganhoProprio.HasValue && _animal.DataNascimento.HasValue && _animal.DataDesmama.HasValue)
+                                {
+                                    var diasProprio = _animal.DataDesmama.Value.DayNumber - _animal.DataNascimento.Value.DayNumber;
+                                    if (diasProprio > 0)
+                                    {
+                                        gmdProprio = Math.Round(ganhoProprio.Value / diasProprio, 3);
+                                    }
+                                }
+                            }
+
+                            <RadzenRow Gap="0.75rem" class="rz-mt-2">
+                                <RadzenColumn Size="12" SizeMD="3">
+                                    <span class="vet-page-subtitle">Linhagem Genética</span>
+                                    <div style="font-weight: 600;">@(string.IsNullOrWhiteSpace(_animal.LinhagemGenetica) ? "Não informada" : _animal.LinhagemGenetica)</div>
+                                </RadzenColumn>
+                                <RadzenColumn Size="6" SizeMD="3">
+                                    <span class="vet-page-subtitle">Nascimento</span>
+                                    <div style="font-weight: 600;">
+                                        @(_animal.DataNascimento?.ToString("dd/MM/yyyy") ?? "—")
+                                        @(_animal.PesoNascimentoKg.HasValue ? $" ({_animal.PesoNascimentoKg.Value:0.##} kg)" : string.Empty)
+                                    </div>
+                                </RadzenColumn>
+                                <RadzenColumn Size="6" SizeMD="3">
+                                    <span class="vet-page-subtitle">Desmama</span>
+                                    <div style="font-weight: 600;">
+                                        @(_animal.DataDesmama?.ToString("dd/MM/yyyy") ?? "—")
+                                        @(_animal.PesoDesmamaKg.HasValue ? $" ({_animal.PesoDesmamaKg.Value:0.##} kg)" : string.Empty)
+                                    </div>
+                                </RadzenColumn>
+                                <RadzenColumn Size="12" SizeMD="3">
+                                    <span class="vet-page-subtitle">Ganho / GMD (Nasc. → Desm.)</span>
+                                    <div style="font-weight: 600;">
+                                        @(ganhoProprio.HasValue ? $"{ganhoProprio.Value:+0.##;-0.##;0.##} kg" : "—")
+                                        @(gmdProprio.HasValue ? $" ({gmdProprio.Value:0.###} kg/dia)" : string.Empty)
+                                    </div>
+                                </RadzenColumn>
+                            </RadzenRow>
+                        </RadzenCard>
+
                         @if (_pedigree is not null)
                         {
                             <RadzenCard>
-                                <RadzenText TextStyle="TextStyle.H6">Árvore Genealógica (Pedigree)</RadzenText>
-                                <div class="rz-mt-2" style="display: grid; gap: 0.75rem;">
-                                    @RenderizarNoPedigree(_pedigree.Raiz, "Animal")
-                                </div>
+                                <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap" Gap="0.75rem">
+                                    <RadzenText TextStyle="TextStyle.H6" style="margin: 0;">Árvore Genealógica (Pedigree)</RadzenText>
+                                    <div style="display: flex; align-items: center; gap: 0.5rem;">
+                                        <span style="font-size: 0.85rem; color: var(--vet-on-surface-variant);">Profundidade:</span>
+                                        <RadzenDropDown TValue="int"
+                                                        Value="@_profundidadePedigree"
+                                                        Data="@_opcoesProfundidadePedigree"
+                                                        TextProperty="Rotulo"
+                                                        ValueProperty="Valor"
+                                                        Change="@(args => AoAlterarProfundidadePedigreeAsync((int)args))"
+                                                        Style="width: 170px;" />
+                                    </div>
+                                </RadzenStack>
+                                @if (_carregandoPedigree)
+                                {
+                                    <RadzenStack AlignItems="AlignItems.Center" class="rz-p-3">
+                                        <RadzenProgressBarCircular ShowValue="false" Mode="ProgressBarMode.Indeterminate" Size="ProgressBarCircularSize.Small" />
+                                    </RadzenStack>
+                                }
+                                else
+                                {
+                                    <div class="rz-mt-3" style="display: grid; gap: 0.75rem;">
+                                        @RenderizarNoPedigree(_pedigree.Raiz, "Animal")
+                                    </div>
+                                }
                             </RadzenCard>
 
                             <RadzenCard>
@@ -361,9 +442,49 @@
                                 }
                                 else
                                 {
+                                    var pesosNasc = _pedigree.Prole.Where(p => p.PesoNascimentoKg.HasValue).Select(p => p.PesoNascimentoKg!.Value).ToList();
+                                    var pesosDesm = _pedigree.Prole.Where(p => p.PesoDesmamaKg.HasValue).Select(p => p.PesoDesmamaKg!.Value).ToList();
+                                    var gmdsProle = _pedigree.Prole.Where(p => p.GmdNascimentoDesmamaKgDia.HasValue).Select(p => p.GmdNascimentoDesmamaKgDia!.Value).ToList();
+
+                                    <RadzenRow Gap="0.75rem" class="rz-mb-3">
+                                        <RadzenColumn Size="6" SizeMD="3">
+                                            <RadzenCard Variant="Variant.Outlined">
+                                                <span class="vet-page-subtitle">Total de Crias</span>
+                                                <h4 style="margin: 0.2rem 0 0;">@_pedigree.Prole.Count</h4>
+                                            </RadzenCard>
+                                        </RadzenColumn>
+                                        <RadzenColumn Size="6" SizeMD="3">
+                                            <RadzenCard Variant="Variant.Outlined">
+                                                <span class="vet-page-subtitle">Peso Médio Nasc.</span>
+                                                <h4 style="margin: 0.2rem 0 0;">@(pesosNasc.Count > 0 ? $"{pesosNasc.Average():0.##} kg" : "—")</h4>
+                                            </RadzenCard>
+                                        </RadzenColumn>
+                                        <RadzenColumn Size="6" SizeMD="3">
+                                            <RadzenCard Variant="Variant.Outlined">
+                                                <span class="vet-page-subtitle">Peso Médio Desm.</span>
+                                                <h4 style="margin: 0.2rem 0 0;">@(pesosDesm.Count > 0 ? $"{pesosDesm.Average():0.##} kg" : "—")</h4>
+                                            </RadzenCard>
+                                        </RadzenColumn>
+                                        <RadzenColumn Size="6" SizeMD="3">
+                                            <RadzenCard Variant="Variant.Outlined">
+                                                <span class="vet-page-subtitle">GMD Médio da Prole</span>
+                                                <h4 style="margin: 0.2rem 0 0;">@(gmdsProle.Count > 0 ? $"{gmdsProle.Average():0.###} kg/dia" : "—")</h4>
+                                            </RadzenCard>
+                                        </RadzenColumn>
+                                    </RadzenRow>
+
                                     <RadzenDataGrid Data="@_pedigree.Prole" TItem="ProleResumoDto" AllowPaging="false">
                                         <Columns>
-                                            <RadzenDataGridColumn TItem="ProleResumoDto" Property="Nome" Title="Cria" />
+                                            <RadzenDataGridColumn TItem="ProleResumoDto" Property="Nome" Title="Cria">
+                                                <Template Context="p">
+                                                    <RadzenButton Text="@p.Nome"
+                                                                  Variant="Variant.Text"
+                                                                  Size="ButtonSize.Small"
+                                                                  ButtonStyle="ButtonStyle.Primary"
+                                                                  Style="padding: 0; font-weight: 600;"
+                                                                  Click="@(() => NavigationManager.NavigateTo($"/animais/{p.AnimalId}/ficha"))" />
+                                                </Template>
+                                            </RadzenDataGridColumn>
                                             <RadzenDataGridColumn TItem="ProleResumoDto" Title="Nascimento">
                                                 <Template Context="p">
                                                     @(p.DataNascimento?.ToString("dd/MM/yyyy") ?? "—")
@@ -378,7 +499,7 @@
                                             </RadzenDataGridColumn>
                                             <RadzenDataGridColumn TItem="ProleResumoDto" Title="Ganho / GMD">
                                                 <Template Context="p">
-                                                    @(p.GanhoNascimentoDesmamaKg.HasValue ? $"+{p.GanhoNascimentoDesmamaKg:0.##} kg" : "—")
+                                                    @(p.GanhoNascimentoDesmamaKg.HasValue ? $"{p.GanhoNascimentoDesmamaKg.Value:+0.##;-0.##;0.##} kg" : "—")
                                                     @(p.GmdNascimentoDesmamaKgDia.HasValue ? $" ({p.GmdNascimentoDesmamaKgDia:0.###} kg/dia)" : string.Empty)
                                                 </Template>
                                             </RadzenDataGridColumn>
@@ -483,6 +604,8 @@
     private List<DocumentoSanitarioOficialDto> _documentos = [];
     private ResumoGtaAnimalDto? _resumoGta;
     private PedigreeAnimalDto? _pedigree;
+    private int _profundidadePedigree = 3;
+    private bool _carregandoPedigree;
     private CurvaGmdResponseDto? _curvaGmd;
     private List<PontoGmdFichaItem> _pontosGmdFicha = [];
     private List<PontoGmdFichaItem> _pontosAlertaGmdFicha = [];
@@ -532,6 +655,15 @@
         new("Não Aplicável", ResultadoExameOficial.NaoAplicavel)
     ];
 
+    private readonly List<OpcaoEnum<int>> _opcoesProfundidadePedigree =
+    [
+        new("1 geração (Pais)", 1),
+        new("2 gerações (Avós)", 2),
+        new("3 gerações (Bisavós)", 3),
+        new("4 gerações", 4),
+        new("5 gerações", 5)
+    ];
+
     /// <inheritdoc />
     protected override async Task OnParametersSetAsync()
     {
@@ -561,7 +693,7 @@
         var idTask = AnimaisApiClient.ListarIdentificadoresAsync(AnimalId);
         var docTask = AnimaisApiClient.ListarDocumentosOficiaisAsync(AnimalId);
         var gtaTask = AnimaisApiClient.ObterResumoGtaAsync(AnimalId);
-        var pedTask = AnimaisApiClient.ObterPedigreeAsync(AnimalId, 3);
+        var pedTask = AnimaisApiClient.ObterPedigreeAsync(AnimalId, _profundidadePedigree);
         var gmdTask = ManejoApiClient.ObterCurvaGmdAsync(AnimalId);
 
         await Task.WhenAll(idTask, docTask, gtaTask, pedTask, gmdTask);
@@ -818,36 +950,107 @@
         _ => BadgeStyle.Light
     };
 
-    private RenderFragment RenderizarNoPedigree(NoPedigreeDto no, string rotulo) => builder =>
+    private async Task AoAlterarProfundidadePedigreeAsync(int novaProfundidade)
     {
-        builder.OpenElement(0, "div");
-        builder.AddAttribute(1, "style", "border-left: 3px solid var(--vet-primary); padding-left: 0.75rem; margin-left: 0.5rem;");
-        builder.OpenElement(2, "div");
-        builder.AddContent(3, $"{rotulo}: ");
-        builder.OpenElement(4, "strong");
-        builder.AddContent(5, no.Nome);
-        builder.CloseElement();
-        if (!string.IsNullOrWhiteSpace(no.LinhagemGenetica))
+        _profundidadePedigree = Math.Clamp(novaProfundidade, 1, 5);
+        _carregandoPedigree = true;
+        try
         {
-            builder.AddContent(6, $" ({no.LinhagemGenetica})");
+            var res = await AnimaisApiClient.ObterPedigreeAsync(AnimalId, _profundidadePedigree);
+            if (res.IsSuccess)
+            {
+                _pedigree = res.Value;
+            }
+            else
+            {
+                NotificationService.Notify(NotificationSeverity.Error, "Erro ao carregar pedigree", res.Error.Message);
+            }
         }
-        if (!string.IsNullOrWhiteSpace(no.BrincoPrincipal))
+        finally
         {
-            builder.AddContent(7, $" • ID: {no.BrincoPrincipal}");
+            _carregandoPedigree = false;
         }
-        builder.CloseElement();
+    }
 
-        if (no.Pai is not null)
-        {
-            builder.AddContent(8, RenderizarNoPedigree(no.Pai, "Pai"));
-        }
+    private static string ObterRotuloGeracao(int geracao) => geracao switch
+    {
+        0 => "Raiz",
+        1 => "Pais",
+        2 => "Avós",
+        3 => "Bisavós",
+        4 => "Trisavós",
+        _ => $"{geracao}ª Geração"
+    };
 
-        if (no.Mae is not null)
+    private RenderFragment RenderizarNoPedigree(NoPedigreeDto no, string rotulo) => __builder =>
+    {
+        var corBorda = rotulo switch
         {
-            builder.AddContent(9, RenderizarNoPedigree(no.Mae, "Mãe"));
-        }
+            "Pai" => "#2563eb",
+            "Mãe" => "#db2777",
+            _ => "var(--vet-primary)"
+        };
+        var estiloBorda = no.AnimalId.HasValue ? $"3px solid {corBorda}" : $"3px dashed {corBorda}";
+        var navegavel = no.AnimalId.HasValue && no.AnimalId.Value != AnimalId && no.Ativo;
 
-        builder.CloseElement();
+        <div style="border-left: @estiloBorda; padding: 0.5rem 0 0.25rem 0.85rem; margin-left: @(no.Geracao == 0 ? "0" : "0.65rem");">
+            <div style="background: var(--vet-surface-container-low, rgba(0,0,0,0.02)); border: 1px solid var(--vet-outline-variant, #e5e7eb); border-radius: 8px; padding: 0.55rem 0.75rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem;">
+                <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem;">
+                    <RadzenBadge BadgeStyle="@(rotulo == "Pai" ? BadgeStyle.Info : rotulo == "Mãe" ? BadgeStyle.Secondary : BadgeStyle.Primary)"
+                                 Text="@rotulo" />
+                    <RadzenBadge BadgeStyle="BadgeStyle.Light" Text="@ObterRotuloGeracao(no.Geracao)" />
+                    @if (navegavel)
+                    {
+                        <RadzenButton Text="@no.Nome"
+                                      Variant="Variant.Text"
+                                      Size="ButtonSize.Small"
+                                      ButtonStyle="ButtonStyle.Primary"
+                                      Style="padding: 0; font-weight: 700;"
+                                      Click="@(() => NavigationManager.NavigateTo($"/animais/{no.AnimalId!.Value}/ficha"))" />
+                    }
+                    else
+                    {
+                        <strong>@no.Nome</strong>
+                    }
+                    @if (!no.AnimalId.HasValue)
+                    {
+                        <RadzenBadge BadgeStyle="BadgeStyle.Warning" Text="Externo" />
+                    }
+                    else if (!no.Ativo)
+                    {
+                        <RadzenBadge BadgeStyle="BadgeStyle.Light" Text="Inativo (histórico)" />
+                    }
+                </div>
+                <div style="font-size: 0.85rem; color: var(--vet-on-surface-variant);">
+                    @if (no.Especie.HasValue)
+                    {
+                        <span>@no.Especie.Value@(string.IsNullOrWhiteSpace(no.Raca) ? string.Empty : $" • {no.Raca}")</span>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(no.LinhagemGenetica))
+                    {
+                        <span> • Linhagem: @no.LinhagemGenetica</span>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(no.BrincoPrincipal))
+                    {
+                        <span> • ID: @no.BrincoPrincipal</span>
+                    }
+                </div>
+            </div>
+
+            @if (no.Pai is not null || no.Mae is not null)
+            {
+                <div style="display: grid; gap: 0.45rem; margin-top: 0.45rem;">
+                    @if (no.Pai is not null)
+                    {
+                        @RenderizarNoPedigree(no.Pai, "Pai")
+                    }
+                    @if (no.Mae is not null)
+                    {
+                        @RenderizarNoPedigree(no.Mae, "Mãe")
+                    }
+                </div>
+            }
+        </div>
     };
 
     private sealed record OpcaoEnum<T>(string Rotulo, T Valor);

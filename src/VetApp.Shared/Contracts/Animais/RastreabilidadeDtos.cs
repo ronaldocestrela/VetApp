@@ -186,6 +186,7 @@ public sealed record ResumoGtaPdfDto(
 /// <param name="Geracao">Nível de geração na árvore (0 = animal raiz, 1 = pais, 2 = avós, 3 = bisavós).</param>
 /// <param name="Pai">Nó genealógico paterno, quando disponível dentro da profundidade solicitada.</param>
 /// <param name="Mae">Nó genealógico materno, quando disponível dentro da profundidade solicitada.</param>
+/// <param name="Ativo">Indica se o animal cadastrado está ativo (ancestrais inativados historicamente retornam <see langword="false"/>).</param>
 public sealed record NoPedigreeDto(
     Guid? AnimalId,
     string Nome,
@@ -195,7 +196,8 @@ public sealed record NoPedigreeDto(
     string? BrincoPrincipal,
     int Geracao,
     NoPedigreeDto? Pai,
-    NoPedigreeDto? Mae);
+    NoPedigreeDto? Mae,
+    bool Ativo = true);
 
 /// <summary>
 /// Resumo de desempenho produtivo (nascimento e desmama) de um filho/cria na aba de Genealogia &amp; Cria.

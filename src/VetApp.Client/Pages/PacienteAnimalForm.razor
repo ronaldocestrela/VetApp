@@ -202,6 +202,50 @@
                         <RadzenFormField Text="Ambiente onde vive" Variant="Variant.Outlined" Style="width: 100%;">
                             <RadzenTextArea Name="AmbienteVive" @bind-Value="_modelo.AmbienteVive" Rows="2" MaxLength="300" Style="width: 100%;" />
                         </RadzenFormField>
+
+                        <RadzenFieldset Text="Genealogia & Dados de Cria (opcional)" AllowCollapse="true" Collapsed="@(!_expandirGenealogia)">
+                            <RadzenStack Gap="0.75rem">
+                                <RadzenRow Gap="1rem">
+                                    <RadzenColumn Size="12" SizeMD="6">
+                                        <RadzenFormField Text="Nome do Pai Externo" Variant="Variant.Outlined" Style="width: 100%;">
+                                            <RadzenTextBox @bind-Value="_modelo.NomePaiExterno" MaxLength="120" Style="width: 100%;" />
+                                        </RadzenFormField>
+                                    </RadzenColumn>
+                                    <RadzenColumn Size="12" SizeMD="6">
+                                        <RadzenFormField Text="Nome da Mãe Externa" Variant="Variant.Outlined" Style="width: 100%;">
+                                            <RadzenTextBox @bind-Value="_modelo.NomeMaeExterno" MaxLength="120" Style="width: 100%;" />
+                                        </RadzenFormField>
+                                    </RadzenColumn>
+                                </RadzenRow>
+
+                                <RadzenFormField Text="Linhagem Genética" Variant="Variant.Outlined" Style="width: 100%;">
+                                    <RadzenTextBox @bind-Value="_modelo.LinhagemGenetica" MaxLength="150" Style="width: 100%;" />
+                                </RadzenFormField>
+
+                                <RadzenRow Gap="1rem">
+                                    <RadzenColumn Size="12" SizeMD="3">
+                                        <RadzenFormField Text="Data Nascimento" Variant="Variant.Outlined" Style="width: 100%;">
+                                            <RadzenDatePicker @bind-Value="_modelo.DataNascimento" DateFormat="dd/MM/yyyy" Style="width: 100%;" />
+                                        </RadzenFormField>
+                                    </RadzenColumn>
+                                    <RadzenColumn Size="12" SizeMD="3">
+                                        <RadzenFormField Text="Peso Nasc. (kg)" Variant="Variant.Outlined" Style="width: 100%;">
+                                            <RadzenNumeric TValue="decimal?" @bind-Value="_modelo.PesoNascimentoKg" Min="0.1m" Step="0.5" Style="width: 100%;" />
+                                        </RadzenFormField>
+                                    </RadzenColumn>
+                                    <RadzenColumn Size="12" SizeMD="3">
+                                        <RadzenFormField Text="Data Desmama" Variant="Variant.Outlined" Style="width: 100%;">
+                                            <RadzenDatePicker @bind-Value="_modelo.DataDesmama" DateFormat="dd/MM/yyyy" Style="width: 100%;" />
+                                        </RadzenFormField>
+                                    </RadzenColumn>
+                                    <RadzenColumn Size="12" SizeMD="3">
+                                        <RadzenFormField Text="Peso Desmama (kg)" Variant="Variant.Outlined" Style="width: 100%;">
+                                            <RadzenNumeric TValue="decimal?" @bind-Value="_modelo.PesoDesmamaKg" Min="0.1m" Step="0.5" Style="width: 100%;" />
+                                        </RadzenFormField>
+                                    </RadzenColumn>
+                                </RadzenRow>
+                            </RadzenStack>
+                        </RadzenFieldset>
                     </RadzenStack>
 
                     <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End" Gap="0.5rem">
@@ -246,6 +290,7 @@
     private Guid? _veterinarioId;
     private bool _ehEdicaoRemota => Id.HasValue;
     private bool _ehEdicaoOffline => !Id.HasValue && LocalAnimalId.HasValue;
+    private bool _expandirGenealogia;
     private string? _mensagemConflitoOffline;
     private bool _carregando = true;
     private bool _salvando;
@@ -278,8 +323,18 @@
                     TamanhoCm = dto.TamanhoCm,
                     PesoKg = dto.PesoKg,
                     Alimentacao = dto.Alimentacao,
-                    AmbienteVive = dto.AmbienteVive
+                    AmbienteVive = dto.AmbienteVive,
+                    PaiId = dto.PaiId,
+                    MaeId = dto.MaeId,
+                    NomePaiExterno = dto.NomePaiExterno,
+                    NomeMaeExterno = dto.NomeMaeExterno,
+                    LinhagemGenetica = dto.LinhagemGenetica,
+                    PesoNascimentoKg = dto.PesoNascimentoKg,
+                    DataNascimento = dto.DataNascimento?.ToDateTime(TimeOnly.MinValue),
+                    PesoDesmamaKg = dto.PesoDesmamaKg,
+                    DataDesmama = dto.DataDesmama?.ToDateTime(TimeOnly.MinValue)
                 };
+                _expandirGenealogia = PossuiDadosGenealogia(_modelo);
             }
             else
             {
@@ -315,6 +370,15 @@
                 PesoKg = req.PesoKg,
                 Alimentacao = req.Alimentacao,
                 AmbienteVive = req.AmbienteVive,
+                PaiId = req.PaiId,
+                MaeId = req.MaeId,
+                NomePaiExterno = req.NomePaiExterno,
+                NomeMaeExterno = req.NomeMaeExterno,
+                LinhagemGenetica = req.LinhagemGenetica,
+                PesoNascimentoKg = req.PesoNascimentoKg,
+                DataNascimento = req.DataNascimento?.ToDateTime(TimeOnly.MinValue),
+                PesoDesmamaKg = req.PesoDesmamaKg,
+                DataDesmama = req.DataDesmama?.ToDateTime(TimeOnly.MinValue),
                 UsarProprietarioExistente = req.ProprietarioId.HasValue && req.Proprietario is null,
                 ProprietarioPendenteId = req.ProprietarioId,
                 ProprietarioNome = req.Proprietario?.NomeCompleto ?? string.Empty,
@@ -325,10 +389,12 @@
                 Cidade = req.Proprietario?.Cidade,
                 Estado = req.Proprietario?.Estado
             };
+            _expandirGenealogia = PossuiDadosGenealogia(_modelo);
         }
         else
         {
             _modelo = new VetAnimalFormModel();
+            _expandirGenealogia = false;
         }
 
         _carregando = false;
@@ -386,7 +452,16 @@
                     modelo.TamanhoCm,
                     modelo.PesoKg,
                     modelo.Alimentacao,
-                    modelo.AmbienteVive);
+                    modelo.AmbienteVive,
+                    modelo.PaiId,
+                    modelo.MaeId,
+                    modelo.NomePaiExterno,
+                    modelo.NomeMaeExterno,
+                    modelo.LinhagemGenetica,
+                    modelo.PesoNascimentoKg,
+                    modelo.DataNascimento.HasValue ? DateOnly.FromDateTime(modelo.DataNascimento.Value) : null,
+                    modelo.PesoDesmamaKg,
+                    modelo.DataDesmama.HasValue ? DateOnly.FromDateTime(modelo.DataDesmama.Value) : null);
 
                 var resUpdate = await AnimaisApiClient.AtualizarAsync(Id.Value, reqUpdate);
                 if (resUpdate.IsSuccess)
@@ -432,7 +507,16 @@
                 Alimentacao: modelo.Alimentacao,
                 AmbienteVive: modelo.AmbienteVive,
                 ProprietarioId: modelo.UsarProprietarioExistente ? modelo.ProprietarioPendenteId : null,
-                Proprietario: proprietarioReq);
+                Proprietario: proprietarioReq,
+                PaiId: modelo.PaiId,
+                MaeId: modelo.MaeId,
+                NomePaiExterno: modelo.NomePaiExterno,
+                NomeMaeExterno: modelo.NomeMaeExterno,
+                LinhagemGenetica: modelo.LinhagemGenetica,
+                PesoNascimentoKg: modelo.PesoNascimentoKg,
+                DataNascimento: modelo.DataNascimento.HasValue ? DateOnly.FromDateTime(modelo.DataNascimento.Value) : null,
+                PesoDesmamaKg: modelo.PesoDesmamaKg,
+                DataDesmama: modelo.DataDesmama.HasValue ? DateOnly.FromDateTime(modelo.DataDesmama.Value) : null);
 
             // Se está editando um item da fila offline (pendente ou conflito), atualiza localmente e tenta sincronizar se online.
             if (_ehEdicaoOffline && LocalAnimalId.HasValue && _veterinarioId.HasValue)
@@ -579,5 +663,25 @@
         public decimal? PesoKg { get; set; }
         public string? Alimentacao { get; set; }
         public string? AmbienteVive { get; set; }
+        public Guid? PaiId { get; set; }
+        public Guid? MaeId { get; set; }
+        public string? NomePaiExterno { get; set; }
+        public string? NomeMaeExterno { get; set; }
+        public string? LinhagemGenetica { get; set; }
+        public decimal? PesoNascimentoKg { get; set; }
+        public DateTime? DataNascimento { get; set; }
+        public decimal? PesoDesmamaKg { get; set; }
+        public DateTime? DataDesmama { get; set; }
     }
+
+    private static bool PossuiDadosGenealogia(VetAnimalFormModel m) =>
+        m.PaiId.HasValue
+        || m.MaeId.HasValue
+        || !string.IsNullOrWhiteSpace(m.NomePaiExterno)
+        || !string.IsNullOrWhiteSpace(m.NomeMaeExterno)
+        || !string.IsNullOrWhiteSpace(m.LinhagemGenetica)
+        || m.PesoNascimentoKg.HasValue
+        || m.DataNascimento.HasValue
+        || m.PesoDesmamaKg.HasValue
+        || m.DataDesmama.HasValue;
 }

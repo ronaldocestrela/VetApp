@@ -37,7 +37,8 @@ Na evolução para a V2 (Fase 4), o VetApp precisou incorporar quatro capacidade
 4. **Genealogia Auto-Referenciada sem Ciclos (`Animais`):**
    - Adicionados em `Animal`: `PaiId`, `MaeId`, `NomePaiExterno`, `NomeMaeExterno`, `LinhagemGenetica`, `PesoNascimentoKg`, `DataNascimento`, `PesoDesmamaKg`, `DataDesmama`.
    - FKs auto-referenciadas configuradas com `DeleteBehavior.NoAction` para evitar erro de múltiplos caminhos em cascata no SQL Server 2025.
-   - Validação de ciclos genealógicos via busca em largura nos ancestrais antes de persistir, impedindo auto-referência e ciclos indiretos em múltiplas gerações.
+   - Validação centralizada em `GenealogiaValidator` (compartilhada entre `AnimaisService` e `AnimaisModuleApi.VincularFiliacaoCriaAsync`): exige que `PaiId`/`MaeId` estejam ativos e pertençam ao **mesmo `ProprietarioId`** (isolamento multi-tenant; ancestrais externos usam `NomePaiExterno`/`NomeMaeExterno`) e executa busca em largura nos ancestrais antes de persistir, impedindo auto-referência e ciclos indiretos em múltiplas gerações.
+   - Na consulta `GET /api/v1/animais/{id}/pedigree?profundidade=1..5`, ancestrais inativados historicamente (`Ativo = false`) são preservados na árvore genealógica com `NoPedigreeDto.Ativo = false`, enquanto a lista de `Prole` exibe apenas crias ativas com cálculo de ganho e GMD nascimento → desmama.
 
 ## Consequências
 

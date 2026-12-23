@@ -76,7 +76,8 @@ public sealed class AnimaisService : IAnimaisService
         }
 
         var novoId = Guid.NewGuid();
-        var validacaoAncestrais = await ValidarAncestraisSemCicloAsync(novoId, request.PaiId, request.MaeId, cancellationToken);
+        var validacaoAncestrais = await GenealogiaValidator.ValidarAncestraisSemCicloAsync(
+            _dbContext, novoId, proprietarioId, request.PaiId, request.MaeId, cancellationToken);
         if (validacaoAncestrais.IsFailure)
         {
             return Result.Failure<AnimalDto>(validacaoAncestrais.Error);
@@ -181,7 +182,8 @@ public sealed class AnimaisService : IAnimaisService
         }
 
         var novoId = Guid.NewGuid();
-        var validacaoAncestrais = await ValidarAncestraisSemCicloAsync(novoId, request.PaiId, request.MaeId, cancellationToken);
+        var validacaoAncestrais = await GenealogiaValidator.ValidarAncestraisSemCicloAsync(
+            _dbContext, novoId, proprietarioResult.Value.Id, request.PaiId, request.MaeId, cancellationToken);
         if (validacaoAncestrais.IsFailure)
         {
             return Result.Failure<AnimalDto>(validacaoAncestrais.Error);
@@ -287,7 +289,8 @@ public sealed class AnimaisService : IAnimaisService
             return Result.Failure<AnimalDto>(validacaoGen.Error);
         }
 
-        var validacaoAncestrais = await ValidarAncestraisSemCicloAsync(animal.Id, request.PaiId, request.MaeId, cancellationToken);
+        var validacaoAncestrais = await GenealogiaValidator.ValidarAncestraisSemCicloAsync(
+            _dbContext, animal.Id, animal.ProprietarioId, request.PaiId, request.MaeId, cancellationToken);
         if (validacaoAncestrais.IsFailure)
         {
             return Result.Failure<AnimalDto>(validacaoAncestrais.Error);
@@ -459,14 +462,15 @@ public sealed class AnimaisService : IAnimaisService
 
         var profundidadeEfetiva = Math.Clamp(profundidade, 1, 5);
 
-        // Carrega os animais da propriedade em memória para montagem recursiva sem N+1 queries.
+        // Carrega os animais da propriedade em memória (incluindo ancestrais inativados historicamente)
+        // para montagem recursiva sem N+1 queries e preservação da árvore genealógica histórica.
         var animaisPropriedade = await _dbContext.Animais
             .AsNoTracking()
-            .Where(a => a.ProprietarioId == animalResult.Value.ProprietarioId && a.Ativo)
+            .Where(a => a.ProprietarioId == animalResult.Value.ProprietarioId)
             .ToListAsync(cancellationToken);
 
         var animaisPorId = animaisPropriedade.ToDictionary(a => a.Id);
-        if (!animaisPorId.TryGetValue(animalId, out var animalRaiz))
+        if (!animaisPorId.TryGetValue(animalId, out var animalRaiz) || !animalRaiz.Ativo)
         {
             return Result.Failure<PedigreeAnimalDto>(Error.NotFound("Animais.NaoEncontrado", "Animal não encontrado."));
         }
@@ -484,7 +488,7 @@ public sealed class AnimaisService : IAnimaisService
         var raiz = MontarNoPedigree(animalRaiz, 0, profundidadeEfetiva, animaisPorId, brincosPorAnimal, []);
 
         IReadOnlyList<ProleResumoDto> prole = animaisPropriedade
-            .Where(a => a.PaiId == animalId || a.MaeId == animalId)
+            .Where(a => a.Ativo && (a.PaiId == animalId || a.MaeId == animalId))
             .OrderByDescending(a => a.DataNascimento)
             .ThenBy(a => a.Nome, StringComparer.OrdinalIgnoreCase)
             .Select(f =>
@@ -524,102 +528,6 @@ public sealed class AnimaisService : IAnimaisService
             prole));
     }
 
-    private async Task<Result> ValidarAncestraisSemCicloAsync(
-        Guid animalId,
-        Guid? paiId,
-        Guid? maeId,
-        CancellationToken cancellationToken)
-    {
-        if (paiId.HasValue && paiId.Value == animalId)
-        {
-            return Result.Failure(Error.Validation("Animais.CicloGenealogico", "Um animal não pode ser pai de si mesmo."));
-        }
-
-        if (maeId.HasValue && maeId.Value == animalId)
-        {
-            return Result.Failure(Error.Validation("Animais.CicloGenealogico", "Um animal não pode ser mãe de si mesmo."));
-        }
-
-        if (!paiId.HasValue && !maeId.HasValue)
-        {
-            return Result.Success();
-        }
-
-        if (paiId.HasValue)
-        {
-            var paiExiste = await _dbContext.Animais.AsNoTracking().AnyAsync(a => a.Id == paiId.Value && a.Ativo, cancellationToken);
-            if (!paiExiste)
-            {
-                return Result.Failure(Error.NotFound("Animais.PaiNaoEncontrado", "O animal informado como pai não foi encontrado."));
-            }
-        }
-
-        if (maeId.HasValue)
-        {
-            var maeExiste = await _dbContext.Animais.AsNoTracking().AnyAsync(a => a.Id == maeId.Value && a.Ativo, cancellationToken);
-            if (!maeExiste)
-            {
-                return Result.Failure(Error.NotFound("Animais.MaeNaoEncontrada", "O animal informado como mãe não foi encontrado."));
-            }
-        }
-
-        // Busca em largura nos ancestrais de PaiId e MaeId para impedir qualquer ciclo indireto (ex.: avô -> neto).
-        var fila = new Queue<Guid>();
-        var visitados = new HashSet<Guid>();
-        if (paiId.HasValue) fila.Enqueue(paiId.Value);
-        if (maeId.HasValue) fila.Enqueue(maeId.Value);
-
-        var passos = 0;
-        const int maxPassos = 128;
-
-        while (fila.Count > 0 && passos < maxPassos)
-        {
-            var loteIds = new List<Guid>();
-            while (fila.Count > 0 && loteIds.Count < 16)
-            {
-                var atual = fila.Dequeue();
-                if (visitados.Add(atual))
-                {
-                    loteIds.Add(atual);
-                }
-            }
-
-            if (loteIds.Count == 0)
-            {
-                break;
-            }
-
-            passos++;
-            var pais = await _dbContext.Animais
-                .AsNoTracking()
-                .Where(a => loteIds.Contains(a.Id) && a.Ativo)
-                .Select(a => new { a.PaiId, a.MaeId })
-                .ToListAsync(cancellationToken);
-
-            foreach (var p in pais)
-            {
-                if (p.PaiId == animalId || p.MaeId == animalId)
-                {
-                    return Result.Failure(Error.Validation(
-                        "Animais.CicloGenealogico",
-                        "A relação genealógica informada forma um ciclo inválido na árvore de ancestrais."));
-                }
-
-                if (p.PaiId.HasValue && !visitados.Contains(p.PaiId.Value))
-                {
-                    fila.Enqueue(p.PaiId.Value);
-                }
-
-                if (p.MaeId.HasValue && !visitados.Contains(p.MaeId.Value))
-                {
-                    fila.Enqueue(p.MaeId.Value);
-                }
-            }
-        }
-
-        return Result.Success();
-    }
-
     private static NoPedigreeDto MontarNoPedigree(
         Animal animal,
         int geracaoAtual,
@@ -639,7 +547,7 @@ public sealed class AnimaisService : IAnimaisService
             }
             else if (!string.IsNullOrWhiteSpace(animal.NomePaiExterno))
             {
-                noPai = new NoPedigreeDto(null, animal.NomePaiExterno, null, null, null, null, geracaoAtual + 1, null, null);
+                noPai = new NoPedigreeDto(null, animal.NomePaiExterno, null, null, null, null, geracaoAtual + 1, null, null, Ativo: true);
             }
 
             if (animal.MaeId.HasValue && animaisPorId.TryGetValue(animal.MaeId.Value, out var maeEntidade))
@@ -648,7 +556,7 @@ public sealed class AnimaisService : IAnimaisService
             }
             else if (!string.IsNullOrWhiteSpace(animal.NomeMaeExterno))
             {
-                noMae = new NoPedigreeDto(null, animal.NomeMaeExterno, null, null, null, null, geracaoAtual + 1, null, null);
+                noMae = new NoPedigreeDto(null, animal.NomeMaeExterno, null, null, null, null, geracaoAtual + 1, null, null, Ativo: true);
             }
         }
 
@@ -661,7 +569,8 @@ public sealed class AnimaisService : IAnimaisService
             BrincoPrincipal: brincosPorAnimal.GetValueOrDefault(animal.Id),
             Geracao: geracaoAtual,
             Pai: noPai,
-            Mae: noMae);
+            Mae: noMae,
+            Ativo: animal.Ativo);
     }
 
     private async Task<Result<bool>> ValidarPermissaoAlteracaoAsync(

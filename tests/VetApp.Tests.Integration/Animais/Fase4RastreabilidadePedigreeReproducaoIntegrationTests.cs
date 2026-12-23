@@ -206,6 +206,73 @@ public sealed class Fase4RastreabilidadePedigreeReproducaoIntegrationTests
         Assert.Equal("%PDF-", System.Text.Encoding.ASCII.GetString(pdfBytes, 0, 5));
     }
 
+    [Fact]
+    public async Task Pedigree_IsolamentoMultiTenantProfundidadeEAutorizacaoSomenteLeitura_DeveFuncionarCorretamente()
+    {
+        await using var factory = new VetAppWebApplicationFactory();
+        using var clientProp = factory.CreateClient();
+        using var clientOutro = factory.CreateClient();
+        using var clientVet = factory.CreateClient();
+
+        var authProp = await RegistrarProprietarioAsync(clientProp, "produtor.ped44@vetapp.com");
+        var authOutro = await RegistrarProprietarioAsync(clientOutro, "outro.ped44@vetapp.com");
+        var authVet = await RegistrarVeterinarioAsync(clientVet, "vet.ped44@vetapp.com", "44551", "GO");
+
+        clientProp.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", authProp.AccessToken);
+        clientOutro.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", authOutro.AccessToken);
+        clientVet.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", authVet.AccessToken);
+
+        var touroOutro = await CriarAnimalAsync(clientOutro, new CriarAnimalRequest(
+            "Touro Outro Produtor", EspecieAnimal.Bovino, "Nelore", 48, null, 720m, null, null));
+
+        // 1. Não pode vincular ancestral de outro proprietário (400 Bad Request)
+        var criarComPaiDeOutro = await clientProp.PostAsJsonAsync("/api/v1/animais", new CriarAnimalRequest(
+            "Bezerro Bloqueado", EspecieAnimal.Bovino, "Nelore", 6, null, 180m, null, null, PaiId: touroOutro.Id));
+        Assert.Equal(HttpStatusCode.BadRequest, criarComPaiDeOutro.StatusCode);
+
+        // 2. Criar 3 gerações na fazenda + inativar o avô (deve permanecer visível no histórico do pedigree)
+        var avo = await CriarAnimalAsync(clientProp, new CriarAnimalRequest(
+            "Touro Avô PO", EspecieAnimal.Bovino, "Nelore", 96, null, 850m, null, null, LinhagemGenetica: "Nelore PO"));
+        var pai = await CriarAnimalAsync(clientProp, new CriarAnimalRequest(
+            "Touro Pai", EspecieAnimal.Bovino, "Nelore", 48, null, 700m, null, null, PaiId: avo.Id));
+        var bezerro = await CriarAnimalAsync(clientProp, new CriarAnimalRequest(
+            "Bezerro 44", EspecieAnimal.Bovino, "Nelore", 7, null, 210m, null, null,
+            PaiId: pai.Id,
+            PesoNascimentoKg: 34m,
+            DataNascimento: new DateOnly(2026, 1, 1),
+            PesoDesmamaKg: 214m,
+            DataDesmama: new DateOnly(2026, 7, 1)));
+
+        var delAvo = await clientProp.DeleteAsync($"/api/v1/animais/{avo.Id}");
+        Assert.Equal(HttpStatusCode.NoContent, delAvo.StatusCode);
+
+        // 3. Profundidade 1 retorna apenas Pai; Profundidade 3 inclui Avô histórico com Ativo = false
+        var pedProf1 = await clientProp.GetFromJsonAsync<PedigreeAnimalDto>($"/api/v1/animais/{bezerro.Id}/pedigree?profundidade=1");
+        Assert.NotNull(pedProf1);
+        Assert.Equal(1, pedProf1.Profundidade);
+        Assert.Equal("Touro Pai", pedProf1.Raiz.Pai?.Nome);
+        Assert.Null(pedProf1.Raiz.Pai?.Pai);
+
+        var pedProf3 = await clientProp.GetFromJsonAsync<PedigreeAnimalDto>($"/api/v1/animais/{bezerro.Id}/pedigree?profundidade=3");
+        Assert.NotNull(pedProf3);
+        Assert.Equal("Touro Avô PO", pedProf3.Raiz.Pai?.Pai?.Nome);
+        Assert.False(pedProf3.Raiz.Pai!.Pai!.Ativo);
+
+        // 4. Outro proprietário e veterinário sem acesso recebem 403; veterinário com SomenteLeitura pode consultar
+        Assert.Equal(HttpStatusCode.Forbidden, (await clientOutro.GetAsync($"/api/v1/animais/{bezerro.Id}/pedigree")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await clientVet.GetAsync($"/api/v1/animais/{bezerro.Id}/pedigree")).StatusCode);
+
+        var conviteResp = await clientProp.PostAsJsonAsync(
+            "/api/v1/acessos/conceder-direto",
+            new ConcederAcessoDiretoRequest(bezerro.Id, authVet.Usuario.Id, NivelPermissaoAcesso.SomenteLeitura));
+        Assert.Equal(HttpStatusCode.Created, conviteResp.StatusCode);
+
+        var pedVet = await clientVet.GetFromJsonAsync<PedigreeAnimalDto>($"/api/v1/animais/{bezerro.Id}/pedigree?profundidade=2");
+        Assert.NotNull(pedVet);
+        Assert.Equal("Bezerro 44", pedVet.Raiz.Nome);
+        Assert.Equal("Touro Pai", pedVet.Raiz.Pai?.Nome);
+    }
+
     private static async Task UploadDocumentoOficialAsync(
         HttpClient client,
         Guid animalId,

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using VetApp.Modules.Animais.Data;
+using VetApp.Modules.Animais.Validation;
 using VetApp.Shared.Contracts.Animais;
 using VetApp.Shared.Contracts.Modules;
 using VetApp.Shared.Results;
@@ -167,23 +168,17 @@ public sealed class AnimaisModuleApi : IAnimaisModuleApi
             return Result.Failure(Error.NotFound("Animais.NaoEncontrado", "Animal cria não encontrado."));
         }
 
-        var maeExiste = await _dbContext.Animais
-            .AnyAsync(a => a.Id == maeId && a.Ativo, cancellationToken);
+        var validacaoAncestrais = await GenealogiaValidator.ValidarAncestraisSemCicloAsync(
+            _dbContext,
+            cria.Id,
+            cria.ProprietarioId,
+            paiId,
+            maeId,
+            cancellationToken);
 
-        if (!maeExiste)
+        if (validacaoAncestrais.IsFailure)
         {
-            return Result.Failure(Error.NotFound("Animais.MaeNaoEncontrada", "Animal mãe não encontrado."));
-        }
-
-        if (paiId.HasValue)
-        {
-            var paiExiste = await _dbContext.Animais
-                .AnyAsync(a => a.Id == paiId.Value && a.Ativo, cancellationToken);
-
-            if (!paiExiste)
-            {
-                return Result.Failure(Error.NotFound("Animais.PaiNaoEncontrado", "Animal pai não encontrado."));
-            }
+            return validacaoAncestrais;
         }
 
         var alterado = false;
