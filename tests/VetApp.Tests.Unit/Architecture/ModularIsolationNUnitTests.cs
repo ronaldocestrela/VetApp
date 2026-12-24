@@ -186,6 +186,50 @@ public sealed class ModularIsolationNUnitTests
             "O arquivo '.gitignore' deve conter a entrada '.env' para impedir versionamento de segredos.");
     }
 
+    /// <summary>
+    /// Garante que nenhum arquivo <c>appsettings*.json</c> sob <c>src/</c> contenha credenciais,
+    /// strings de conexão do SQL Server ou chaves secretas hardcoded fora do <c>.env</c>.
+    /// </summary>
+    [Test]
+    public void ArquivosAppSettings_NaoDevemConterSegredosOuConnectionStrings()
+    {
+        var raiz = ObterRaizRepositorio();
+        var pastaSrc = Path.Combine(raiz, "src");
+
+        string[] padroesProibidos =
+        [
+            "ConnectionStrings",
+            "DB_CONNECTION_STRING",
+            "JWT_SECRET_KEY",
+            "MINIO_SECRET_KEY",
+            "GOOGLE_OAUTH_CLIENT_SECRET",
+            "GOOGLE_TOKEN_ENCRYPTION_KEY",
+            "Password="
+        ];
+
+        var arquivosAppSettings = Directory
+            .GetFiles(pastaSrc, "appsettings*.json", SearchOption.AllDirectories)
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                     && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .ToArray();
+
+        Assert.That(arquivosAppSettings, Is.Not.Empty, "Esperava-se localizar arquivos appsettings*.json em src/.");
+
+        foreach (var arquivo in arquivosAppSettings)
+        {
+            var conteudo = File.ReadAllText(arquivo);
+            var caminhoRelativo = Path.GetRelativePath(raiz, arquivo);
+
+            foreach (var padrao in padroesProibidos)
+            {
+                Assert.That(
+                    conteudo,
+                    Does.Not.Contain(padrao).IgnoreCase,
+                    $"O arquivo '{caminhoRelativo}' não pode conter segredos ou connection strings ('{padrao}'). Use exclusivamente '.env'.");
+            }
+        }
+    }
+
     private static string ObterRaizRepositorio()
     {
         var atual = new DirectoryInfo(AppContext.BaseDirectory);

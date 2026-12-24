@@ -148,7 +148,23 @@ public sealed class OpenApiAndScalarIntegrationTests : IClassFixture<VetAppWebAp
             "AcessoVeterinarioDto",
             "PacienteAutorizadoDto",
             "AtendimentoClinicoResumoDto",
-            "AtendimentoClinicoDetalheDto"
+            "AtendimentoClinicoDetalheDto",
+            // Schemas de resposta introduzidos na V2
+            "SolicitacaoAcessoDto",
+            "DocumentoClinicoDetalheDto",
+            "CarenciaAtivaDto",
+            "RodizioAntiparasitarioDto",
+            "CalendarioRegionalResponseDto",
+            "LoteDto",
+            "CurvaGmdResponseDto",
+            "DocumentoSanitarioOficialDto",
+            "ResumoGtaAnimalDto",
+            "EventoReprodutivoDto",
+            "PedigreeAnimalDto",
+            "LancamentoCustoDto",
+            "ResumoFinanceiroVisitaDto",
+            "AgendamentoVisitaDto",
+            "StatusIntegracaoGoogleDto"
         ];
 
         foreach (var schemaName in schemasRespostaEsperados)
