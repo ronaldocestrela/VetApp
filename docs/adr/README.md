@@ -37,3 +37,4 @@ Este diretório concentra os **Architecture Decision Records (ADRs)** do **VetAp
 | ADR-0016 | Módulo Financeiro, Rateio por Lote e Resumo da Visita com Pix no PDF | Aceito | 2026-12-23 | [0016-modulo-financeiro-e-resumo-visita-pix.md](./0016-modulo-financeiro-e-resumo-visita-pix.md) |
 | ADR-0017 | Módulo Agenda, Exportação `.ics` (RFC 5545) e Google Calendar OAuth 2.0 | Aceito | 2026-12-23 | [0017-modulo-agenda-google-calendar-oauth-e-ics.md](./0017-modulo-agenda-google-calendar-oauth-e-ics.md) |
 | ADR-0018 | Período de Teste Gratuito de 14 Dias no Módulo Identidade | Aceito | 2026-12-23 | [0018-periodo-de-teste-14-dias-identidade.md](./0018-periodo-de-teste-14-dias-identidade.md) |
+| ADR-0019 | Estratégia de Testes E2E Mobile PWA com Playwright sobre Docker Compose Real | Aceito | 2026-12-23 | [0019-estrategia-testes-e2e-mobile-pwa-playwright.md](./0019-estrategia-testes-e2e-mobile-pwa-playwright.md) |

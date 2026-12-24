@@ -112,6 +112,10 @@ services:
       MINIO_SECRET_KEY: "${MINIO_SECRET_KEY:?Defina MINIO_SECRET_KEY no arquivo .env}"
       MINIO_BUCKET_NAME: "${MINIO_BUCKET_NAME:-vetapp-arquivos}"
       MINIO_USE_SSL: "${MINIO_USE_SSL:-false}"
+      GOOGLE_OAUTH_CLIENT_ID: "${GOOGLE_OAUTH_CLIENT_ID:-}"
+      GOOGLE_OAUTH_CLIENT_SECRET: "${GOOGLE_OAUTH_CLIENT_SECRET:-}"
+      GOOGLE_OAUTH_REDIRECT_URI: "${GOOGLE_OAUTH_REDIRECT_URI:-}"
+      GOOGLE_TOKEN_ENCRYPTION_KEY: "${GOOGLE_TOKEN_ENCRYPTION_KEY:-}"
     networks:
       - vetapp_internal
     security_opt:

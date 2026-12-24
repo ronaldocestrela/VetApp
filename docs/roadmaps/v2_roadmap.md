@@ -301,7 +301,7 @@ Este documento especifica em profundidade cada fase, tarefa macro e subtarefa pa
 * [x] Revisar todos os ADRs em `docs/adr/` (`0011` a `0018`) e atualizar `docs/adr/README.md`.
 
 ### 6.2. Teste de Campo Ponta a Ponta (V2 — Mobile PWA)
-* [x] Validar fluxo completo da V2 em dispositivo móvel (cobertura automatizada das 8 etapas em `FluxoCampoV2PontaAPontaIntegrationTests`; checklist manual de hardware/navegador móvel entregue para validação final em aparelho):
+* [x] Validar fluxo completo da V2 em dispositivo móvel (cobertura automatizada HTTP em `FluxoCampoV2PontaAPontaIntegrationTests`, suíte E2E Mobile PWA com Playwright + Docker Compose real em `tests/VetApp.Tests.E2E` — `ADR-0019` — e checklist manual de hardware/navegador móvel em `docs/qa/checklist-campo-v2-pwa.md`):
   1. Cadastro de novo usuário → confirmação automática do banner de **14 dias de teste**.
   2. Cadastro de assinatura visual (rubrica) e chave Pix no perfil do veterinário.
   3. Solicitação de acesso pelo veterinário via QR Code/CRMV → aprovação com nível `EdicaoTotal` pelo proprietário.

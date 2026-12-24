@@ -5,8 +5,17 @@ Este documento consolida o roteiro manual de validação em **dispositivo móvel
 ## Pré-requisitos do Ambiente
 
 - [ ] `.env` configurado na raiz do projeto com todas as chaves obrigatórias de [`.env.example`](../../.env.example), incluindo **SQL Server 2025**, **JWT**, **MinIO** (`MINIO_*`) e, se desejar testar sincronização real, **Google Calendar OAuth** (`GOOGLE_OAUTH_*`, `GOOGLE_TOKEN_ENCRYPTION_KEY`).
-- [ ] Serviços de infraestrutura ativos (`docker compose up -d` com SQL Server 2025 e MinIO saudáveis).
-- [ ] `VetApp.Api` e `VetApp.Client` acessíveis via HTTPS (necessário em dispositivos móveis para *Service Worker*, *Web Speech API*, câmera e *Web Share API*).
+- [ ] Stack isolada de validação ativa via Docker Compose (**SQL Server 2025 + MinIO + VetApp.Api + VetApp.Client/Caddy**):
+  ```bash
+  docker compose -f docker-compose.e2e.yml --env-file .env up -d --build
+  ```
+- [ ] (Opcional — Suíte Automatizada Mobile PWA) Instalar o Chromium do Playwright uma única vez e executar as 8 etapas automatizadas em viewport móvel (`390x844`):
+  ```bash
+  dotnet build tests/VetApp.Tests.E2E/VetApp.Tests.E2E.csproj
+  pwsh tests/VetApp.Tests.E2E/bin/Debug/net10.0/playwright.ps1 install chromium
+  E2E_ENABLED=true dotnet test tests/VetApp.Tests.E2E/VetApp.Tests.E2E.csproj --logger "console;verbosity=detailed"
+  ```
+- [ ] Para validação em **aparelho físico (Android / iOS)**, expor o `client` via **HTTPS** (necessário para *Service Worker*, *Web Speech API*, câmera e *Web Share API*): defina `E2E_SITE_ADDRESS` com seu domínio/IP HTTPS (ou use um túnel HTTPS apontando para `http://localhost:8088`).
 - [ ] PWA instalado na tela inicial do aparelho ("Adicionar à tela inicial") para validação de experiência *standalone*.
 
 ---
@@ -64,5 +73,27 @@ Este documento consolida o roteiro manual de validação em **dispositivo móvel
 - [ ] Clicar em **"Exportar `.ics`"** e abrir o arquivo no aplicativo de calendário nativo do aparelho.
 
 ### 8. Expiração do Período de Teste (14 Dias)
-- [ ] Simular expiração do trial (`DataFimTrialUtc < UtcNow` mantendo `StatusPlano = Trial`).
+- [ ] Simular expiração do trial (`DataFimTrialUtc < UtcNow` mantendo `StatusPlano = Trial`) com o utilitário de QA (lê credenciais exclusivamente do `.env`):
+  ```bash
+  ./scripts/e2e/simular-trial-expirado.sh expirar <email-do-usuario>
+  ```
 - [ ] Confirmar que a leitura básica de perfil continua acessível e que tentativas de escrita retornam `402 Payment Required` (`TRIAL_EXPIRED`), exibindo a tela amigável `/plano-expirado`.
+- [ ] (Opcional) Restaurar o trial de 14 dias após o teste:
+  ```bash
+  ./scripts/e2e/simular-trial-expirado.sh restaurar <email-do-usuario>
+  ```
+
+---
+
+## Registro de Evidências (Execução Manual em Aparelho Físico)
+
+| Etapa | Descrição | Aparelho / SO / Navegador | Status (`OK` / `Falha`) | Observações / Evidência |
+| :--- | :--- | :--- | :--- | :--- |
+| 1 | Cadastro e banner de 14 dias de trial | | | |
+| 2 | Rubrica visual (`<canvas>` → MinIO) e Chave Pix | | | |
+| 3 | QR Code / CRMV → Solicitação → Aprovação `EdicaoTotal` | | | |
+| 4 | Lote, modo avião (SQLite WASM), sincronização, GMD e carência | | | |
+| 5 | Reprodução, Pedigree, Identificadores, AIE/Mormo (MinIO) e QR da Baia | | | |
+| 6 | Ficha clínica (Voz, Vitais, Dosagem), PDF + Pix + WhatsApp | | | |
+| 7 | Agenda, Google Calendar e exportação `.ics` | | | |
+| 8 | Expiração do trial (14 dias) → `402` + `/plano-expirado` | | | |
