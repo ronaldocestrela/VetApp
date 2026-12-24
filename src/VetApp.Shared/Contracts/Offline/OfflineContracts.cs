@@ -126,13 +126,15 @@ public sealed record PacienteCacheOfflineDto(
 /// <param name="RequerReautenticacao">Indica se a sincronização foi interrompida por expiração do token JWT (HTTP 401).</param>
 /// <param name="MensagensErro">Lista de mensagens descritivas de erros ocorridos durante o ciclo.</param>
 /// <param name="Conflitos">Quantidade de itens pausados por conflito de negócio no servidor.</param>
+/// <param name="TrialExpirado">Indica se a sincronização foi interrompida por expiração do período de teste gratuito de 14 dias (HTTP 402 / <c>TRIAL_EXPIRED</c>).</param>
 public sealed record ResultadoSincronizacaoDto(
     int TotalProcessados,
     int Sincronizados,
     int Falhas,
     bool RequerReautenticacao,
     IReadOnlyList<string> MensagensErro,
-    int Conflitos = 0);
+    int Conflitos = 0,
+    bool TrialExpirado = false);
 
 /// <summary>
 /// Representa um registro de vacina ou vermífugo salvo offline em SQLite WASM aguardando sincronização idempotente via <c>ClientRequestId</c>.

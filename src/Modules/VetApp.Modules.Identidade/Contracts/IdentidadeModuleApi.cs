@@ -522,7 +522,23 @@ public sealed class IdentidadeModuleApi : IIdentidadeModuleApi
                 Error.NotFound("Identidade.UsuarioNaoEncontrado", "Usuário não encontrado."));
         }
 
-        return Result.Success(user.ObterStatusPlanoEfetivo(_timeProvider.GetUtcNow().UtcDateTime));
+        var agoraUtc = _timeProvider.GetUtcNow().UtcDateTime;
+        var statusEfetivo = user.ObterStatusPlanoEfetivo(agoraUtc);
+
+        // Persiste a transição Trial -> Expirado uma única vez no banco para manter relatórios e auditoria consistentes.
+        if (user.StatusPlano == StatusPlano.Trial && statusEfetivo == StatusPlano.Expirado)
+        {
+            var rastreado = await _dbContext.Users
+                .FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
+
+            if (rastreado is not null && rastreado.StatusPlano == StatusPlano.Trial)
+            {
+                rastreado.StatusPlano = StatusPlano.Expirado;
+                await _dbContext.SaveChangesAsync(cancellationToken);
+            }
+        }
+
+        return Result.Success(statusEfetivo);
     }
 
     private static ProprietarioPendenteDto MapearProprietarioPendente(ApplicationUser user) =>

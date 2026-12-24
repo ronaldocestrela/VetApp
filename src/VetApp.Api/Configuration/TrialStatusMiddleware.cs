@@ -10,10 +10,12 @@ namespace VetApp.Api.Configuration;
 /// <summary>
 /// Middleware responsável por bloquear operações de escrita (<c>POST</c>, <c>PUT</c>, <c>PATCH</c>, <c>DELETE</c>)
 /// para usuários autenticados cujo período de teste gratuito de 14 dias tenha expirado, retornando HTTP <c>402 Payment Required</c>
-/// com <c>errorCode = "TRIAL_EXPIRED"</c> e mantendo liberadas consultas de leitura (<c>GET</c>) e rotas de autenticação.
+/// com <c>errorCode = "TRIAL_EXPIRED"</c> e mantendo liberadas consultas de leitura (<c>GET</c>) e rotas públicas de autenticação/saúde.
 /// </summary>
 public sealed class TrialStatusMiddleware
 {
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
     private readonly RequestDelegate _next;
 
     /// <summary>
@@ -53,7 +55,7 @@ public sealed class TrialStatusMiddleware
                 problem.Extensions["errorType"] = "PaymentRequired";
 
                 await context.Response.WriteAsync(
-                    JsonSerializer.Serialize(problem, new JsonSerializerOptions(JsonSerializerDefaults.Web)),
+                    JsonSerializer.Serialize(problem, JsonOptions),
                     context.RequestAborted);
                 return;
             }
@@ -77,8 +79,11 @@ public sealed class TrialStatusMiddleware
 
         var path = context.Request.Path.Value ?? string.Empty;
 
-        // Mantém sempre acessíveis os endpoints de autenticação e monitoramento de saúde.
-        if (path.StartsWith("/api/v1/auth", StringComparison.OrdinalIgnoreCase)
+        // Mantém sempre acessíveis apenas as rotas públicas de autenticação/cadastro e monitoramento de saúde.
+        // Rotas autenticadas de escrita em /api/v1/auth/veterinario/* (assinatura, Pix) são bloqueadas quando o trial expira.
+        if (path.Equals("/api/v1/auth/login", StringComparison.OrdinalIgnoreCase)
+            || path.Equals("/api/v1/auth/registrar-proprietario", StringComparison.OrdinalIgnoreCase)
+            || path.Equals("/api/v1/auth/registrar-veterinario", StringComparison.OrdinalIgnoreCase)
             || path.StartsWith("/health", StringComparison.OrdinalIgnoreCase))
         {
             return false;

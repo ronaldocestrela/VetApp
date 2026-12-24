@@ -1,5 +1,7 @@
 @page "/plano-expirado"
 @attribute [Authorize]
+@inject AuthApiClient AuthApiClient
+@inject NotificationService NotificationService
 @inject NavigationManager Navigation
 
 <PageTitle>Período de Teste Encerrado — VetPorte</PageTitle>
@@ -19,6 +21,17 @@
                 </RadzenStack>
             </RadzenStack>
 
+            @if (_perfil is not null)
+            {
+                <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0" Style="color: var(--rz-text-secondary-color);">
+                    Conta: <strong>@_perfil.Email</strong>
+                    @if (_perfil.DataFimTrialUtc.HasValue)
+                    {
+                        <span> · Encerrado em <strong>@_perfil.DataFimTrialUtc.Value.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</strong></span>
+                    }
+                </RadzenText>
+            }
+
             <RadzenAlert AlertStyle="AlertStyle.Info" Variant="Variant.Flat" Shade="Shade.Lighter" AllowClose="false">
                 <strong>Seus dados continuam 100% seguros:</strong> você pode continuar consultando fichas, histórico clínico,
                 cartões de vacinação e exportando seus PDFs normalmente. Apenas novos cadastros e edições estão pausados até a ativação do plano.
@@ -33,6 +46,18 @@
             </RadzenStack>
 
             <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem" Wrap="FlexWrap.Wrap">
+                <RadzenButton Text="Já ativei meu plano — Verificar status"
+                              Icon="refresh"
+                              ButtonStyle="ButtonStyle.Success"
+                              IsBusy="@_verificando"
+                              BusyText="Verificando..."
+                              Click="@VerificarStatusPlanoAsync" />
+
+                <RadzenButton Text="@TextoAtalhoLeitura"
+                              Icon="visibility"
+                              ButtonStyle="ButtonStyle.Light"
+                              Click="@(() => Navigation.NavigateTo(RotaAtalhoLeitura))" />
+
                 <RadzenButton Text="Voltar ao Início (Somente Leitura)"
                               Icon="home"
                               ButtonStyle="ButtonStyle.Primary"
@@ -41,3 +66,63 @@
         </RadzenStack>
     </RadzenCard>
 </RadzenStack>
+
+@code {
+    private UsuarioMeDto? _perfil;
+    private bool _verificando;
+
+    private string RotaAtalhoLeitura =>
+        _perfil?.TipoPerfil == TipoPerfilUsuario.Veterinario ? "/pacientes" : "/meus-animais";
+
+    private string TextoAtalhoLeitura =>
+        _perfil?.TipoPerfil == TipoPerfilUsuario.Veterinario ? "Ver Pacientes (Leitura)" : "Ver Meus Animais (Leitura)";
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        await CarregarPerfilAsync(notificarSeAindaExpirado: false);
+    }
+
+    private Task VerificarStatusPlanoAsync() => CarregarPerfilAsync(notificarSeAindaExpirado: true);
+
+    private async Task CarregarPerfilAsync(bool notificarSeAindaExpirado)
+    {
+        _verificando = true;
+        try
+        {
+            var resultado = await AuthApiClient.ObterPerfilAtualAsync();
+            if (!resultado.IsSuccess)
+            {
+                if (notificarSeAindaExpirado)
+                {
+                    NotificationService.Notify(NotificationSeverity.Warning, "Não foi possível verificar", resultado.Error.Message);
+                }
+
+                return;
+            }
+
+            _perfil = resultado.Value;
+            if (_perfil.StatusPlano == StatusPlano.Ativo || (_perfil.StatusPlano == StatusPlano.Trial && _perfil.DiasRestantesTrial > 0))
+            {
+                NotificationService.Notify(
+                    NotificationSeverity.Success,
+                    "Acesso liberado",
+                    "Seu plano está ativo! Redirecionando para o início.");
+                Navigation.NavigateTo("/", replace: true);
+                return;
+            }
+
+            if (notificarSeAindaExpirado)
+            {
+                NotificationService.Notify(
+                    NotificationSeverity.Info,
+                    "Plano ainda pendente de ativação",
+                    "Assim que nossa equipe confirmar sua ativação, clique novamente para liberar o acesso.");
+            }
+        }
+        finally
+        {
+            _verificando = false;
+        }
+    }
+}

@@ -452,6 +452,72 @@ public sealed class OfflineSyncServiceXUnitTests
         Assert.Equal(pesagemOkId, pesagensSalvas.Single().PesagemRemotaId);
     }
 
+    /// <summary>
+    /// Garante mitigação do ADR-0018: quando a API retorna HTTP 402 (<c>TRIAL_EXPIRED</c>),
+    /// vacinas e pesagens pendentes permanecem em <see cref="StatusSincronizacao.PendenteEnvio"/> (nunca <c>Erro</c>),
+    /// a fila é interrompida sem perda de dados e <c>TrialExpirado = true</c> é sinalizado.
+    /// </summary>
+    [Fact]
+    public async Task SincronizarPendentesAsync_Quando402TrialExpirado_DevePreservarVacinasEPesagensComoPendenteEnvio()
+    {
+        var userId = Guid.NewGuid();
+        var animalId = Guid.NewGuid();
+
+        var db = new InMemoryOfflineDatabaseService();
+        var vacina = new VacinaPendenteOfflineDto(
+            LocalId: Guid.NewGuid(),
+            ClientRequestId: Guid.NewGuid(),
+            UsuarioId: userId,
+            AnimalId: animalId,
+            NomeAnimal: "Trovão",
+            DadosVacina: new CriarRegistroVacinaRequest(TipoAplicacaoSanitaria.Vacina, "Raiva", new DateOnly(2026, 12, 20), null, null),
+            Status: StatusSincronizacao.PendenteEnvio,
+            AtualizadoEmUtc: DateTime.UtcNow);
+        var pesagem = new PesagemPendenteOfflineDto(
+            LocalId: Guid.NewGuid(),
+            ClientRequestId: Guid.NewGuid(),
+            UsuarioId: userId,
+            AnimalId: animalId,
+            NomeAnimal: "Trovão",
+            PesoKg: 490m,
+            DataPesagem: new DateOnly(2026, 12, 20),
+            Observacoes: null,
+            Status: StatusSincronizacao.PendenteEnvio,
+            AtualizadoEmUtc: DateTime.UtcNow);
+
+        await db.SalvarVacinaPendenteAsync(vacina);
+        await db.SalvarPesagemPendenteAsync(pesagem);
+
+        var pesagemChamada = false;
+        var vacinaApi = new FakeVacinacaoApiClient((_, _) =>
+            Result.Failure<RegistroVacinaDto>(Error.PaymentRequired("TRIAL_EXPIRED", "Período de teste expirado.")));
+        var pesagemApi = new FakePesagemOfflineSyncClient(_ =>
+        {
+            pesagemChamada = true;
+            return Result.Success(Guid.NewGuid());
+        });
+
+        var api = new FakeAtendimentoClinicoApiClient(_ => throw new InvalidOperationException());
+        var connectivity = new FakeConnectivityService(isOnline: true);
+        var prefs = new PreferenciasLocalStorageService(new InMemoryLocalStorageService());
+
+        var sync = new OfflineSyncService(db, api, connectivity, prefs, vacinacaoApiClient: vacinaApi, pesagemSyncClient: pesagemApi);
+        var result = await sync.SincronizarPendentesAsync(userId);
+
+        Assert.True(result.IsSuccess);
+        Assert.True(result.Value.TrialExpirado);
+        Assert.Equal(0, result.Value.Sincronizados);
+        Assert.Equal(1, result.Value.Falhas);
+        Assert.False(pesagemChamada);
+
+        var vacinaSalva = (await db.ListarVacinasPendentesAsync(userId)).Single();
+        Assert.Equal(StatusSincronizacao.PendenteEnvio, vacinaSalva.Status);
+        Assert.NotNull(vacinaSalva.UltimoErroSincronizacao);
+
+        var pesagemSalva = (await db.ListarPesagensPendentesAsync(userId)).Single();
+        Assert.Equal(StatusSincronizacao.PendenteEnvio, pesagemSalva.Status);
+    }
+
     private sealed class InMemoryOfflineDatabaseService : IOfflineDatabaseService
     {
         private readonly Dictionary<Guid, RascunhoAtendimentoOfflineDto> _rascunhos = [];

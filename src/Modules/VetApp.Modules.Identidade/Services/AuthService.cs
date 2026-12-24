@@ -334,6 +334,13 @@ public sealed class AuthService : IAuthService
         var roles = await _userManager.GetRolesAsync(user);
         var role = roles.FirstOrDefault() ?? VetAppRoles.FromTipoPerfil(user.TipoPerfil);
 
+        var agoraUtc = _timeProvider.GetUtcNow().UtcDateTime;
+        if (user.StatusPlano == StatusPlano.Trial && user.ObterStatusPlanoEfetivo(agoraUtc) == StatusPlano.Expirado)
+        {
+            user.StatusPlano = StatusPlano.Expirado;
+            await _userManager.UpdateAsync(user);
+        }
+
         string? crmv = null;
         string? ufCrmv = null;
         if (user.TipoPerfil == TipoPerfilUsuario.Veterinario)
@@ -370,6 +377,18 @@ public sealed class AuthService : IAuthService
         var agoraUtc = _timeProvider.GetUtcNow().UtcDateTime;
         var statusEfetivo = user.ObterStatusPlanoEfetivo(agoraUtc);
         var diasRestantes = user.ObterDiasRestantesTrial(agoraUtc);
+
+        if (user.StatusPlano == StatusPlano.Trial && statusEfetivo == StatusPlano.Expirado)
+        {
+            var rastreado = await _dbContext.Users
+                .FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
+
+            if (rastreado is not null && rastreado.StatusPlano == StatusPlano.Trial)
+            {
+                rastreado.StatusPlano = StatusPlano.Expirado;
+                await _dbContext.SaveChangesAsync(cancellationToken);
+            }
+        }
 
         var dto = new UsuarioMeDto(
             Id: user.Id,

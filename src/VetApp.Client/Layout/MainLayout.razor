@@ -218,6 +218,11 @@
         AtualizarBannerTrial(user);
         if (user.Identity?.IsAuthenticated == true)
         {
+            if (ConnectivityService.IsOnline)
+            {
+                await SincronizarBannerTrialComServidorAsync();
+            }
+
             var sub = user.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? user.FindFirst("sub")?.Value;
             if (Guid.TryParse(sub, out var userId))
             {
@@ -240,6 +245,42 @@
 
         _veterinarioIdAtual = null;
         _pendentesEnvio = 0;
+    }
+
+    private async Task SincronizarBannerTrialComServidorAsync()
+    {
+        try
+        {
+            var meResult = await AuthApiClient.ObterPerfilAtualAsync();
+            if (!meResult.IsSuccess)
+            {
+                return;
+            }
+
+            var me = meResult.Value;
+            if (me.StatusPlano == StatusPlano.Ativo)
+            {
+                _mostrarBannerTrial = false;
+                _trialExpirado = false;
+                _diasRestantesTrial = 0;
+            }
+            else if (me.StatusPlano == StatusPlano.Expirado)
+            {
+                _mostrarBannerTrial = true;
+                _trialExpirado = true;
+                _diasRestantesTrial = 0;
+            }
+            else
+            {
+                _mostrarBannerTrial = true;
+                _trialExpirado = false;
+                _diasRestantesTrial = me.DiasRestantesTrial;
+            }
+        }
+        catch
+        {
+            // Mantém o estado já calculado a partir das claims do JWT em caso de falha transitória de rede.
+        }
     }
 
     private void AtualizarBannerTrial(ClaimsPrincipal user)
@@ -316,6 +357,18 @@
                 NotificationSeverity.Warning,
                 "Sessão expirada",
                 "Seus rascunhos foram preservados no dispositivo. Faça login novamente para enviá-los.");
+            return;
+        }
+
+        if (resumo.TrialExpirado)
+        {
+            _mostrarBannerTrial = true;
+            _trialExpirado = true;
+            _diasRestantesTrial = 0;
+            NotificationService.Notify(
+                NotificationSeverity.Warning,
+                "Período de teste encerrado",
+                "Seus registros offline foram preservados no dispositivo. Ative seu plano para enviá-los.");
             return;
         }
 
