@@ -24,14 +24,14 @@ services:
     image: alpine:3.21
     container_name: vetapp-sqlserver-init-prod
     restart: "no"
-    command: ["chown", "-R", "10001:10001", "/var/opt/mssql/data"]
+    command: [ "chown", "-R", "10001:10001", "/var/opt/mssql/data" ]
     volumes:
       - vetapp_sqlserver_prod_data:/var/opt/mssql/data
     logging: *default-logging
 
   sqlserver:
     # Tag fixada em Ubuntu 22.04 e volume montado apenas em /var/opt/mssql/data para evitar crash do SQLPAL/lsass em .system (mssql-docker#974/#977)
-    image: mcr.microsoft.com/mssql/server:2025-CU11-GDR1-ubuntu-22.04
+    image: mcr.microsoft.com/mssql/server:2025-latest
     container_name: vetapp-sqlserver-prod
     restart: always
     depends_on:
@@ -51,11 +51,7 @@ services:
     networks:
       - vetapp_internal
     healthcheck:
-      test:
-        [
-          "CMD-SHELL",
-          "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -Q \"SELECT 1\" || exit 1"
-        ]
+      test: [ "CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -Q \"SELECT 1\" || exit 1" ]
       interval: 15s
       timeout: 5s
       retries: 10
@@ -78,7 +74,7 @@ services:
     security_opt:
       - no-new-privileges:true
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:9000/minio/health/live || exit 1"]
+      test: [ "CMD-SHELL", "curl -fsS http://localhost:9000/minio/health/live || exit 1" ]
       interval: 15s
       timeout: 5s
       retries: 5
@@ -121,7 +117,7 @@ services:
     security_opt:
       - no-new-privileges:true
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/api/v1/health || exit 1"]
+      test: [ "CMD-SHELL", "curl -fsS http://localhost:8080/api/v1/health || exit 1" ]
       interval: 15s
       timeout: 5s
       retries: 5
@@ -154,7 +150,7 @@ services:
     security_opt:
       - no-new-privileges:true
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8081/healthz || exit 1"]
+      test: [ "CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8081/healthz || exit 1" ]
       interval: 15s
       timeout: 5s
       retries: 5
