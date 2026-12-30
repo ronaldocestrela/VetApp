@@ -190,5 +190,10 @@ public enum SistemaCorporal
     /// <summary>
     /// Sistema neurológico (reflexos, pares cranianos, coordenação e propriocepção).
     /// </summary>
-    Neurologico = 6
+    Neurologico = 6,
+
+    /// <summary>
+    /// Sistema reprodutor (órgãos genitais externos/internos, útero, ovários, testículos e glândula mamária).
+    /// </summary>
+    Reprodutor = 7
 }

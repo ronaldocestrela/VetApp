@@ -193,6 +193,122 @@ public sealed class AtendimentoClinicoServiceNUnitTests
         Assert.That(result.Error.Type, Is.EqualTo(ErrorType.NotFound));
     }
 
+    /// <summary>
+    /// Garante que veterinário com acesso SomenteLeitura pode consultar histórico, mas recebe Forbidden ao registrar novo atendimento.
+    /// </summary>
+    [Test]
+    public async Task CriarAsync_DeveRetornarForbidden_QuandoVeterinarioPossuiSomenteLeitura()
+    {
+        _acessoApi.Conceder(_veterinarioId, _animalId, VetApp.Shared.Contracts.Acesso.NivelPermissaoAcesso.SomenteLeitura);
+
+        var leitura = await _service.ListarPorAnimalAsync(_animalId, _veterinarioId, VetAppRoles.Veterinario);
+        Assert.That(leitura.IsSuccess, Is.True);
+
+        var criacao = await _service.CriarAsync(_veterinarioId, CriarRequestCompleto(_animalId));
+        Assert.That(criacao.IsFailure, Is.True);
+        Assert.That(criacao.Error.Type, Is.EqualTo(ErrorType.Forbidden));
+    }
+
+    /// <summary>
+    /// Garante classificação automática de funções vitais conforme a espécie quando o cliente omite a classificação.
+    /// </summary>
+    [Test]
+    public async Task CriarAsync_DeveClassificarFuncoesVitaisAutomaticamentePorEspecie_QuandoOmitidas()
+    {
+        // _animalId é Equino (FC normal 28-44, FR normal 8-16, Temp normal 37.5-38.5).
+        var request = CriarRequestCompleto(_animalId) with
+        {
+            FrequenciaCardiacaBpm = 24,
+            ClassificacaoFC = null,
+            FrequenciaRespiratoriaMpm = 12,
+            ClassificacaoFR = null,
+            TemperaturaCelsius = 39.2m,
+            ClassificacaoTemp = null
+        };
+
+        var result = await _service.CriarAsync(_veterinarioId, request);
+
+        Assert.That(result.IsSuccess, Is.True);
+        Assert.That(result.Value.ClassificacaoFC, Is.EqualTo(ClassificacaoFrequenciaCardiaca.Bradicardia));
+        Assert.That(result.Value.ClassificacaoFR, Is.EqualTo(ClassificacaoFrequenciaRespiratoria.Normopneia));
+        Assert.That(result.Value.ClassificacaoTemp, Is.EqualTo(ClassificacaoTemperatura.Hipertermia));
+    }
+
+    /// <summary>
+    /// Garante preservação da classificação manual informada pelo veterinário mesmo quando diverge da faixa fisiológica padrão.
+    /// </summary>
+    [Test]
+    public async Task CriarAsync_DevePreservarClassificacaoManual_QuandoVeterinarioSobrescrever()
+    {
+        // Equino com FC 36 (seria Normocardia pela faixa), mas veterinário classificou manualmente como Taquicardia.
+        var request = CriarRequestCompleto(_animalId) with
+        {
+            FrequenciaCardiacaBpm = 36,
+            ClassificacaoFC = ClassificacaoFrequenciaCardiaca.Taquicardia,
+            FrequenciaRespiratoriaMpm = 12,
+            ClassificacaoFR = ClassificacaoFrequenciaRespiratoria.Bradipneia,
+            TemperaturaCelsius = 38.0m,
+            ClassificacaoTemp = ClassificacaoTemperatura.Hipotermia
+        };
+
+        var result = await _service.CriarAsync(_veterinarioId, request);
+
+        Assert.That(result.IsSuccess, Is.True);
+        Assert.That(result.Value.ClassificacaoFC, Is.EqualTo(ClassificacaoFrequenciaCardiaca.Taquicardia));
+        Assert.That(result.Value.ClassificacaoFR, Is.EqualTo(ClassificacaoFrequenciaRespiratoria.Bradipneia));
+        Assert.That(result.Value.ClassificacaoTemp, Is.EqualTo(ClassificacaoTemperatura.Hipotermia));
+    }
+
+    /// <summary>
+    /// Garante que espécie Outro mantém classificações nulas quando não informadas manualmente.
+    /// </summary>
+    [Test]
+    public async Task CriarAsync_DeveManterClassificacaoNula_QuandoEspecieForOutroEOmitida()
+    {
+        var outroAnimalId = Guid.NewGuid();
+        _animaisApi.Adicionar(new AnimalResumoDto(outroAnimalId, _proprietarioId, "Lama", EspecieAnimal.Outro, null, true));
+        _acessoApi.Conceder(_veterinarioId, outroAnimalId);
+
+        var request = CriarRequestCompleto(outroAnimalId) with
+        {
+            FrequenciaCardiacaBpm = 70,
+            ClassificacaoFC = null,
+            FrequenciaRespiratoriaMpm = 20,
+            ClassificacaoFR = null,
+            TemperaturaCelsius = 38.5m,
+            ClassificacaoTemp = null
+        };
+
+        var result = await _service.CriarAsync(_veterinarioId, request);
+
+        Assert.That(result.IsSuccess, Is.True);
+        Assert.That(result.Value.ClassificacaoFC, Is.Null);
+        Assert.That(result.Value.ClassificacaoFR, Is.Null);
+        Assert.That(result.Value.ClassificacaoTemp, Is.Null);
+    }
+
+    /// <summary>
+    /// Garante persistência e recuperação de exames dos sistemas Gênito-urinário e Reprodutor simultaneamente.
+    /// </summary>
+    [Test]
+    public async Task CriarAsync_DevePersistirERecuperarSistemaReprodutorEGenitoUrinario()
+    {
+        var request = CriarRequestCompleto(_animalId) with
+        {
+            ExamesSistemas =
+            [
+                new ExameSistemaRequest(SistemaCorporal.GenitoUrinario, "Urina límpida", null, null, null),
+                new ExameSistemaRequest(SistemaCorporal.Reprodutor, "Sem secreção vulvar", null, "Ovários simétricos", null)
+            ]
+        };
+
+        var criacao = await _service.CriarAsync(_veterinarioId, request);
+
+        Assert.That(criacao.IsSuccess, Is.True);
+        Assert.That(criacao.Value.ExamesSistemas.Select(e => e.Sistema),
+            Is.EquivalentTo(new[] { SistemaCorporal.GenitoUrinario, SistemaCorporal.Reprodutor }));
+    }
+
     private static CriarAtendimentoClinicoRequest CriarRequestCompleto(Guid animalId) => new(
         AnimalId: animalId,
         DataAtendimentoUtc: null,
@@ -244,27 +360,53 @@ public sealed class AtendimentoClinicoServiceNUnitTests
                 .ToList();
             return Task.FromResult(Result.Success(lista));
         }
+
+        public Task<Result<IReadOnlyList<AnimalResumoDto>>> ListarResumosAnimaisPorProprietarioAsync(Guid proprietarioId, CancellationToken cancellationToken = default)
+        {
+            IReadOnlyList<AnimalResumoDto> lista = _animais.Values
+                .Where(a => a.ProprietarioId == proprietarioId && a.Ativo)
+                .ToList();
+            return Task.FromResult(Result.Success(lista));
+        }
+
+        public Task<Result<int>> AtualizarPesosEmLoteAsync(
+            IReadOnlyDictionary<Guid, decimal> pesosPorAnimalId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success(pesosPorAnimalId.Count));
+
+        public Task<Result> VincularFiliacaoCriaAsync(
+            Guid animalCriaId,
+            Guid maeId,
+            Guid? paiId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success());
     }
 
     private sealed class FakeAcessoModuleApi : IAcessoModuleApi
     {
-        private readonly HashSet<(Guid VetId, Guid AnimalId)> _acessos = [];
+        private readonly Dictionary<(Guid VetId, Guid AnimalId), VetApp.Shared.Contracts.Acesso.NivelPermissaoAcesso> _acessos = [];
 
-        public void Conceder(Guid vetId, Guid animalId) => _acessos.Add((vetId, animalId));
+        public void Conceder(Guid vetId, Guid animalId, VetApp.Shared.Contracts.Acesso.NivelPermissaoAcesso nivel = VetApp.Shared.Contracts.Acesso.NivelPermissaoAcesso.EdicaoTotal)
+            => _acessos[(vetId, animalId)] = nivel;
         public void Revogar(Guid vetId, Guid animalId) => _acessos.Remove((vetId, animalId));
 
         public Task<Result<bool>> VeterinarioPossuiAcessoAsync(Guid veterinarioId, Guid animalId, CancellationToken cancellationToken = default)
-            => Task.FromResult(Result.Success(_acessos.Contains((veterinarioId, animalId))));
+            => Task.FromResult(Result.Success(_acessos.ContainsKey((veterinarioId, animalId))));
+
+        public Task<Result<bool>> VeterinarioPossuiPermissaoEdicaoAsync(Guid veterinarioId, Guid animalId, CancellationToken cancellationToken = default)
+            => Task.FromResult(Result.Success(
+                _acessos.TryGetValue((veterinarioId, animalId), out var nivel)
+                && nivel == VetApp.Shared.Contracts.Acesso.NivelPermissaoAcesso.EdicaoTotal));
 
         public Task<Result<IReadOnlyList<Guid>>> ListarAnimaisAutorizadosAsync(Guid veterinarioId, CancellationToken cancellationToken = default)
         {
-            IReadOnlyList<Guid> ids = _acessos.Where(a => a.VetId == veterinarioId).Select(a => a.AnimalId).ToList();
+            IReadOnlyList<Guid> ids = _acessos.Keys.Where(a => a.VetId == veterinarioId).Select(a => a.AnimalId).ToList();
             return Task.FromResult(Result.Success(ids));
         }
 
         public Task<Result> ConcederAcessoAutomaticoAsync(Guid animalId, Guid proprietarioId, Guid veterinarioId, CancellationToken cancellationToken = default)
         {
-            _acessos.Add((veterinarioId, animalId));
+            _acessos[(veterinarioId, animalId)] = VetApp.Shared.Contracts.Acesso.NivelPermissaoAcesso.EdicaoTotal;
             return Task.FromResult(Result.Success());
         }
     }
@@ -295,8 +437,23 @@ public sealed class AtendimentoClinicoServiceNUnitTests
         public Task<Result<ProprietarioPendenteDto>> ValidarProprietarioPendenteAsync(Guid proprietarioId, CancellationToken cancellationToken = default)
             => Task.FromResult(Result.Failure<ProprietarioPendenteDto>(Error.Failure("Stub", "Não configurado.")));
 
+        public Task<Result<IReadOnlyList<VetApp.Shared.Contracts.Acesso.VeterinarioBuscaDto>>> BuscarVeterinariosAsync(string termo, int limite = 10, CancellationToken cancellationToken = default)
+            => Task.FromResult(Result.Success<IReadOnlyList<VetApp.Shared.Contracts.Acesso.VeterinarioBuscaDto>>([]));
+
+        public Task<Result<UsuarioResumoDto>> ObterProprietarioPorEmailOuTelefoneAsync(string identificador, CancellationToken cancellationToken = default)
+            => Task.FromResult(Result.Failure<UsuarioResumoDto>(Error.NotFound("Identidade.NaoEncontrado", "Não encontrado.")));
+
         public Task<Result<IReadOnlyList<ProprietarioPendenteDto>>> ListarProprietariosPendentesPorVeterinarioAsync(Guid veterinarioId, CancellationToken cancellationToken = default)
             => Task.FromResult(Result.Success<IReadOnlyList<ProprietarioPendenteDto>>([]));
+
+        public Task<Result<string?>> ObterAssinaturaStorageKeyAsync(Guid veterinarioId, CancellationToken cancellationToken = default)
+            => Task.FromResult(Result.Success<string?>(null));
+
+        public Task<Result<VetApp.Shared.Contracts.Financeiro.DadosPixVeterinarioDto?>> ObterDadosPixVeterinarioAsync(Guid veterinarioId, CancellationToken cancellationToken = default)
+            => Task.FromResult(Result.Success<VetApp.Shared.Contracts.Financeiro.DadosPixVeterinarioDto?>(null));
+
+        public Task<Result<StatusPlano>> ObterStatusPlanoEfetivoAsync(Guid userId, CancellationToken cancellationToken = default)
+            => Task.FromResult(Result.Success(StatusPlano.Trial));
     }
 
     private sealed class FakeTimeProvider(DateTimeOffset agora) : TimeProvider

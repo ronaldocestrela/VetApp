@@ -31,6 +31,26 @@ public static class DatabaseSchemas
     public const string Clinico = "clinico";
 
     /// <summary>
+    /// Schema dedicado ao módulo de manejo em lotes, piquetes e histórico de pesagens/GMD.
+    /// </summary>
+    public const string Manejo = "manejo";
+
+    /// <summary>
+    /// Schema dedicado ao módulo de histórico reprodutivo, inseminação artificial, diagnóstico de gestação e previsão de parto.
+    /// </summary>
+    public const string Reproducao = "reproducao";
+
+    /// <summary>
+    /// Schema dedicado ao módulo financeiro (custos por animal/lote e resumo financeiro da visita).
+    /// </summary>
+    public const string Financeiro = "financeiro";
+
+    /// <summary>
+    /// Schema dedicado ao módulo de agenda de visitas, exportação <c>.ics</c> e integração Google Calendar.
+    /// </summary>
+    public const string Agenda = "agenda";
+
+    /// <summary>
     /// Lista somente leitura contendo todos os schemas registrados para os módulos do VetApp.
     /// </summary>
     public static IReadOnlyList<string> All { get; } =
@@ -39,6 +59,10 @@ public static class DatabaseSchemas
         Animais,
         Vacinacao,
         Acesso,
-        Clinico
+        Clinico,
+        Manejo,
+        Reproducao,
+        Financeiro,
+        Agenda
     ];
 }

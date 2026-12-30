@@ -11,11 +11,16 @@ namespace VetApp.Client.Services;
 /// </summary>
 public sealed class OfflineSyncService : IOfflineSyncService
 {
+    private const string MensagemTrialExpiradoOffline =
+        "Período de teste expirado. Ative seu plano para sincronizar os registros preservados.";
+
     private readonly IOfflineDatabaseService _offlineDb;
     private readonly IAtendimentoClinicoApiClient _apiClient;
     private readonly IConnectivityService _connectivityService;
     private readonly PreferenciasLocalStorageService _preferenciasService;
     private readonly IAnimaisApiClient? _animaisApiClient;
+    private readonly IVacinacaoApiClient? _vacinacaoApiClient;
+    private readonly IPesagemOfflineSyncClient? _pesagemSyncClient;
     private readonly SemaphoreSlim _syncLock = new(1, 1);
 
     /// <summary>
@@ -26,18 +31,24 @@ public sealed class OfflineSyncService : IOfflineSyncService
     /// <param name="connectivityService">Serviço de monitoramento de conectividade.</param>
     /// <param name="preferenciasService">Serviço de preferências em LocalStorage.</param>
     /// <param name="animaisApiClient">Cliente HTTP do módulo de Animais para sincronização de animais cadastrados offline.</param>
+    /// <param name="vacinacaoApiClient">Cliente HTTP do módulo de Vacinação para sincronização idempotente de vacinas/vermífugos offline.</param>
+    /// <param name="pesagemSyncClient">Cliente opcional para sincronização idempotente de pesagens offline.</param>
     public OfflineSyncService(
         IOfflineDatabaseService offlineDb,
         IAtendimentoClinicoApiClient apiClient,
         IConnectivityService connectivityService,
         PreferenciasLocalStorageService preferenciasService,
-        IAnimaisApiClient? animaisApiClient = null)
+        IAnimaisApiClient? animaisApiClient = null,
+        IVacinacaoApiClient? vacinacaoApiClient = null,
+        IPesagemOfflineSyncClient? pesagemSyncClient = null)
     {
         _offlineDb = offlineDb;
         _apiClient = apiClient;
         _connectivityService = connectivityService;
         _preferenciasService = preferenciasService;
         _animaisApiClient = animaisApiClient;
+        _vacinacaoApiClient = vacinacaoApiClient;
+        _pesagemSyncClient = pesagemSyncClient;
     }
 
     /// <inheritdoc />
@@ -71,6 +82,7 @@ public sealed class OfflineSyncService : IOfflineSyncService
         var falhas = 0;
         var conflitos = 0;
         var requerReautenticacao = false;
+        var trialExpirado = false;
         var interrompidoPorRede = false;
         var erros = new List<string>();
 
@@ -128,6 +140,17 @@ public sealed class OfflineSyncService : IOfflineSyncService
                         break;
                     }
 
+                    if (EhErroTrialExpirado(envioAnimal.Error))
+                    {
+                        trialExpirado = true;
+                        falhas++;
+                        erros.Add("Período de teste expirado (402). Ative seu plano para enviar os registros offline preservados.");
+                        await _offlineDb.SalvarAnimalPendenteAsync(
+                            animalPendente with { UltimoErroSincronizacao = MensagemTrialExpiradoOffline },
+                            cancellationToken);
+                        break;
+                    }
+
                     if (string.Equals(envioAnimal.Error.Code, AtendimentoClinicoApiClient.CodigoErroRedeOffline, StringComparison.Ordinal))
                     {
                         interrompidoPorRede = true;
@@ -165,7 +188,7 @@ public sealed class OfflineSyncService : IOfflineSyncService
                 }
             }
 
-            if (requerReautenticacao || interrompidoPorRede)
+            if (requerReautenticacao || trialExpirado || interrompidoPorRede)
             {
                 return Result.Success(new ResultadoSincronizacaoDto(
                     TotalProcessados: totalProcessados,
@@ -173,7 +196,8 @@ public sealed class OfflineSyncService : IOfflineSyncService
                     Falhas: falhas,
                     RequerReautenticacao: requerReautenticacao,
                     MensagensErro: erros,
-                    Conflitos: conflitos));
+                    Conflitos: conflitos,
+                    TrialExpirado: trialExpirado));
             }
 
             // Identifica quais LocalAnimalId ainda não foram sincronizados (PendenteEnvio ou Conflito) para não enviar fichas órfãs.
@@ -227,9 +251,22 @@ public sealed class OfflineSyncService : IOfflineSyncService
                     break;
                 }
 
+                // Mitigação ADR-0018: em HTTP 402 preserva o rascunho pendente sem perda de dados até a ativação do plano.
+                if (EhErroTrialExpirado(envio.Error))
+                {
+                    trialExpirado = true;
+                    falhas++;
+                    erros.Add("Período de teste expirado (402). Ative seu plano para enviar os rascunhos preservados.");
+                    await _offlineDb.SalvarRascunhoAsync(
+                        rascunho with { UltimoErroSincronizacao = MensagemTrialExpiradoOffline },
+                        cancellationToken);
+                    break;
+                }
+
                 // Se a rede caiu no meio da fila, interrompe preservando o restante como PendenteEnvio.
                 if (string.Equals(envio.Error.Code, AtendimentoClinicoApiClient.CodigoErroRedeOffline, StringComparison.Ordinal))
                 {
+                    interrompidoPorRede = true;
                     falhas++;
                     erros.Add(envio.Error.Message);
                     break;
@@ -247,6 +284,163 @@ public sealed class OfflineSyncService : IOfflineSyncService
                     cancellationToken);
             }
 
+            // Etapa 3: sincroniza registros de vacinas/vermífugos offline com idempotência via ClientRequestId.
+            if (!requerReautenticacao && !trialExpirado && !interrompidoPorRede && _vacinacaoApiClient is not null)
+            {
+                var vacinasPendentes = await _offlineDb.ListarVacinasPendentesAsync(
+                    veterinarioId,
+                    StatusSincronizacao.PendenteEnvio,
+                    cancellationToken);
+
+                foreach (var vacina in vacinasPendentes)
+                {
+                    if (animaisAindaNaoSincronizados.Contains(vacina.AnimalId))
+                    {
+                        continue;
+                    }
+
+                    totalProcessados++;
+
+                    var payloadComIdempotencia = vacina.DadosVacina with { ClientRequestId = vacina.ClientRequestId };
+                    var envioVacina = await _vacinacaoApiClient.RegistrarAsync(
+                        vacina.AnimalId,
+                        payloadComIdempotencia,
+                        cancellationToken);
+
+                    if (envioVacina.IsSuccess)
+                    {
+                        await _offlineDb.SalvarVacinaPendenteAsync(
+                            vacina with
+                            {
+                                Status = StatusSincronizacao.Sincronizado,
+                                AtualizadoEmUtc = DateTime.UtcNow,
+                                UltimoErroSincronizacao = null,
+                                VacinaRemotaId = envioVacina.Value.Id
+                            },
+                            cancellationToken);
+                        sincronizados++;
+                        continue;
+                    }
+
+                    if (envioVacina.Error.Type == ErrorType.Unauthorized)
+                    {
+                        requerReautenticacao = true;
+                        falhas++;
+                        erros.Add("Sessão expirada (401). Faça login novamente para concluir a sincronização das vacinas.");
+                        await _offlineDb.SalvarVacinaPendenteAsync(
+                            vacina with { UltimoErroSincronizacao = "Sessão expirada. Faça login novamente para enviar." },
+                            cancellationToken);
+                        break;
+                    }
+
+                    if (EhErroTrialExpirado(envioVacina.Error))
+                    {
+                        trialExpirado = true;
+                        falhas++;
+                        erros.Add("Período de teste expirado (402). Ative seu plano para sincronizar as vacinas pendentes.");
+                        await _offlineDb.SalvarVacinaPendenteAsync(
+                            vacina with { UltimoErroSincronizacao = MensagemTrialExpiradoOffline },
+                            cancellationToken);
+                        break;
+                    }
+
+                    if (string.Equals(envioVacina.Error.Code, AtendimentoClinicoApiClient.CodigoErroRedeOffline, StringComparison.Ordinal))
+                    {
+                        interrompidoPorRede = true;
+                        falhas++;
+                        erros.Add(envioVacina.Error.Message);
+                        break;
+                    }
+
+                    falhas++;
+                    erros.Add($"{vacina.NomeAnimal} ({vacina.DadosVacina.NomeProduto}): {envioVacina.Error.Message}");
+                    await _offlineDb.SalvarVacinaPendenteAsync(
+                        vacina with
+                        {
+                            Status = StatusSincronizacao.Erro,
+                            AtualizadoEmUtc = DateTime.UtcNow,
+                            UltimoErroSincronizacao = envioVacina.Error.Message
+                        },
+                        cancellationToken);
+                }
+            }
+
+            // Etapa 4: sincroniza registros de pesagens offline com idempotência via ClientRequestId (quando cliente estiver disponível).
+            if (!requerReautenticacao && !trialExpirado && !interrompidoPorRede && _pesagemSyncClient is not null)
+            {
+                var pesagensPendentes = await _offlineDb.ListarPesagensPendentesAsync(
+                    veterinarioId,
+                    StatusSincronizacao.PendenteEnvio,
+                    cancellationToken);
+
+                foreach (var pesagem in pesagensPendentes)
+                {
+                    if (animaisAindaNaoSincronizados.Contains(pesagem.AnimalId))
+                    {
+                        continue;
+                    }
+
+                    totalProcessados++;
+
+                    var envioPesagem = await _pesagemSyncClient.SincronizarPesagemAsync(pesagem, cancellationToken);
+                    if (envioPesagem.IsSuccess)
+                    {
+                        await _offlineDb.SalvarPesagemPendenteAsync(
+                            pesagem with
+                            {
+                                Status = StatusSincronizacao.Sincronizado,
+                                AtualizadoEmUtc = DateTime.UtcNow,
+                                UltimoErroSincronizacao = null,
+                                PesagemRemotaId = envioPesagem.Value
+                            },
+                            cancellationToken);
+                        sincronizados++;
+                        continue;
+                    }
+
+                    if (envioPesagem.Error.Type == ErrorType.Unauthorized)
+                    {
+                        requerReautenticacao = true;
+                        falhas++;
+                        erros.Add("Sessão expirada (401). Faça login novamente para concluir a sincronização das pesagens.");
+                        await _offlineDb.SalvarPesagemPendenteAsync(
+                            pesagem with { UltimoErroSincronizacao = "Sessão expirada. Faça login novamente para enviar." },
+                            cancellationToken);
+                        break;
+                    }
+
+                    if (EhErroTrialExpirado(envioPesagem.Error))
+                    {
+                        trialExpirado = true;
+                        falhas++;
+                        erros.Add("Período de teste expirado (402). Ative seu plano para sincronizar as pesagens pendentes.");
+                        await _offlineDb.SalvarPesagemPendenteAsync(
+                            pesagem with { UltimoErroSincronizacao = MensagemTrialExpiradoOffline },
+                            cancellationToken);
+                        break;
+                    }
+
+                    if (string.Equals(envioPesagem.Error.Code, AtendimentoClinicoApiClient.CodigoErroRedeOffline, StringComparison.Ordinal))
+                    {
+                        interrompidoPorRede = true;
+                        falhas++;
+                        erros.Add(envioPesagem.Error.Message);
+                        break;
+                    }
+
+                    falhas++;
+                    erros.Add($"{pesagem.NomeAnimal} ({pesagem.PesoKg:N1} kg): {envioPesagem.Error.Message}");
+                    await _offlineDb.SalvarPesagemPendenteAsync(
+                        pesagem with
+                        {
+                            Status = StatusSincronizacao.Erro,
+                            AtualizadoEmUtc = DateTime.UtcNow,
+                            UltimoErroSincronizacao = envioPesagem.Error.Message
+                        },
+                        cancellationToken);
+                }
+            }
+
             if (sincronizados > 0)
             {
                 await _preferenciasService.RegistrarUltimaSincronizacaoAsync(DateTime.UtcNow, cancellationToken);
@@ -258,7 +452,8 @@ public sealed class OfflineSyncService : IOfflineSyncService
                 Falhas: falhas,
                 RequerReautenticacao: requerReautenticacao,
                 MensagensErro: erros,
-                Conflitos: conflitos));
+                Conflitos: conflitos,
+                TrialExpirado: trialExpirado));
         }
         finally
         {
@@ -300,5 +495,33 @@ public sealed class OfflineSyncService : IOfflineSyncService
             };
             await _offlineDb.SalvarRascunhoAsync(remapeado, cancellationToken);
         }
+
+        var vacinas = await _offlineDb.ListarVacinasPendentesAsync(veterinarioId, null, cancellationToken);
+        foreach (var vacina in vacinas.Where(v => v.AnimalId == localAnimalId))
+        {
+            await _offlineDb.SalvarVacinaPendenteAsync(
+                vacina with
+                {
+                    AnimalId = remoteAnimalId,
+                    AtualizadoEmUtc = DateTime.UtcNow
+                },
+                cancellationToken);
+        }
+
+        var pesagens = await _offlineDb.ListarPesagensPendentesAsync(veterinarioId, null, cancellationToken);
+        foreach (var pesagem in pesagens.Where(p => p.AnimalId == localAnimalId))
+        {
+            await _offlineDb.SalvarPesagemPendenteAsync(
+                pesagem with
+                {
+                    AnimalId = remoteAnimalId,
+                    AtualizadoEmUtc = DateTime.UtcNow
+                },
+                cancellationToken);
+        }
     }
+
+    private static bool EhErroTrialExpirado(Error error) =>
+        error.Type == ErrorType.PaymentRequired
+        || string.Equals(error.Code, "TRIAL_EXPIRED", StringComparison.OrdinalIgnoreCase);
 }

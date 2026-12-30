@@ -1,3 +1,5 @@
+using VetApp.Shared.Contracts.Acesso;
+
 namespace VetApp.Modules.Acesso.Data.Entities;
 
 /// <summary>
@@ -25,6 +27,11 @@ public sealed class ConviteAcesso
     /// Código alfanumérico único de 8 caracteres em maiúsculo para resgate pelo veterinário.
     /// </summary>
     public string CodigoAcesso { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Nível de permissão que será concedido ao veterinário no momento do resgate do convite.
+    /// </summary>
+    public NivelPermissaoAcesso NivelPermissao { get; set; } = NivelPermissaoAcesso.EdicaoTotal;
 
     /// <summary>
     /// Data e hora UTC de criação do convite.

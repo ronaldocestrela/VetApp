@@ -15,6 +15,10 @@
                 Selecione seu perfil para preencher os dados adequados.
             </RadzenText>
 
+            <RadzenAlert AlertStyle="AlertStyle.Success" Variant="Variant.Flat" Shade="Shade.Lighter" AllowClose="false" Size="AlertSize.Small">
+                <strong>14 dias grátis:</strong> comece agora com acesso completo a todos os recursos, sem cartão de crédito.
+            </RadzenAlert>
+
             <RadzenSelectBar TValue="TipoPerfilUsuario" @bind-Value="@_perfilSelecionado" Style="width: 100%;">
                 <Items>
                     <RadzenSelectBarItem Text="Sou Proprietário" Value="TipoPerfilUsuario.Proprietario" />

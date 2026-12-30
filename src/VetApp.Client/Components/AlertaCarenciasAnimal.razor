@@ -1,0 +1,75 @@
+@inject VacinacaoApiClient VacinacaoApiClient
+@inject IConnectivityService ConnectivityService
+
+@if (_carencias.Count > 0)
+{
+    <RadzenAlert AlertStyle="AlertStyle.Warning" Variant="Variant.Flat" Shade="Shade.Lighter" AllowClose="false">
+        <RadzenStack Gap="0.35rem">
+            <RadzenText TextStyle="TextStyle.Subtitle2" class="rz-m-0">
+                <strong>Alerta de Período de Carência Ativo (@_carencias.Count)</strong>
+            </RadzenText>
+            @foreach (var item in _carencias)
+            {
+                <div style="font-size: 0.9rem;">
+                    <strong>@item.NomeProduto</strong>
+                    @if (!string.IsNullOrWhiteSpace(item.PrincipioAtivo))
+                    {
+                        <span> (@item.PrincipioAtivo)</span>
+                    }
+                    <span> — </span>
+                    @if (item.DiasRestantesCarne > 0 && item.DataLiberacaoCarne.HasValue)
+                    {
+                        <span style="margin-right: 0.75rem;">
+                            <strong>Carne/Abate:</strong> libera em @item.DataLiberacaoCarne.Value.ToString("dd/MM/yyyy") (@item.DiasRestantesCarne @(item.DiasRestantesCarne == 1 ? "dia restante" : "dias restantes"))
+                        </span>
+                    }
+                    @if (item.DiasRestantesLeite > 0 && item.DataLiberacaoLeite.HasValue)
+                    {
+                        <span>
+                            <strong>Leite/Ordenha:</strong> libera em @item.DataLiberacaoLeite.Value.ToString("dd/MM/yyyy") (@item.DiasRestantesLeite @(item.DiasRestantesLeite == 1 ? "dia restante" : "dias restantes"))
+                        </span>
+                    }
+                </div>
+            }
+        </RadzenStack>
+    </RadzenAlert>
+}
+
+@code {
+    /// <summary>
+    /// Identificador único do animal cujas carências ativas serão carregadas (quando <see cref="Carencias"/> não for fornecido externamente).
+    /// </summary>
+    [Parameter]
+    public Guid AnimalId { get; set; }
+
+    /// <summary>
+    /// Lista opcional de carências já carregadas pelo componente pai para evitar chamadas HTTP duplicadas.
+    /// </summary>
+    [Parameter]
+    public IReadOnlyList<CarenciaAtivaDto>? Carencias { get; set; }
+
+    private IReadOnlyList<CarenciaAtivaDto> _carencias = [];
+    private Guid _ultimoAnimalCarregado;
+
+    /// <inheritdoc />
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Carencias is not null)
+        {
+            _carencias = Carencias;
+            return;
+        }
+
+        if (AnimalId == Guid.Empty || AnimalId == _ultimoAnimalCarregado || !ConnectivityService.IsOnline)
+        {
+            return;
+        }
+
+        _ultimoAnimalCarregado = AnimalId;
+        var res = await VacinacaoApiClient.ObterCarenciasAtivasAsync(AnimalId);
+        if (res.IsSuccess)
+        {
+            _carencias = res.Value;
+        }
+    }
+}

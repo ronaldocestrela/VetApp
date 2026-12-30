@@ -115,6 +115,32 @@
                         atualizado_em_utc TEXT NOT NULL,
                         PRIMARY KEY (veterinario_id, proprietario_id)
                     );
+                    CREATE TABLE IF NOT EXISTS vacinas_pendentes (
+                        local_id TEXT PRIMARY KEY,
+                        client_request_id TEXT NOT NULL UNIQUE,
+                        usuario_id TEXT NOT NULL,
+                        animal_id TEXT NOT NULL,
+                        status INTEGER NOT NULL,
+                        payload_json TEXT NOT NULL,
+                        atualizado_em_utc TEXT NOT NULL,
+                        ultimo_erro TEXT NULL,
+                        vacina_remota_id TEXT NULL
+                    );
+                    CREATE INDEX IF NOT EXISTS ix_vacinas_pendentes_user_status
+                        ON vacinas_pendentes (usuario_id, status, atualizado_em_utc);
+                    CREATE TABLE IF NOT EXISTS pesagens_pendentes (
+                        local_id TEXT PRIMARY KEY,
+                        client_request_id TEXT NOT NULL UNIQUE,
+                        usuario_id TEXT NOT NULL,
+                        animal_id TEXT NOT NULL,
+                        status INTEGER NOT NULL,
+                        payload_json TEXT NOT NULL,
+                        atualizado_em_utc TEXT NOT NULL,
+                        ultimo_erro TEXT NULL,
+                        pesagem_remota_id TEXT NULL
+                    );
+                    CREATE INDEX IF NOT EXISTS ix_pesagens_pendentes_user_status
+                        ON pesagens_pendentes (usuario_id, status, atualizado_em_utc);
                 `);
 
                 dbInstance = db;
@@ -339,6 +365,120 @@
             );
         },
 
+        async salvarVacinaPendente(item) {
+            const db = await ensureDb();
+            db.run(
+                `INSERT OR REPLACE INTO vacinas_pendentes
+                    (local_id, client_request_id, usuario_id, animal_id, status, payload_json, atualizado_em_utc, ultimo_erro, vacina_remota_id)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+                [
+                    item.localId,
+                    item.clientRequestId,
+                    item.usuarioId,
+                    item.animalId,
+                    item.status,
+                    item.payloadJson,
+                    item.atualizadoEmUtc,
+                    item.ultimoErro || null,
+                    item.vacinaRemotaId || null
+                ]
+            );
+            await persistDb();
+        },
+
+        async listarVacinasPendentes(usuarioId, statusFiltro) {
+            const db = await ensureDb();
+            if (statusFiltro !== null && statusFiltro !== undefined) {
+                return queryAllPayloads(
+                    db,
+                    'SELECT payload_json FROM vacinas_pendentes WHERE usuario_id = ? AND status = ? ORDER BY atualizado_em_utc ASC;',
+                    [usuarioId, statusFiltro]
+                );
+            }
+
+            return queryAllPayloads(
+                db,
+                'SELECT payload_json FROM vacinas_pendentes WHERE usuario_id = ? ORDER BY atualizado_em_utc DESC;',
+                [usuarioId]
+            );
+        },
+
+        async removerVacinaPendente(localId) {
+            const db = await ensureDb();
+            db.run('DELETE FROM vacinas_pendentes WHERE local_id = ?;', [localId]);
+            await persistDb();
+        },
+
+        async contarVacinasPorStatus(usuarioId, status) {
+            const db = await ensureDb();
+            const stmt = db.prepare(
+                'SELECT COUNT(*) FROM vacinas_pendentes WHERE usuario_id = ? AND status = ?;'
+            );
+            try {
+                stmt.bind([usuarioId, status]);
+                return stmt.step() ? Number(stmt.get()[0]) : 0;
+            } finally {
+                stmt.free();
+            }
+        },
+
+        async salvarPesagemPendente(item) {
+            const db = await ensureDb();
+            db.run(
+                `INSERT OR REPLACE INTO pesagens_pendentes
+                    (local_id, client_request_id, usuario_id, animal_id, status, payload_json, atualizado_em_utc, ultimo_erro, pesagem_remota_id)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+                [
+                    item.localId,
+                    item.clientRequestId,
+                    item.usuarioId,
+                    item.animalId,
+                    item.status,
+                    item.payloadJson,
+                    item.atualizadoEmUtc,
+                    item.ultimoErro || null,
+                    item.pesagemRemotaId || null
+                ]
+            );
+            await persistDb();
+        },
+
+        async listarPesagensPendentes(usuarioId, statusFiltro) {
+            const db = await ensureDb();
+            if (statusFiltro !== null && statusFiltro !== undefined) {
+                return queryAllPayloads(
+                    db,
+                    'SELECT payload_json FROM pesagens_pendentes WHERE usuario_id = ? AND status = ? ORDER BY atualizado_em_utc ASC;',
+                    [usuarioId, statusFiltro]
+                );
+            }
+
+            return queryAllPayloads(
+                db,
+                'SELECT payload_json FROM pesagens_pendentes WHERE usuario_id = ? ORDER BY atualizado_em_utc DESC;',
+                [usuarioId]
+            );
+        },
+
+        async removerPesagemPendente(localId) {
+            const db = await ensureDb();
+            db.run('DELETE FROM pesagens_pendentes WHERE local_id = ?;', [localId]);
+            await persistDb();
+        },
+
+        async contarPesagensPorStatus(usuarioId, status) {
+            const db = await ensureDb();
+            const stmt = db.prepare(
+                'SELECT COUNT(*) FROM pesagens_pendentes WHERE usuario_id = ? AND status = ?;'
+            );
+            try {
+                stmt.bind([usuarioId, status]);
+                return stmt.step() ? Number(stmt.get()[0]) : 0;
+            } finally {
+                stmt.free();
+            }
+        },
+
         async limparDadosVeterinario(veterinarioId, incluirRascunhosNaoSincronizados) {
             const db = await ensureDb();
             db.run('DELETE FROM pacientes_cache WHERE veterinario_id = ?;', [veterinarioId]);
@@ -346,10 +486,14 @@
             if (incluirRascunhosNaoSincronizados) {
                 db.run('DELETE FROM rascunhos_atendimento WHERE veterinario_id = ?;', [veterinarioId]);
                 db.run('DELETE FROM animais_pendentes WHERE veterinario_id = ?;', [veterinarioId]);
+                db.run('DELETE FROM vacinas_pendentes WHERE usuario_id = ?;', [veterinarioId]);
+                db.run('DELETE FROM pesagens_pendentes WHERE usuario_id = ?;', [veterinarioId]);
             } else {
                 // Remove apenas os já sincronizados, preservando rascunhos/pendentes se o usuário optou por mantê-los.
                 db.run('DELETE FROM rascunhos_atendimento WHERE veterinario_id = ? AND status = 3;', [veterinarioId]);
                 db.run('DELETE FROM animais_pendentes WHERE veterinario_id = ? AND status = 3;', [veterinarioId]);
+                db.run('DELETE FROM vacinas_pendentes WHERE usuario_id = ? AND status = 3;', [veterinarioId]);
+                db.run('DELETE FROM pesagens_pendentes WHERE usuario_id = ? AND status = 3;', [veterinarioId]);
             }
             await persistDb();
         },
@@ -375,17 +519,18 @@
             connectivityListeners.delete(id);
         },
 
-        async baixarOuCompartilharPdf(bytes, fileName, title) {
+        async baixarOuCompartilharArquivo(bytes, fileName, contentType, title) {
+            const mime = contentType && contentType.trim() ? contentType.trim() : 'application/octet-stream';
             const uint8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-            const blob = new Blob([uint8], { type: 'application/pdf' });
+            const blob = new Blob([uint8], { type: mime });
 
             // Tenta Web Share API (mobile Android/iOS) com fallback transparente para download.
             try {
                 if (typeof navigator.share === 'function' && typeof File === 'function') {
-                    const file = new File([blob], fileName, { type: 'application/pdf' });
+                    const file = new File([blob], fileName, { type: mime });
                     if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
                         await navigator.share({
-                            title: title || 'Ficha de Atendimento Clínico — VetPorte',
+                            title: title || 'Documento — VetPorte',
                             files: [file]
                         });
                         return 'shared';
@@ -395,7 +540,7 @@
                 if (err && err.name === 'AbortError') {
                     return 'cancelled';
                 }
-                console.warn('VetApp PDF: Web Share indisponível, executando download direto.', err);
+                console.warn('VetApp Arquivo: Web Share indisponível, executando download direto.', err);
             }
 
             const url = URL.createObjectURL(blob);
@@ -411,6 +556,57 @@
                 setTimeout(() => URL.revokeObjectURL(url), 1000);
             }
             return 'downloaded';
+        },
+
+        async baixarOuCompartilharPdf(bytes, fileName, title) {
+            return await this.baixarOuCompartilharArquivo(
+                bytes,
+                fileName,
+                'application/pdf',
+                title || 'Ficha de Atendimento Clínico — VetPorte');
+        },
+
+        async compartilharPdfWhatsApp(bytes, fileName, title, textoWhatsapp) {
+            const uint8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+            const blob = new Blob([uint8], { type: 'application/pdf' });
+
+            // Em mobile, tenta compartilhar diretamente o arquivo PDF via Web Share API (inclui WhatsApp nativo).
+            try {
+                if (typeof navigator.share === 'function' && typeof File === 'function') {
+                    const file = new File([blob], fileName, { type: 'application/pdf' });
+                    if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
+                        await navigator.share({
+                            title: title || 'Documento Clínico — VetPorte',
+                            text: textoWhatsapp || '',
+                            files: [file]
+                        });
+                        return 'shared';
+                    }
+                }
+            } catch (err) {
+                if (err && err.name === 'AbortError') {
+                    return 'cancelled';
+                }
+                console.warn('VetApp WhatsApp: Web Share indisponível, usando fallback download + wa.me.', err);
+            }
+
+            // Fallback: baixa o PDF localmente e abre link wa.me com resumo pronto para envio.
+            const url = URL.createObjectURL(blob);
+            try {
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = fileName;
+                a.style.display = 'none';
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+            } finally {
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+            }
+
+            const mensagem = encodeURIComponent(textoWhatsapp || `Documento clínico VetPorte (${fileName})`);
+            window.open(`https://wa.me/?text=${mensagem}`, '_blank', 'noopener,noreferrer');
+            return 'whatsapp-fallback';
         }
     };
 })();

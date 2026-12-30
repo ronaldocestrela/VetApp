@@ -7,6 +7,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="AWSSDK.S3" Version="4.1.100.2" />
     <PackageReference Include="DotNetEnv" Version="3.2.0" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
     <PackageReference Include="Scalar.AspNetCore" Version="3.6.0" />
@@ -17,8 +18,12 @@
     <ProjectReference Include="..\Modules\VetApp.Modules.Animais\VetApp.Modules.Animais.csproj" />
     <ProjectReference Include="..\Modules\VetApp.Modules.AtendimentoClinico\VetApp.Modules.AtendimentoClinico.csproj" />
     <ProjectReference Include="..\Modules\VetApp.Modules.Identidade\VetApp.Modules.Identidade.csproj" />
+    <ProjectReference Include="..\Modules\VetApp.Modules.Manejo\VetApp.Modules.Manejo.csproj" />
+    <ProjectReference Include="..\Modules\VetApp.Modules.Reproducao\VetApp.Modules.Reproducao.csproj" />
     <ProjectReference Include="..\Modules\VetApp.Modules.Vacinacao\VetApp.Modules.Vacinacao.csproj" />
     <ProjectReference Include="..\VetApp.Shared\VetApp.Shared.csproj" />
+    <ProjectReference Include="..\Modules\VetApp.Modules.Financeiro\VetApp.Modules.Financeiro.csproj" />
+    <ProjectReference Include="..\Modules\VetApp.Modules.Agenda\VetApp.Modules.Agenda.csproj" />
   </ItemGroup>
 
 </Project>

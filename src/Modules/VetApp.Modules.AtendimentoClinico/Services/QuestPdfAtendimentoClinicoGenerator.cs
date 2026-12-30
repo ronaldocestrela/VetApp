@@ -5,6 +5,8 @@ using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
 using VetApp.Shared.Contracts.Animais;
 using VetApp.Shared.Contracts.AtendimentoClinico;
+using VetApp.Shared.Contracts.Financeiro;
+using VetApp.Shared.QrCode;
 
 namespace VetApp.Modules.AtendimentoClinico.Services;
 
@@ -31,7 +33,10 @@ public sealed class QuestPdfAtendimentoClinicoGenerator : IAtendimentoClinicoPdf
     }
 
     /// <inheritdoc />
-    public byte[] GerarPdf(AtendimentoClinicoDetalheDto atendimento)
+    public byte[] GerarPdf(
+        AtendimentoClinicoDetalheDto atendimento,
+        byte[]? assinaturaRubricaPng = null,
+        ResumoFinanceiroVisitaDto? resumoFinanceiro = null)
     {
         ArgumentNullException.ThrowIfNull(atendimento);
 
@@ -235,10 +240,27 @@ public sealed class QuestPdfAtendimentoClinicoGenerator : IAtendimentoClinicoPdf
                         });
                     }
 
-                    // Bloco de Assinatura / CRMV do Veterinário
+                    // 7. Resumo Financeiro da Visita + Pagamento via Pix (opcional)
+                    if (resumoFinanceiro is { IncluirNoPdf: true })
+                    {
+                        AdicionarSecaoResumoFinanceiro(col, resumoFinanceiro, cultura);
+                    }
+
+                    // Bloco de Assinatura / CRMV do Veterinário (com rubrica visual quando cadastrada)
                     col.Item().PaddingTop(18).AlignCenter().Column(assinatura =>
                     {
                         assinatura.Spacing(3);
+
+                        if (assinaturaRubricaPng is { Length: > 0 })
+                        {
+                            assinatura.Item()
+                                .AlignCenter()
+                                .MaxWidth(180)
+                                .MaxHeight(64)
+                                .Image(assinaturaRubricaPng)
+                                .FitArea();
+                        }
+
                         assinatura.Item().Width(240).LineHorizontal(0.8f).LineColor(CorTexto);
                         assinatura.Item().AlignCenter().Text(atendimento.NomeVeterinario).Bold().FontSize(9.5f);
 
@@ -281,6 +303,106 @@ public sealed class QuestPdfAtendimentoClinicoGenerator : IAtendimentoClinicoPdf
         });
 
         return documento.GeneratePdf();
+    }
+
+    private static void AdicionarSecaoResumoFinanceiro(
+        ColumnDescriptor col,
+        ResumoFinanceiroVisitaDto resumo,
+        CultureInfo cultura)
+    {
+        AdicionarSecao(col, "7. Resumo Financeiro da Visita", secao =>
+        {
+            secao.Item().Table(table =>
+            {
+                table.ColumnsDefinition(cols =>
+                {
+                    cols.RelativeColumn(3);
+                    cols.RelativeColumn(1);
+                });
+
+                void LinhaItem(string rotulo, decimal valor, bool destaque = false)
+                {
+                    var cellDesc = table.Cell().BorderBottom(0.5f).BorderColor(CorBorda).PaddingVertical(4).PaddingHorizontal(4);
+                    var cellVal = table.Cell().BorderBottom(0.5f).BorderColor(CorBorda).PaddingVertical(4).PaddingHorizontal(4).AlignRight();
+
+                    if (destaque)
+                    {
+                        cellDesc.Text(rotulo).Bold().FontColor(CorPrimaria);
+                        cellVal.Text(valor.ToString("C", cultura)).Bold().FontColor(CorPrimaria);
+                    }
+                    else
+                    {
+                        cellDesc.Text(rotulo);
+                        cellVal.Text(valor.ToString("C", cultura));
+                    }
+                }
+
+                LinhaItem("Honorários / Consulta Veterinária", resumo.ValorConsulta);
+                LinhaItem("Medicações e Insumos", resumo.ValorMedicacoes);
+                LinhaItem("Deslocamento", resumo.ValorDeslocamento);
+
+                if (resumo.Desconto > 0m)
+                {
+                    LinhaItem("Desconto", -resumo.Desconto);
+                }
+
+                LinhaItem("Valor Total", resumo.ValorTotal, destaque: true);
+            });
+
+            if (!string.IsNullOrWhiteSpace(resumo.ObservacoesPagamento))
+            {
+                AdicionarBlocoTextoOpcional(secao, "Observações de Pagamento", resumo.ObservacoesPagamento);
+            }
+
+            if (resumo.DadosPix is { ChavePix.Length: > 0 } pix)
+            {
+                var qrSvg = !string.IsNullOrWhiteSpace(pix.PayloadCopiaECola)
+                    ? QrCodeSvgGenerator.GerarSvg(pix.PayloadCopiaECola, CorPrimaria, "#FFFFFF")
+                    : VetApp.Shared.Results.Result.Failure<string>(VetApp.Shared.Results.Error.None);
+
+                secao.Item()
+                    .PaddingTop(6)
+                    .Border(1)
+                    .BorderColor(CorBorda)
+                    .Background(CorFundoSuave)
+                    .Padding(8)
+                    .Row(row =>
+                    {
+                        row.RelativeItem().Column(pixCol =>
+                        {
+                            pixCol.Spacing(3);
+                            pixCol.Item().Text("Pagamento via Pix")
+                                .Bold()
+                                .FontColor(CorPrimaria);
+                            pixCol.Item().Text($"Chave Pix: {pix.ChavePix}").FontSize(8.5f);
+                            pixCol.Item().Text($"Beneficiário: {pix.NomeBeneficiarioPix}").FontSize(8.5f);
+
+                            if (!string.IsNullOrWhiteSpace(pix.PayloadCopiaECola))
+                            {
+                                pixCol.Item().PaddingTop(3).Text("Pix Copia e Cola:")
+                                    .SemiBold()
+                                    .FontSize(7.5f)
+                                    .FontColor(CorTextoSuave);
+                                pixCol.Item().Text(pix.PayloadCopiaECola)
+                                    .FontSize(6.5f)
+                                    .FontColor(CorTextoSuave);
+                            }
+                        });
+
+                        if (qrSvg.IsSuccess && !string.IsNullOrWhiteSpace(qrSvg.Value))
+                        {
+                            row.ConstantItem(10);
+                            row.ConstantItem(84).AlignMiddle().AlignCenter().Column(qrCol =>
+                            {
+                                qrCol.Item().Width(80).Height(80).Svg(qrSvg.Value);
+                                qrCol.Item().AlignCenter().Text("QR Code Pix")
+                                    .FontSize(7)
+                                    .FontColor(CorTextoSuave);
+                            });
+                        }
+                    });
+            }
+        });
     }
 
     private static byte[]? CarregarLogoEmbutido()
@@ -523,6 +645,7 @@ public sealed class QuestPdfAtendimentoClinicoGenerator : IAtendimentoClinicoPdf
         SistemaCorporal.GenitoUrinario => "Sistema Gênito-urinário",
         SistemaCorporal.Locomotor => "Sistema Locomotor",
         SistemaCorporal.Neurologico => "Sistema Neurológico",
+        SistemaCorporal.Reprodutor => "Sistema Reprodutor",
         _ => sistema.ToString()
     };
 }

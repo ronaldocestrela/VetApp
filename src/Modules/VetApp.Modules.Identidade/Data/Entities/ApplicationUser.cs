@@ -49,6 +49,57 @@ public sealed class ApplicationUser : IdentityUser<Guid>
     public Guid? CadastradoPorVeterinarioId { get; set; }
 
     /// <summary>
+    /// Estado do plano ou período de teste gratuito da conta (<see cref="StatusPlano.Trial"/> por padrão).
+    /// </summary>
+    public StatusPlano StatusPlano { get; set; } = StatusPlano.Trial;
+
+    /// <summary>
+    /// Data e hora UTC de início do período de teste gratuito de 14 dias.
+    /// </summary>
+    public DateTime DataInicioTrialUtc { get; set; } = DateTime.UtcNow;
+
+    /// <summary>
+    /// Data e hora UTC de término do período de teste gratuito (14 dias após o início).
+    /// </summary>
+    public DateTime DataFimTrialUtc { get; set; } = DateTime.UtcNow.AddDays(14);
+
+    /// <summary>
+    /// Calcula o status efetivo do plano no instante UTC informado, transitando <c>Trial</c> vencido para <c>Expirado</c>.
+    /// </summary>
+    /// <param name="utcNow">Instante UTC atual.</param>
+    /// <returns>O <see cref="StatusPlano"/> efetivo.</returns>
+    public StatusPlano ObterStatusPlanoEfetivo(DateTime utcNow)
+    {
+        if (StatusPlano == StatusPlano.Ativo)
+        {
+            return StatusPlano.Ativo;
+        }
+
+        if (StatusPlano == StatusPlano.Expirado || utcNow > DataFimTrialUtc)
+        {
+            return StatusPlano.Expirado;
+        }
+
+        return StatusPlano.Trial;
+    }
+
+    /// <summary>
+    /// Calcula a quantidade de dias restantes no período de teste gratuito no instante UTC informado.
+    /// </summary>
+    /// <param name="utcNow">Instante UTC atual.</param>
+    /// <returns>Número inteiro de dias restantes (0 quando expirado ou quando o plano já está ativo).</returns>
+    public int ObterDiasRestantesTrial(DateTime utcNow)
+    {
+        if (ObterStatusPlanoEfetivo(utcNow) != StatusPlano.Trial)
+        {
+            return 0;
+        }
+
+        var restante = DataFimTrialUtc - utcNow;
+        return restante <= TimeSpan.Zero ? 0 : (int)Math.Ceiling(restante.TotalDays);
+    }
+
+    /// <summary>
     /// Perfil complementar quando o usuário é proprietário.
     /// </summary>
     public ProprietarioPerfil? ProprietarioPerfil { get; set; }

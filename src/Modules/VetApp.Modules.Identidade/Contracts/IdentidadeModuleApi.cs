@@ -4,6 +4,8 @@ using Microsoft.EntityFrameworkCore;
 using VetApp.Modules.Identidade.Data;
 using VetApp.Modules.Identidade.Data.Entities;
 using VetApp.Modules.Identidade.Validation;
+using VetApp.Shared.Contracts.Acesso;
+using VetApp.Shared.Contracts.Financeiro;
 using VetApp.Shared.Contracts.Identidade;
 using VetApp.Shared.Contracts.Modules;
 using VetApp.Shared.Results;
@@ -20,6 +22,7 @@ public sealed class IdentidadeModuleApi : IIdentidadeModuleApi
     private readonly VetAppIdentityDbContext _dbContext;
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly RoleManager<IdentityRole<Guid>> _roleManager;
+    private readonly TimeProvider _timeProvider;
 
     /// <summary>
     /// Inicializa uma nova instância de <see cref="IdentidadeModuleApi"/>.
@@ -27,14 +30,17 @@ public sealed class IdentidadeModuleApi : IIdentidadeModuleApi
     /// <param name="dbContext">Contexto isolado do módulo de Identidade.</param>
     /// <param name="userManager">Gerenciador de usuários do ASP.NET Core Identity.</param>
     /// <param name="roleManager">Gerenciador de roles do ASP.NET Core Identity.</param>
+    /// <param name="timeProvider">Provedor determinístico de data/hora UTC.</param>
     public IdentidadeModuleApi(
         VetAppIdentityDbContext dbContext,
         UserManager<ApplicationUser> userManager,
-        RoleManager<IdentityRole<Guid>> roleManager)
+        RoleManager<IdentityRole<Guid>> roleManager,
+        TimeProvider? timeProvider = null)
     {
         _dbContext = dbContext;
         _userManager = userManager;
         _roleManager = roleManager;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     /// <inheritdoc />
@@ -45,6 +51,7 @@ public sealed class IdentidadeModuleApi : IIdentidadeModuleApi
         var user = await _dbContext.Users
             .AsNoTracking()
             .Include(u => u.VeterinarioPerfil)
+            .Include(u => u.ProprietarioPerfil)
             .FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
 
         if (user is null)
@@ -63,7 +70,10 @@ public sealed class IdentidadeModuleApi : IIdentidadeModuleApi
             Role: role,
             Crmv: user.VeterinarioPerfil?.Crmv,
             UfCrmv: user.VeterinarioPerfil?.UfCrmv,
-            CadastroPendente: user.CadastroPendente));
+            CadastroPendente: user.CadastroPendente,
+            NomePropriedade: user.ProprietarioPerfil?.NomePropriedade,
+            Cidade: user.ProprietarioPerfil?.Cidade,
+            Estado: user.ProprietarioPerfil?.Estado));
     }
 
     /// <inheritdoc />
@@ -82,6 +92,7 @@ public sealed class IdentidadeModuleApi : IIdentidadeModuleApi
         var usuarios = await _dbContext.Users
             .AsNoTracking()
             .Include(u => u.VeterinarioPerfil)
+            .Include(u => u.ProprietarioPerfil)
             .Where(u => idsDistintos.Contains(u.Id))
             .ToListAsync(cancellationToken);
 
@@ -95,7 +106,10 @@ public sealed class IdentidadeModuleApi : IIdentidadeModuleApi
                 Role: VetAppRoles.FromTipoPerfil(u.TipoPerfil),
                 Crmv: u.VeterinarioPerfil?.Crmv,
                 UfCrmv: u.VeterinarioPerfil?.UfCrmv,
-                CadastroPendente: u.CadastroPendente));
+                CadastroPendente: u.CadastroPendente,
+                NomePropriedade: u.ProprietarioPerfil?.NomePropriedade,
+                Cidade: u.ProprietarioPerfil?.Cidade,
+                Estado: u.ProprietarioPerfil?.Estado));
 
         return Result.Success<IReadOnlyDictionary<Guid, UsuarioResumoDto>>(dicionario);
     }
@@ -328,6 +342,203 @@ public sealed class IdentidadeModuleApi : IIdentidadeModuleApi
             .ToList();
 
         return Result.Success(lista);
+    }
+
+    /// <inheritdoc />
+    public async Task<Result<IReadOnlyList<VeterinarioBuscaDto>>> BuscarVeterinariosAsync(
+        string termo,
+        int limite = 10,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(termo) || termo.Trim().Length < 3)
+        {
+            return Result.Failure<IReadOnlyList<VeterinarioBuscaDto>>(
+                Error.Validation("Identidade.TermoBuscaInvalido", "Informe ao menos 3 caracteres (e-mail ou CRMV/UF) para buscar um veterinário."));
+        }
+
+        var limiteSeguro = Math.Clamp(limite, 1, 25);
+        var termoTrim = termo.Trim();
+        var termoUpper = termoTrim.ToUpperInvariant();
+
+        // Suporta buscas no formato "12345/SP" ou "12345-SP" além de e-mail ou número do CRMV isolado.
+        string? crmvParte = null;
+        string? ufParte = null;
+        var separadores = new[] { '/', '-' };
+        var partes = termoUpper.Split(separadores, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (partes.Length == 2 && partes[1].Length == 2)
+        {
+            crmvParte = partes[0];
+            ufParte = partes[1];
+        }
+
+        var query = _dbContext.Users
+            .AsNoTracking()
+            .Include(u => u.VeterinarioPerfil)
+            .Where(u => u.Ativo
+                        && !u.CadastroPendente
+                        && u.TipoPerfil == TipoPerfilUsuario.Veterinario
+                        && u.VeterinarioPerfil != null);
+
+        if (crmvParte is not null && ufParte is not null)
+        {
+            query = query.Where(u =>
+                (u.NormalizedEmail != null && u.NormalizedEmail.Contains(termoUpper))
+                || (u.VeterinarioPerfil!.Crmv.ToUpper().Contains(crmvParte)
+                    && u.VeterinarioPerfil.UfCrmv.ToUpper() == ufParte));
+        }
+        else
+        {
+            query = query.Where(u =>
+                (u.NormalizedEmail != null && u.NormalizedEmail.Contains(termoUpper))
+                || u.VeterinarioPerfil!.Crmv.ToUpper().Contains(termoUpper));
+        }
+
+        IReadOnlyList<VeterinarioBuscaDto> resultados = await query
+            .OrderBy(u => u.NomeCompleto)
+            .Take(limiteSeguro)
+            .Select(u => new VeterinarioBuscaDto(
+                u.Id,
+                u.NomeCompleto,
+                u.Email ?? string.Empty,
+                u.VeterinarioPerfil!.Crmv,
+                u.VeterinarioPerfil.UfCrmv))
+            .ToListAsync(cancellationToken);
+
+        return Result.Success(resultados);
+    }
+
+    /// <inheritdoc />
+    public async Task<Result<UsuarioResumoDto>> ObterProprietarioPorEmailOuTelefoneAsync(
+        string identificador,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(identificador))
+        {
+            return Result.Failure<UsuarioResumoDto>(
+                Error.Validation("Identidade.IdentificadorObrigatorio", "Informe o e-mail ou telefone do proprietário."));
+        }
+
+        var trimmed = identificador.Trim();
+        ApplicationUser? user = null;
+
+        if (trimmed.Contains('@', StringComparison.Ordinal))
+        {
+            var normalizedEmail = _userManager.NormalizeEmail(trimmed);
+            user = await _dbContext.Users
+                .AsNoTracking()
+                .FirstOrDefaultAsync(
+                    u => u.Ativo
+                         && !u.CadastroPendente
+                         && u.TipoPerfil == TipoPerfilUsuario.Proprietario
+                         && u.NormalizedEmail == normalizedEmail,
+                    cancellationToken);
+        }
+        else if (IdentidadeValidacoes.TryNormalizarTelefone(trimmed, out var telefoneNormalizado))
+        {
+            user = await _dbContext.Users
+                .AsNoTracking()
+                .FirstOrDefaultAsync(
+                    u => u.Ativo
+                         && !u.CadastroPendente
+                         && u.TipoPerfil == TipoPerfilUsuario.Proprietario
+                         && u.TelefoneNormalizado == telefoneNormalizado,
+                    cancellationToken);
+        }
+        else
+        {
+            return Result.Failure<UsuarioResumoDto>(
+                Error.Validation("Identidade.IdentificadorInvalido", "Informe um e-mail válido ou telefone com DDD do proprietário."));
+        }
+
+        if (user is null)
+        {
+            return Result.Failure<UsuarioResumoDto>(
+                Error.NotFound("Identidade.ProprietarioNaoEncontrado", "Nenhum proprietário ativo foi encontrado com o e-mail ou telefone informado."));
+        }
+
+        return Result.Success(new UsuarioResumoDto(
+            Id: user.Id,
+            NomeCompleto: user.NomeCompleto,
+            Email: user.Email ?? string.Empty,
+            TipoPerfil: user.TipoPerfil,
+            Role: VetAppRoles.FromTipoPerfil(user.TipoPerfil),
+            Crmv: null,
+            UfCrmv: null,
+            CadastroPendente: user.CadastroPendente));
+    }
+
+    /// <inheritdoc />
+    public async Task<Result<string?>> ObterAssinaturaStorageKeyAsync(
+        Guid veterinarioId,
+        CancellationToken cancellationToken = default)
+    {
+        var perfil = await _dbContext.VeterinariosPerfis
+            .AsNoTracking()
+            .FirstOrDefaultAsync(v => v.UserId == veterinarioId, cancellationToken);
+
+        if (perfil is null)
+        {
+            return Result.Success<string?>(null);
+        }
+
+        return Result.Success<string?>(perfil.AssinaturaStorageKey);
+    }
+
+    /// <inheritdoc />
+    public async Task<Result<DadosPixVeterinarioDto?>> ObterDadosPixVeterinarioAsync(
+        Guid veterinarioId,
+        CancellationToken cancellationToken = default)
+    {
+        var perfil = await _dbContext.VeterinariosPerfis
+            .AsNoTracking()
+            .Include(v => v.Usuario)
+            .FirstOrDefaultAsync(v => v.UserId == veterinarioId, cancellationToken);
+
+        if (perfil is null || string.IsNullOrWhiteSpace(perfil.ChavePix))
+        {
+            return Result.Success<DadosPixVeterinarioDto?>(null);
+        }
+
+        return Result.Success<DadosPixVeterinarioDto?>(new DadosPixVeterinarioDto(
+            ChavePix: perfil.ChavePix,
+            NomeBeneficiarioPix: string.IsNullOrWhiteSpace(perfil.NomeBeneficiarioPix)
+                ? perfil.Usuario.NomeCompleto
+                : perfil.NomeBeneficiarioPix,
+            CidadePix: perfil.CidadePix));
+    }
+
+    /// <inheritdoc />
+    public async Task<Result<StatusPlano>> ObterStatusPlanoEfetivoAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        var user = await _dbContext.Users
+            .AsNoTracking()
+            .FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
+
+        if (user is null)
+        {
+            return Result.Failure<StatusPlano>(
+                Error.NotFound("Identidade.UsuarioNaoEncontrado", "Usuário não encontrado."));
+        }
+
+        var agoraUtc = _timeProvider.GetUtcNow().UtcDateTime;
+        var statusEfetivo = user.ObterStatusPlanoEfetivo(agoraUtc);
+
+        // Persiste a transição Trial -> Expirado uma única vez no banco para manter relatórios e auditoria consistentes.
+        if (user.StatusPlano == StatusPlano.Trial && statusEfetivo == StatusPlano.Expirado)
+        {
+            var rastreado = await _dbContext.Users
+                .FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
+
+            if (rastreado is not null && rastreado.StatusPlano == StatusPlano.Trial)
+            {
+                rastreado.StatusPlano = StatusPlano.Expirado;
+                await _dbContext.SaveChangesAsync(cancellationToken);
+            }
+        }
+
+        return Result.Success(statusEfetivo);
     }
 
     private static ProprietarioPendenteDto MapearProprietarioPendente(ApplicationUser user) =>

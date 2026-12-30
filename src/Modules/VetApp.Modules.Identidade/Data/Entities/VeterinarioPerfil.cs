@@ -21,6 +21,26 @@ public sealed class VeterinarioPerfil
     public string UfCrmv { get; set; } = string.Empty;
 
     /// <summary>
+    /// Chave lógica do arquivo PNG da assinatura visual (rubrica) do veterinário no storage (MinIO/S3), quando cadastrada.
+    /// </summary>
+    public string? AssinaturaStorageKey { get; set; }
+
+    /// <summary>
+    /// Chave Pix opcional do veterinário (CPF, CNPJ, e-mail, telefone ou chave aleatória; máximo 150 caracteres).
+    /// </summary>
+    public string? ChavePix { get; set; }
+
+    /// <summary>
+    /// Nome do beneficiário Pix exibido no comprovante e BR Code (máximo 150 caracteres).
+    /// </summary>
+    public string? NomeBeneficiarioPix { get; set; }
+
+    /// <summary>
+    /// Cidade do beneficiário Pix utilizada no padrão EMVCo (opcional, máximo 60 caracteres).
+    /// </summary>
+    public string? CidadePix { get; set; }
+
+    /// <summary>
     /// Navegação para a conta de usuário veterinária deste perfil.
     /// </summary>
     public ApplicationUser Usuario { get; set; } = null!;

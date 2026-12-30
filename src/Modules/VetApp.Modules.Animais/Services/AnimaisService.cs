@@ -59,10 +59,34 @@ public sealed class AnimaisService : IAnimaisService
             return Result.Failure<AnimalDto>(validacao.Error);
         }
 
+        var validacaoGen = AnimaisValidacoes.ValidarGenealogiaECria(
+            request.PaiId,
+            request.MaeId,
+            request.NomePaiExterno,
+            request.NomeMaeExterno,
+            request.LinhagemGenetica,
+            request.PesoNascimentoKg,
+            request.DataNascimento,
+            request.PesoDesmamaKg,
+            request.DataDesmama);
+
+        if (validacaoGen.IsFailure)
+        {
+            return Result.Failure<AnimalDto>(validacaoGen.Error);
+        }
+
+        var novoId = Guid.NewGuid();
+        var validacaoAncestrais = await GenealogiaValidator.ValidarAncestraisSemCicloAsync(
+            _dbContext, novoId, proprietarioId, request.PaiId, request.MaeId, cancellationToken);
+        if (validacaoAncestrais.IsFailure)
+        {
+            return Result.Failure<AnimalDto>(validacaoAncestrais.Error);
+        }
+
         var agoraUtc = _timeProvider.GetUtcNow().UtcDateTime;
         var animal = new Animal
         {
-            Id = Guid.NewGuid(),
+            Id = novoId,
             ProprietarioId = proprietarioId,
             CadastradoPorVeterinarioId = null,
             Nome = request.Nome.Trim(),
@@ -73,6 +97,15 @@ public sealed class AnimaisService : IAnimaisService
             PesoKg = request.PesoKg,
             Alimentacao = NormalizarOpcional(request.Alimentacao),
             AmbienteVive = NormalizarOpcional(request.AmbienteVive),
+            PaiId = request.PaiId,
+            MaeId = request.MaeId,
+            NomePaiExterno = NormalizarOpcional(request.NomePaiExterno),
+            NomeMaeExterno = NormalizarOpcional(request.NomeMaeExterno),
+            LinhagemGenetica = NormalizarOpcional(request.LinhagemGenetica),
+            PesoNascimentoKg = request.PesoNascimentoKg,
+            DataNascimento = request.DataNascimento,
+            PesoDesmamaKg = request.PesoDesmamaKg,
+            DataDesmama = request.DataDesmama,
             Ativo = true,
             DataCadastroUtc = agoraUtc,
             DataAtualizacaoUtc = agoraUtc
@@ -132,10 +165,34 @@ public sealed class AnimaisService : IAnimaisService
             return Result.Failure<AnimalDto>(proprietarioResult.Error);
         }
 
+        var validacaoGen = AnimaisValidacoes.ValidarGenealogiaECria(
+            request.PaiId,
+            request.MaeId,
+            request.NomePaiExterno,
+            request.NomeMaeExterno,
+            request.LinhagemGenetica,
+            request.PesoNascimentoKg,
+            request.DataNascimento,
+            request.PesoDesmamaKg,
+            request.DataDesmama);
+
+        if (validacaoGen.IsFailure)
+        {
+            return Result.Failure<AnimalDto>(validacaoGen.Error);
+        }
+
+        var novoId = Guid.NewGuid();
+        var validacaoAncestrais = await GenealogiaValidator.ValidarAncestraisSemCicloAsync(
+            _dbContext, novoId, proprietarioResult.Value.Id, request.PaiId, request.MaeId, cancellationToken);
+        if (validacaoAncestrais.IsFailure)
+        {
+            return Result.Failure<AnimalDto>(validacaoAncestrais.Error);
+        }
+
         var agoraUtc = _timeProvider.GetUtcNow().UtcDateTime;
         var animal = new Animal
         {
-            Id = Guid.NewGuid(),
+            Id = novoId,
             ProprietarioId = proprietarioResult.Value.Id,
             CadastradoPorVeterinarioId = veterinarioId,
             Nome = request.Nome.Trim(),
@@ -146,6 +203,15 @@ public sealed class AnimaisService : IAnimaisService
             PesoKg = request.PesoKg,
             Alimentacao = NormalizarOpcional(request.Alimentacao),
             AmbienteVive = NormalizarOpcional(request.AmbienteVive),
+            PaiId = request.PaiId,
+            MaeId = request.MaeId,
+            NomePaiExterno = NormalizarOpcional(request.NomePaiExterno),
+            NomeMaeExterno = NormalizarOpcional(request.NomeMaeExterno),
+            LinhagemGenetica = NormalizarOpcional(request.LinhagemGenetica),
+            PesoNascimentoKg = request.PesoNascimentoKg,
+            DataNascimento = request.DataNascimento,
+            PesoDesmamaKg = request.PesoDesmamaKg,
+            DataDesmama = request.DataDesmama,
             Ativo = true,
             DataCadastroUtc = agoraUtc,
             DataAtualizacaoUtc = agoraUtc
@@ -207,6 +273,29 @@ public sealed class AnimaisService : IAnimaisService
             return Result.Failure<AnimalDto>(permissaoResult.Error);
         }
 
+        var validacaoGen = AnimaisValidacoes.ValidarGenealogiaECria(
+            request.PaiId,
+            request.MaeId,
+            request.NomePaiExterno,
+            request.NomeMaeExterno,
+            request.LinhagemGenetica,
+            request.PesoNascimentoKg,
+            request.DataNascimento,
+            request.PesoDesmamaKg,
+            request.DataDesmama);
+
+        if (validacaoGen.IsFailure)
+        {
+            return Result.Failure<AnimalDto>(validacaoGen.Error);
+        }
+
+        var validacaoAncestrais = await GenealogiaValidator.ValidarAncestraisSemCicloAsync(
+            _dbContext, animal.Id, animal.ProprietarioId, request.PaiId, request.MaeId, cancellationToken);
+        if (validacaoAncestrais.IsFailure)
+        {
+            return Result.Failure<AnimalDto>(validacaoAncestrais.Error);
+        }
+
         animal.Nome = request.Nome.Trim();
         animal.Especie = request.Especie;
         animal.Raca = NormalizarOpcional(request.Raca);
@@ -215,6 +304,15 @@ public sealed class AnimaisService : IAnimaisService
         animal.PesoKg = request.PesoKg;
         animal.Alimentacao = NormalizarOpcional(request.Alimentacao);
         animal.AmbienteVive = NormalizarOpcional(request.AmbienteVive);
+        animal.PaiId = request.PaiId;
+        animal.MaeId = request.MaeId;
+        animal.NomePaiExterno = NormalizarOpcional(request.NomePaiExterno);
+        animal.NomeMaeExterno = NormalizarOpcional(request.NomeMaeExterno);
+        animal.LinhagemGenetica = NormalizarOpcional(request.LinhagemGenetica);
+        animal.PesoNascimentoKg = request.PesoNascimentoKg;
+        animal.DataNascimento = request.DataNascimento;
+        animal.PesoDesmamaKg = request.PesoDesmamaKg;
+        animal.DataDesmama = request.DataDesmama;
         animal.DataAtualizacaoUtc = _timeProvider.GetUtcNow().UtcDateTime;
 
         await _dbContext.SaveChangesAsync(cancellationToken);
@@ -324,12 +422,21 @@ public sealed class AnimaisService : IAnimaisService
             .OrderBy(a => a.Nome)
             .ToListAsync(cancellationToken);
 
-        // Filtragem case-insensitive em memória sobre a lista do proprietário para compatibilidade uniforme entre SQL Server e SQLite.
+        // Filtragem case-insensitive em memória sobre a lista do proprietário (por nome ou identificador físico ativo).
         if (!string.IsNullOrWhiteSpace(busca))
         {
             var termo = busca.Trim();
+            var termoNormalizado = AnimaisValidacoes.NormalizarCodigoIdentificador(termo);
+            var idsPorIdentificador = await _dbContext.IdentificadoresAnimais
+                .AsNoTracking()
+                .Where(i => i.ProprietarioId == proprietarioId && i.Ativo && i.CodigoNormalizado.Contains(termoNormalizado))
+                .Select(i => i.AnimalId)
+                .Distinct()
+                .ToListAsync(cancellationToken);
+
+            var conjuntoIds = idsPorIdentificador.ToHashSet();
             animais = animais
-                .Where(a => a.Nome.Contains(termo, StringComparison.OrdinalIgnoreCase))
+                .Where(a => a.Nome.Contains(termo, StringComparison.OrdinalIgnoreCase) || conjuntoIds.Contains(a.Id))
                 .ToList();
         }
 
@@ -337,6 +444,133 @@ public sealed class AnimaisService : IAnimaisService
             .Select(a => MapearDto(a, proprietarioCadastroPendente: false))
             .ToList();
         return Result.Success(dtos);
+    }
+
+    /// <inheritdoc />
+    public async Task<Result<PedigreeAnimalDto>> ObterPedigreeAsync(
+        Guid animalId,
+        Guid usuarioId,
+        string role,
+        int profundidade = 3,
+        CancellationToken cancellationToken = default)
+    {
+        var animalResult = await ObterPorIdAsync(animalId, usuarioId, role, cancellationToken);
+        if (animalResult.IsFailure)
+        {
+            return Result.Failure<PedigreeAnimalDto>(animalResult.Error);
+        }
+
+        var profundidadeEfetiva = Math.Clamp(profundidade, 1, 5);
+
+        // Carrega os animais da propriedade em memória (incluindo ancestrais inativados historicamente)
+        // para montagem recursiva sem N+1 queries e preservação da árvore genealógica histórica.
+        var animaisPropriedade = await _dbContext.Animais
+            .AsNoTracking()
+            .Where(a => a.ProprietarioId == animalResult.Value.ProprietarioId)
+            .ToListAsync(cancellationToken);
+
+        var animaisPorId = animaisPropriedade.ToDictionary(a => a.Id);
+        if (!animaisPorId.TryGetValue(animalId, out var animalRaiz) || !animalRaiz.Ativo)
+        {
+            return Result.Failure<PedigreeAnimalDto>(Error.NotFound("Animais.NaoEncontrado", "Animal não encontrado."));
+        }
+
+        var idsPropriedade = animaisPorId.Keys.ToArray();
+        var brincosPorAnimal = await _dbContext.IdentificadoresAnimais
+            .AsNoTracking()
+            .Where(i => idsPropriedade.Contains(i.AnimalId) && i.Ativo)
+            .OrderBy(i => i.Tipo)
+            .ThenBy(i => i.DataVinculoUtc)
+            .GroupBy(i => i.AnimalId)
+            .Select(g => new { AnimalId = g.Key, Codigo = g.First().Codigo })
+            .ToDictionaryAsync(x => x.AnimalId, x => x.Codigo, cancellationToken);
+
+        var raiz = MontarNoPedigree(animalRaiz, 0, profundidadeEfetiva, animaisPorId, brincosPorAnimal, []);
+
+        IReadOnlyList<ProleResumoDto> prole = animaisPropriedade
+            .Where(a => a.Ativo && (a.PaiId == animalId || a.MaeId == animalId))
+            .OrderByDescending(a => a.DataNascimento)
+            .ThenBy(a => a.Nome, StringComparer.OrdinalIgnoreCase)
+            .Select(f =>
+            {
+                decimal? ganho = f.PesoNascimentoKg.HasValue && f.PesoDesmamaKg.HasValue
+                    ? Math.Round(f.PesoDesmamaKg.Value - f.PesoNascimentoKg.Value, 2)
+                    : null;
+
+                decimal? gmd = null;
+                if (ganho.HasValue && f.DataNascimento.HasValue && f.DataDesmama.HasValue)
+                {
+                    var dias = f.DataDesmama.Value.DayNumber - f.DataNascimento.Value.DayNumber;
+                    if (dias > 0)
+                    {
+                        gmd = Math.Round(ganho.Value / dias, 3);
+                    }
+                }
+
+                return new ProleResumoDto(
+                    f.Id,
+                    f.Nome,
+                    f.Especie,
+                    f.Raca,
+                    f.DataNascimento,
+                    f.PesoNascimentoKg,
+                    f.DataDesmama,
+                    f.PesoDesmamaKg,
+                    ganho,
+                    gmd);
+            })
+            .ToList();
+
+        return Result.Success(new PedigreeAnimalDto(
+            animalId,
+            profundidadeEfetiva,
+            raiz,
+            prole));
+    }
+
+    private static NoPedigreeDto MontarNoPedigree(
+        Animal animal,
+        int geracaoAtual,
+        int profundidadeMaxima,
+        IReadOnlyDictionary<Guid, Animal> animaisPorId,
+        IReadOnlyDictionary<Guid, string> brincosPorAnimal,
+        HashSet<Guid> caminhoAtual)
+    {
+        NoPedigreeDto? noPai = null;
+        NoPedigreeDto? noMae = null;
+
+        if (geracaoAtual < profundidadeMaxima && caminhoAtual.Add(animal.Id))
+        {
+            if (animal.PaiId.HasValue && animaisPorId.TryGetValue(animal.PaiId.Value, out var paiEntidade))
+            {
+                noPai = MontarNoPedigree(paiEntidade, geracaoAtual + 1, profundidadeMaxima, animaisPorId, brincosPorAnimal, [.. caminhoAtual]);
+            }
+            else if (!string.IsNullOrWhiteSpace(animal.NomePaiExterno))
+            {
+                noPai = new NoPedigreeDto(null, animal.NomePaiExterno, null, null, null, null, geracaoAtual + 1, null, null, Ativo: true);
+            }
+
+            if (animal.MaeId.HasValue && animaisPorId.TryGetValue(animal.MaeId.Value, out var maeEntidade))
+            {
+                noMae = MontarNoPedigree(maeEntidade, geracaoAtual + 1, profundidadeMaxima, animaisPorId, brincosPorAnimal, [.. caminhoAtual]);
+            }
+            else if (!string.IsNullOrWhiteSpace(animal.NomeMaeExterno))
+            {
+                noMae = new NoPedigreeDto(null, animal.NomeMaeExterno, null, null, null, null, geracaoAtual + 1, null, null, Ativo: true);
+            }
+        }
+
+        return new NoPedigreeDto(
+            AnimalId: animal.Id,
+            Nome: animal.Nome,
+            Especie: animal.Especie,
+            Raca: animal.Raca,
+            LinhagemGenetica: animal.LinhagemGenetica,
+            BrincoPrincipal: brincosPorAnimal.GetValueOrDefault(animal.Id),
+            Geracao: geracaoAtual,
+            Pai: noPai,
+            Mae: noMae,
+            Ativo: animal.Ativo);
     }
 
     private async Task<Result<bool>> ValidarPermissaoAlteracaoAsync(
@@ -406,5 +640,14 @@ public sealed class AnimaisService : IAnimaisService
             DataCadastroUtc: animal.DataCadastroUtc,
             DataAtualizacaoUtc: animal.DataAtualizacaoUtc,
             CadastradoPorVeterinarioId: animal.CadastradoPorVeterinarioId,
-            ProprietarioCadastroPendente: proprietarioCadastroPendente);
+            ProprietarioCadastroPendente: proprietarioCadastroPendente,
+            PaiId: animal.PaiId,
+            MaeId: animal.MaeId,
+            NomePaiExterno: animal.NomePaiExterno,
+            NomeMaeExterno: animal.NomeMaeExterno,
+            LinhagemGenetica: animal.LinhagemGenetica,
+            PesoNascimentoKg: animal.PesoNascimentoKg,
+            DataNascimento: animal.DataNascimento,
+            PesoDesmamaKg: animal.PesoDesmamaKg,
+            DataDesmama: animal.DataDesmama);
 }

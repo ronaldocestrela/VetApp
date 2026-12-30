@@ -66,4 +66,13 @@ public sealed record Error(string Code, string Message, ErrorType Type)
     /// <returns>Instância de <see cref="Error"/> tipada como falha.</returns>
     public static Error Failure(string code, string message) =>
         new(code, message, ErrorType.Failure);
+
+    /// <summary>
+    /// Cria um erro de plano/trial expirado (<see cref="ErrorType.PaymentRequired"/>).
+    /// </summary>
+    /// <param name="code">Código identificador do erro (ex.: <c>TRIAL_EXPIRED</c>).</param>
+    /// <param name="message">Descrição do bloqueio por expiração de plano ou período de teste.</param>
+    /// <returns>Instância de <see cref="Error"/> tipada como pagamento requerido.</returns>
+    public static Error PaymentRequired(string code, string message) =>
+        new(code, message, ErrorType.PaymentRequired);
 }

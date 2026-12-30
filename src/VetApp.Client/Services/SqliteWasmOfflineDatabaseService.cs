@@ -286,6 +286,150 @@ public sealed class SqliteWasmOfflineDatabaseService : IOfflineDatabaseService
     }
 
     /// <inheritdoc />
+    public async Task SalvarVacinaPendenteAsync(
+        VacinaPendenteOfflineDto vacina,
+        CancellationToken cancellationToken = default)
+    {
+        var payloadJson = JsonSerializer.Serialize(vacina, JsonOptions);
+        var registro = new
+        {
+            localId = vacina.LocalId.ToString(),
+            clientRequestId = vacina.ClientRequestId.ToString(),
+            usuarioId = vacina.UsuarioId.ToString(),
+            animalId = vacina.AnimalId.ToString(),
+            status = (int)vacina.Status,
+            payloadJson,
+            atualizadoEmUtc = vacina.AtualizadoEmUtc.ToString("O"),
+            ultimoErro = vacina.UltimoErroSincronizacao,
+            vacinaRemotaId = vacina.VacinaRemotaId?.ToString()
+        };
+
+        await _jsRuntime.InvokeVoidAsync("vetAppOffline.salvarVacinaPendente", cancellationToken, registro);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<VacinaPendenteOfflineDto>> ListarVacinasPendentesAsync(
+        Guid usuarioId,
+        StatusSincronizacao? filtroStatus = null,
+        CancellationToken cancellationToken = default)
+    {
+        object? statusArg = filtroStatus.HasValue ? (int)filtroStatus.Value : null;
+        var payloads = await _jsRuntime.InvokeAsync<string[]>(
+            "vetAppOffline.listarVacinasPendentes",
+            cancellationToken,
+            usuarioId.ToString(),
+            statusArg);
+
+        var lista = new List<VacinaPendenteOfflineDto>(payloads.Length);
+        foreach (var json in payloads)
+        {
+            var dto = JsonSerializer.Deserialize<VacinaPendenteOfflineDto>(json, JsonOptions);
+            if (dto is not null)
+            {
+                lista.Add(dto);
+            }
+        }
+
+        return lista;
+    }
+
+    /// <inheritdoc />
+    public async Task RemoverVacinaPendenteAsync(
+        Guid localId,
+        CancellationToken cancellationToken = default)
+    {
+        await _jsRuntime.InvokeVoidAsync(
+            "vetAppOffline.removerVacinaPendente",
+            cancellationToken,
+            localId.ToString());
+    }
+
+    /// <inheritdoc />
+    public async Task<int> ContarVacinasPorStatusAsync(
+        Guid usuarioId,
+        StatusSincronizacao status,
+        CancellationToken cancellationToken = default)
+    {
+        return await _jsRuntime.InvokeAsync<int>(
+            "vetAppOffline.contarVacinasPorStatus",
+            cancellationToken,
+            usuarioId.ToString(),
+            (int)status);
+    }
+
+    /// <inheritdoc />
+    public async Task SalvarPesagemPendenteAsync(
+        PesagemPendenteOfflineDto pesagem,
+        CancellationToken cancellationToken = default)
+    {
+        var payloadJson = JsonSerializer.Serialize(pesagem, JsonOptions);
+        var registro = new
+        {
+            localId = pesagem.LocalId.ToString(),
+            clientRequestId = pesagem.ClientRequestId.ToString(),
+            usuarioId = pesagem.UsuarioId.ToString(),
+            animalId = pesagem.AnimalId.ToString(),
+            status = (int)pesagem.Status,
+            payloadJson,
+            atualizadoEmUtc = pesagem.AtualizadoEmUtc.ToString("O"),
+            ultimoErro = pesagem.UltimoErroSincronizacao,
+            pesagemRemotaId = pesagem.PesagemRemotaId?.ToString()
+        };
+
+        await _jsRuntime.InvokeVoidAsync("vetAppOffline.salvarPesagemPendente", cancellationToken, registro);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<PesagemPendenteOfflineDto>> ListarPesagensPendentesAsync(
+        Guid usuarioId,
+        StatusSincronizacao? filtroStatus = null,
+        CancellationToken cancellationToken = default)
+    {
+        object? statusArg = filtroStatus.HasValue ? (int)filtroStatus.Value : null;
+        var payloads = await _jsRuntime.InvokeAsync<string[]>(
+            "vetAppOffline.listarPesagensPendentes",
+            cancellationToken,
+            usuarioId.ToString(),
+            statusArg);
+
+        var lista = new List<PesagemPendenteOfflineDto>(payloads.Length);
+        foreach (var json in payloads)
+        {
+            var dto = JsonSerializer.Deserialize<PesagemPendenteOfflineDto>(json, JsonOptions);
+            if (dto is not null)
+            {
+                lista.Add(dto);
+            }
+        }
+
+        return lista;
+    }
+
+    /// <inheritdoc />
+    public async Task RemoverPesagemPendenteAsync(
+        Guid localId,
+        CancellationToken cancellationToken = default)
+    {
+        await _jsRuntime.InvokeVoidAsync(
+            "vetAppOffline.removerPesagemPendente",
+            cancellationToken,
+            localId.ToString());
+    }
+
+    /// <inheritdoc />
+    public async Task<int> ContarPesagensPorStatusAsync(
+        Guid usuarioId,
+        StatusSincronizacao status,
+        CancellationToken cancellationToken = default)
+    {
+        return await _jsRuntime.InvokeAsync<int>(
+            "vetAppOffline.contarPesagensPorStatus",
+            cancellationToken,
+            usuarioId.ToString(),
+            (int)status);
+    }
+
+    /// <inheritdoc />
     public async Task LimparDadosVeterinarioAsync(
         Guid veterinarioId,
         bool incluirRascunhosNaoSincronizados,

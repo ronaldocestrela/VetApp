@@ -92,6 +92,12 @@
 </section>
 
 @code {
+    /// <summary>
+    /// URL relativa de retorno após autenticação bem-sucedida (ex.: <c>/a/{animalId}</c> via QR Code individual).
+    /// </summary>
+    [SupplyParameterFromQuery(Name = "returnUrl")]
+    public string? ReturnUrl { get; set; }
+
     private readonly LoginRequest _model = new();
     private bool _enviando;
     private bool _mostrarSenha;
@@ -144,9 +150,13 @@
                 Duration = 3000
             });
 
-            var destino = result.Value.Usuario.Role == VetAppRoles.Veterinario
-                ? "/pacientes"
-                : "/meus-animais";
+            var destino = !string.IsNullOrWhiteSpace(ReturnUrl)
+                          && ReturnUrl.StartsWith('/')
+                          && !ReturnUrl.StartsWith("//")
+                ? ReturnUrl
+                : result.Value.Usuario.Role == VetAppRoles.Veterinario
+                    ? "/pacientes"
+                    : "/meus-animais";
 
             Navigation.NavigateTo(destino, replace: true);
         }

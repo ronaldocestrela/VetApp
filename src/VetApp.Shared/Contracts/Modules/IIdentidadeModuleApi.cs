@@ -1,3 +1,5 @@
+using VetApp.Shared.Contracts.Acesso;
+using VetApp.Shared.Contracts.Financeiro;
 using VetApp.Shared.Contracts.Identidade;
 using VetApp.Shared.Results;
 
@@ -59,5 +61,57 @@ public interface IIdentidadeModuleApi
     /// <returns><see cref="Result{T}"/> com a lista ordenada de proprietários pendentes.</returns>
     Task<Result<IReadOnlyList<ProprietarioPendenteDto>>> ListarProprietariosPendentesPorVeterinarioAsync(
         Guid veterinarioId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Busca médicos veterinários ativos por e-mail ou número/UF do CRMV para concessão direta de acesso.
+    /// </summary>
+    /// <param name="termo">Termo de busca (e-mail, CRMV ou CRMV/UF).</param>
+    /// <param name="limite">Quantidade máxima de resultados retornados (padrão: 10).</param>
+    /// <param name="cancellationToken">Token de cancelamento da operação.</param>
+    /// <returns><see cref="Result{T}"/> contendo a lista de médicos veterinários encontrados.</returns>
+    Task<Result<IReadOnlyList<VeterinarioBuscaDto>>> BuscarVeterinariosAsync(
+        string termo,
+        int limite = 10,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Localiza um proprietário ativo pelo endereço de e-mail ou telefone cadastrado.
+    /// </summary>
+    /// <param name="identificador">E-mail ou telefone (com ou sem máscara) do proprietário.</param>
+    /// <param name="cancellationToken">Token de cancelamento da operação.</param>
+    /// <returns><see cref="Result{T}"/> com <see cref="UsuarioResumoDto"/> do proprietário ou <see cref="ErrorType.NotFound"/>.</returns>
+    Task<Result<UsuarioResumoDto>> ObterProprietarioPorEmailOuTelefoneAsync(
+        string identificador,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Obtém a chave lógica da assinatura visual (rubrica PNG) cadastrada para o médico veterinário informado, caso exista.
+    /// </summary>
+    /// <param name="veterinarioId">Identificador único do médico veterinário.</param>
+    /// <param name="cancellationToken">Token de cancelamento da operação.</param>
+    /// <returns><see cref="Result{T}"/> com a chave lógica no storage ou <see langword="null"/> se não houver rubrica cadastrada.</returns>
+    Task<Result<string?>> ObterAssinaturaStorageKeyAsync(
+        Guid veterinarioId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Obtém os dados de recebimento via Pix cadastrados no perfil do médico veterinário, caso existam.
+    /// </summary>
+    /// <param name="veterinarioId">Identificador único do médico veterinário.</param>
+    /// <param name="cancellationToken">Token de cancelamento da operação.</param>
+    /// <returns><see cref="Result{T}"/> com <see cref="DadosPixVeterinarioDto"/> ou <see langword="null"/> se não houver chave Pix configurada.</returns>
+    Task<Result<DadosPixVeterinarioDto?>> ObterDadosPixVeterinarioAsync(
+        Guid veterinarioId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Calcula e retorna o status efetivo do plano/período de teste gratuito do usuário no instante atual.
+    /// </summary>
+    /// <param name="userId">Identificador único do usuário.</param>
+    /// <param name="cancellationToken">Token de cancelamento da operação.</param>
+    /// <returns><see cref="Result{T}"/> com o <see cref="StatusPlano"/> efetivo (<c>Trial</c>, <c>Ativo</c> ou <c>Expirado</c>).</returns>
+    Task<Result<StatusPlano>> ObterStatusPlanoEfetivoAsync(
+        Guid userId,
         CancellationToken cancellationToken = default);
 }

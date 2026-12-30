@@ -7,10 +7,16 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using VetApp.Modules.Acesso.Data;
+using VetApp.Modules.Agenda.Data;
+using VetApp.Modules.Agenda.Services;
 using VetApp.Modules.Animais.Data;
 using VetApp.Modules.AtendimentoClinico.Data;
+using VetApp.Modules.Financeiro.Data;
 using VetApp.Modules.Identidade.Data;
+using VetApp.Modules.Manejo.Data;
+using VetApp.Modules.Reproducao.Data;
 using VetApp.Modules.Vacinacao.Data;
+using VetApp.Shared.Storage;
 
 namespace VetApp.Tests.Integration.Infrastructure;
 
@@ -25,6 +31,10 @@ public sealed class VetAppWebApplicationFactory : WebApplicationFactory<Program>
     private readonly SqliteConnection _vacinacaoConnection;
     private readonly SqliteConnection _acessoConnection;
     private readonly SqliteConnection _clinicoConnection;
+    private readonly SqliteConnection _manejoConnection;
+    private readonly SqliteConnection _reproducaoConnection;
+    private readonly SqliteConnection _financeiroConnection;
+    private readonly SqliteConnection _agendaConnection;
 
     /// <summary>
     /// Inicializa uma nova instância isolada de <see cref="VetAppWebApplicationFactory"/> com conexões SQLite em memória dedicadas por módulo.
@@ -39,6 +49,10 @@ public sealed class VetAppWebApplicationFactory : WebApplicationFactory<Program>
         _vacinacaoConnection = CriarConexaoEmMemoria();
         _acessoConnection = CriarConexaoEmMemoria();
         _clinicoConnection = CriarConexaoEmMemoria();
+        _manejoConnection = CriarConexaoEmMemoria();
+        _reproducaoConnection = CriarConexaoEmMemoria();
+        _financeiroConnection = CriarConexaoEmMemoria();
+        _agendaConnection = CriarConexaoEmMemoria();
     }
 
     /// <inheritdoc />
@@ -54,7 +68,16 @@ public sealed class VetAppWebApplicationFactory : WebApplicationFactory<Program>
                 ["JWT_ISSUER"] = "VetApp.Api.Tests",
                 ["JWT_AUDIENCE"] = "VetApp.Client.Tests",
                 ["JWT_EXPIRATION_MINUTES"] = "60",
-                ["CORS_ALLOWED_ORIGINS"] = "https://localhost:5001,http://localhost:5000"
+                ["CORS_ALLOWED_ORIGINS"] = "https://localhost:5001,http://localhost:5000",
+                ["MINIO_ENDPOINT"] = "localhost:9000",
+                ["MINIO_ACCESS_KEY"] = "vetapp-test-access",
+                ["MINIO_SECRET_KEY"] = "vetapp-test-secret",
+                ["MINIO_BUCKET_NAME"] = "vetapp-test-bucket",
+                ["MINIO_USE_SSL"] = "false",
+                ["GOOGLE_OAUTH_CLIENT_ID"] = "test-google-client-id",
+                ["GOOGLE_OAUTH_CLIENT_SECRET"] = "test-google-client-secret",
+                ["GOOGLE_OAUTH_REDIRECT_URI"] = "https://localhost/api/v1/agenda/google/callback",
+                ["GOOGLE_TOKEN_ENCRYPTION_KEY"] = "chave-aes256-ficticia-para-testes-de-integracao-32bytes"
             });
         });
 
@@ -65,6 +88,18 @@ public sealed class VetAppWebApplicationFactory : WebApplicationFactory<Program>
             SubstituirDbContextPorSqlite<VacinacaoDbContext>(services, _vacinacaoConnection);
             SubstituirDbContextPorSqlite<AcessoDbContext>(services, _acessoConnection);
             SubstituirDbContextPorSqlite<AtendimentoClinicoDbContext>(services, _clinicoConnection);
+            SubstituirDbContextPorSqlite<ManejoDbContext>(services, _manejoConnection);
+            SubstituirDbContextPorSqlite<ReproducaoDbContext>(services, _reproducaoConnection);
+            SubstituirDbContextPorSqlite<FinanceiroDbContext>(services, _financeiroConnection);
+            SubstituirDbContextPorSqlite<AgendaDbContext>(services, _agendaConnection);
+
+            // Substitui o storage S3/MinIO por implementação em memória determinística nos testes de integração.
+            services.RemoveAll<IFileStorageService>();
+            services.AddSingleton<IFileStorageService, InMemoryFileStorageService>();
+
+            // Substitui o cliente Google Calendar por implementação determinística em memória nos testes de integração.
+            services.RemoveAll<IGoogleCalendarClient>();
+            services.AddSingleton<IGoogleCalendarClient, InMemoryGoogleCalendarClient>();
 
             using var scope = services.BuildServiceProvider().CreateScope();
             scope.ServiceProvider.GetRequiredService<VetAppIdentityDbContext>().Database.EnsureCreated();
@@ -72,6 +107,10 @@ public sealed class VetAppWebApplicationFactory : WebApplicationFactory<Program>
             scope.ServiceProvider.GetRequiredService<VacinacaoDbContext>().Database.EnsureCreated();
             scope.ServiceProvider.GetRequiredService<AcessoDbContext>().Database.EnsureCreated();
             scope.ServiceProvider.GetRequiredService<AtendimentoClinicoDbContext>().Database.EnsureCreated();
+            scope.ServiceProvider.GetRequiredService<ManejoDbContext>().Database.EnsureCreated();
+            scope.ServiceProvider.GetRequiredService<ReproducaoDbContext>().Database.EnsureCreated();
+            scope.ServiceProvider.GetRequiredService<FinanceiroDbContext>().Database.EnsureCreated();
+            scope.ServiceProvider.GetRequiredService<AgendaDbContext>().Database.EnsureCreated();
         });
     }
 
@@ -86,6 +125,10 @@ public sealed class VetAppWebApplicationFactory : WebApplicationFactory<Program>
             _vacinacaoConnection.Dispose();
             _acessoConnection.Dispose();
             _clinicoConnection.Dispose();
+            _manejoConnection.Dispose();
+            _reproducaoConnection.Dispose();
+            _financeiroConnection.Dispose();
+            _agendaConnection.Dispose();
         }
     }
 

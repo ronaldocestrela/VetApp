@@ -26,17 +26,17 @@
             </a>
 
             <div class="vet-topbar-actions">
-                <AuthorizeView Roles="@VetAppRoles.Veterinario">
+                <AuthorizeView>
                     <Authorized>
                         @if (_pendentesEnvio > 0)
                         {
                             <button type="button"
                                     class="vet-btn vet-btn-sm vet-btn-warning-soft vet-sync-btn"
                                     disabled="@(!ConnectivityService.IsOnline || OfflineSyncService.Sincronizando)"
-                                    aria-label="@($"Sincronizar {_pendentesEnvio} rascunhos pendentes")"
+                                    aria-label="@($"Sincronizar {_pendentesEnvio} itens pendentes")"
                                     @onclick="SincronizarManualAsync">
                                 <span class="material-symbols-outlined" style="font-size: 16px;" aria-hidden="true">sync</span>
-                                <span class="vet-sync-label-full">Sincronizar Rascunhos (@_pendentesEnvio)</span>
+                                <span class="vet-sync-label-full">Sincronizar Fila (@_pendentesEnvio)</span>
                                 <span class="vet-sync-label-short vet-tabular">Sincronizar (@_pendentesEnvio)</span>
                             </button>
                         }
@@ -71,6 +71,30 @@
         </header>
 
         <main class="vet-page-body">
+            @if (_mostrarBannerTrial)
+            {
+                <div class="rz-mb-3">
+                    <RadzenAlert AlertStyle="@(_trialExpirado ? AlertStyle.Danger : (_diasRestantesTrial <= 3 ? AlertStyle.Warning : AlertStyle.Info))"
+                                 Variant="Variant.Flat"
+                                 Shade="Shade.Lighter"
+                                 AllowClose="false"
+                                 Size="AlertSize.Small">
+                        @if (_trialExpirado)
+                        {
+                            <span>
+                                <strong>Período de teste encerrado:</strong> sua conta está em modo somente leitura.
+                                <a href="/plano-expirado" style="font-weight: 600; text-decoration: underline;">Ver opções de ativação</a>
+                            </span>
+                        }
+                        else
+                        {
+                            <span>
+                                <strong>Período de teste gratuito:</strong> restam <strong>@_diasRestantesTrial dia(s)</strong> de acesso completo.
+                            </span>
+                        }
+                    </RadzenAlert>
+                </div>
+            }
             @Body
         </main>
     </div>
@@ -127,6 +151,9 @@
 @code {
     private int _pendentesEnvio;
     private Guid? _veterinarioIdAtual;
+    private bool _mostrarBannerTrial;
+    private bool _trialExpirado;
+    private int _diasRestantesTrial;
 
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
@@ -188,15 +215,24 @@
     {
         var authState = await AuthStateProvider.GetAuthenticationStateAsync();
         var user = authState.User;
-        if (user.Identity?.IsAuthenticated == true && user.IsInRole(VetAppRoles.Veterinario))
+        AtualizarBannerTrial(user);
+        if (user.Identity?.IsAuthenticated == true)
         {
-            var sub = user.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? user.FindFirst("sub")?.Value;
-            if (Guid.TryParse(sub, out var vetId))
+            if (ConnectivityService.IsOnline)
             {
-                _veterinarioIdAtual = vetId;
+                await SincronizarBannerTrialComServidorAsync();
+            }
+
+            var sub = user.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? user.FindFirst("sub")?.Value;
+            if (Guid.TryParse(sub, out var userId))
+            {
+                _veterinarioIdAtual = userId;
                 try
                 {
-                    _pendentesEnvio = await OfflineDb.ContarRascunhosPorStatusAsync(vetId, StatusSincronizacao.PendenteEnvio);
+                    var rascunhos = await OfflineDb.ContarRascunhosPorStatusAsync(userId, StatusSincronizacao.PendenteEnvio);
+                    var vacinas = await OfflineDb.ContarVacinasPorStatusAsync(userId, StatusSincronizacao.PendenteEnvio);
+                    var pesagens = await OfflineDb.ContarPesagensPorStatusAsync(userId, StatusSincronizacao.PendenteEnvio);
+                    _pendentesEnvio = rascunhos + vacinas + pesagens;
                 }
                 catch
                 {
@@ -209,6 +245,93 @@
 
         _veterinarioIdAtual = null;
         _pendentesEnvio = 0;
+    }
+
+    private async Task SincronizarBannerTrialComServidorAsync()
+    {
+        try
+        {
+            var meResult = await AuthApiClient.ObterPerfilAtualAsync();
+            if (!meResult.IsSuccess)
+            {
+                return;
+            }
+
+            var me = meResult.Value;
+            if (me.StatusPlano == StatusPlano.Ativo)
+            {
+                _mostrarBannerTrial = false;
+                _trialExpirado = false;
+                _diasRestantesTrial = 0;
+            }
+            else if (me.StatusPlano == StatusPlano.Expirado)
+            {
+                _mostrarBannerTrial = true;
+                _trialExpirado = true;
+                _diasRestantesTrial = 0;
+            }
+            else
+            {
+                _mostrarBannerTrial = true;
+                _trialExpirado = false;
+                _diasRestantesTrial = me.DiasRestantesTrial;
+            }
+        }
+        catch
+        {
+            // Mantém o estado já calculado a partir das claims do JWT em caso de falha transitória de rede.
+        }
+    }
+
+    private void AtualizarBannerTrial(ClaimsPrincipal user)
+    {
+        if (user.Identity?.IsAuthenticated != true)
+        {
+            _mostrarBannerTrial = false;
+            _trialExpirado = false;
+            _diasRestantesTrial = 0;
+            return;
+        }
+
+        var planStatus = user.FindFirst("plan_status")?.Value;
+        var trialEndsRaw = user.FindFirst("trial_ends_at")?.Value;
+
+        if (string.Equals(planStatus, StatusPlano.Ativo.ToString(), StringComparison.OrdinalIgnoreCase))
+        {
+            _mostrarBannerTrial = false;
+            _trialExpirado = false;
+            _diasRestantesTrial = 0;
+            return;
+        }
+
+        if (string.Equals(planStatus, StatusPlano.Expirado.ToString(), StringComparison.OrdinalIgnoreCase))
+        {
+            _mostrarBannerTrial = true;
+            _trialExpirado = true;
+            _diasRestantesTrial = 0;
+            return;
+        }
+
+        if (DateTime.TryParse(trialEndsRaw, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal, out var trialEndsUtc))
+        {
+            var restante = trialEndsUtc - DateTime.UtcNow;
+            if (restante <= TimeSpan.Zero)
+            {
+                _mostrarBannerTrial = true;
+                _trialExpirado = true;
+                _diasRestantesTrial = 0;
+            }
+            else
+            {
+                _mostrarBannerTrial = true;
+                _trialExpirado = false;
+                _diasRestantesTrial = (int)Math.Ceiling(restante.TotalDays);
+            }
+        }
+        else
+        {
+            _mostrarBannerTrial = false;
+        }
     }
 
     private Task SincronizarManualAsync() => ExecutarSincronizacaoAsync(silenciosoSeVazio: false);
@@ -234,6 +357,18 @@
                 NotificationSeverity.Warning,
                 "Sessão expirada",
                 "Seus rascunhos foram preservados no dispositivo. Faça login novamente para enviá-los.");
+            return;
+        }
+
+        if (resumo.TrialExpirado)
+        {
+            _mostrarBannerTrial = true;
+            _trialExpirado = true;
+            _diasRestantesTrial = 0;
+            NotificationService.Notify(
+                NotificationSeverity.Warning,
+                "Período de teste encerrado",
+                "Seus registros offline foram preservados no dispositivo. Ative seu plano para enviá-los.");
             return;
         }
 

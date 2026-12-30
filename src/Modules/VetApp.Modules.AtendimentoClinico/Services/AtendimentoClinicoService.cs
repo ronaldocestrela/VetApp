@@ -7,6 +7,7 @@ using VetApp.Shared.Contracts.AtendimentoClinico;
 using VetApp.Shared.Contracts.Identidade;
 using VetApp.Shared.Contracts.Modules;
 using VetApp.Shared.Results;
+using VetApp.Shared.Storage;
 
 namespace VetApp.Modules.AtendimentoClinico.Services;
 
@@ -23,6 +24,9 @@ public sealed class AtendimentoClinicoService : IAtendimentoClinicoService
     private readonly IIdentidadeModuleApi _identidadeModuleApi;
     private readonly TimeProvider _timeProvider;
     private readonly IAtendimentoClinicoPdfGenerator _pdfGenerator;
+    private readonly IClassificadorFuncoesVitais _classificadorFuncoesVitais;
+    private readonly IFileStorageService? _fileStorageService;
+    private readonly IFinanceiroModuleApi? _financeiroModuleApi;
 
     /// <summary>
     /// Inicializa uma nova instância de <see cref="AtendimentoClinicoService"/>.
@@ -33,13 +37,19 @@ public sealed class AtendimentoClinicoService : IAtendimentoClinicoService
     /// <param name="identidadeModuleApi">Contrato público do módulo de Identidade.</param>
     /// <param name="timeProvider">Provedor determinístico de data/hora UTC.</param>
     /// <param name="pdfGenerator">Gerador de PDF da ficha clínica (opcional em testes unitários que não exercitam PDF).</param>
+    /// <param name="classificadorFuncoesVitais">Serviço de classificação automática de funções vitais por espécie.</param>
+    /// <param name="fileStorageService">Serviço de storage (MinIO/S3) opcional para carregar a rubrica PNG do veterinário no PDF.</param>
+    /// <param name="financeiroModuleApi">Contrato público opcional do módulo Financeiro para incluir resumo da visita e Pix no PDF.</param>
     public AtendimentoClinicoService(
         AtendimentoClinicoDbContext dbContext,
         IAnimaisModuleApi animaisModuleApi,
         IAcessoModuleApi acessoModuleApi,
         IIdentidadeModuleApi identidadeModuleApi,
         TimeProvider timeProvider,
-        IAtendimentoClinicoPdfGenerator? pdfGenerator = null)
+        IAtendimentoClinicoPdfGenerator? pdfGenerator = null,
+        IClassificadorFuncoesVitais? classificadorFuncoesVitais = null,
+        IFileStorageService? fileStorageService = null,
+        IFinanceiroModuleApi? financeiroModuleApi = null)
     {
         _dbContext = dbContext;
         _animaisModuleApi = animaisModuleApi;
@@ -47,6 +57,9 @@ public sealed class AtendimentoClinicoService : IAtendimentoClinicoService
         _identidadeModuleApi = identidadeModuleApi;
         _timeProvider = timeProvider;
         _pdfGenerator = pdfGenerator ?? new QuestPdfAtendimentoClinicoGenerator();
+        _classificadorFuncoesVitais = classificadorFuncoesVitais ?? new ClassificadorFuncoesVitais();
+        _fileStorageService = fileStorageService;
+        _financeiroModuleApi = financeiroModuleApi;
     }
 
     /// <inheritdoc />
@@ -75,8 +88,8 @@ public sealed class AtendimentoClinicoService : IAtendimentoClinicoService
                 "Não é possível registrar atendimento para um animal inativo."));
         }
 
-        // Regra obrigatória de privacidade: somente veterinários com permissão ativa podem atender o animal.
-        var acessoResult = await _acessoModuleApi.VeterinarioPossuiAcessoAsync(
+        // Regra obrigatória de privacidade: somente veterinários com permissão ativa de edição total podem registrar atendimentos.
+        var acessoResult = await _acessoModuleApi.VeterinarioPossuiPermissaoEdicaoAsync(
             veterinarioId,
             request.AnimalId,
             cancellationToken);
@@ -90,7 +103,7 @@ public sealed class AtendimentoClinicoService : IAtendimentoClinicoService
         {
             return Result.Failure<AtendimentoClinicoDetalheDto>(Error.Forbidden(
                 "AtendimentoClinico.AcessoNegado",
-                "Você não possui autorização ativa do proprietário para registrar atendimento para este animal."));
+                "Você não possui permissão de edição total ativa do proprietário para registrar atendimento para este animal."));
         }
 
         var agoraUtc = _timeProvider.GetUtcNow().UtcDateTime;
@@ -114,11 +127,15 @@ public sealed class AtendimentoClinicoService : IAtendimentoClinicoService
             Postura = request.Postura,
             EstadoNutricional = request.EstadoNutricional,
             FrequenciaCardiacaBpm = request.FrequenciaCardiacaBpm,
-            ClassificacaoFC = request.ClassificacaoFC,
+            // Classifica automaticamente conforme a espécie apenas quando o veterinário não informou classificação manual.
+            ClassificacaoFC = request.ClassificacaoFC
+                ?? _classificadorFuncoesVitais.ClassificarFrequenciaCardiaca(animal.Especie, request.FrequenciaCardiacaBpm),
             FrequenciaRespiratoriaMpm = request.FrequenciaRespiratoriaMpm,
-            ClassificacaoFR = request.ClassificacaoFR,
+            ClassificacaoFR = request.ClassificacaoFR
+                ?? _classificadorFuncoesVitais.ClassificarFrequenciaRespiratoria(animal.Especie, request.FrequenciaRespiratoriaMpm),
             TemperaturaCelsius = request.TemperaturaCelsius,
-            ClassificacaoTemp = request.ClassificacaoTemp,
+            ClassificacaoTemp = request.ClassificacaoTemp
+                ?? _classificadorFuncoesVitais.ClassificarTemperatura(animal.Especie, request.TemperaturaCelsius),
             Hidratacao = NormalizarOpcional(request.Hidratacao),
             Mucosa = NormalizarOpcional(request.Mucosa),
             GloboOcular = NormalizarOpcional(request.GloboOcular),
@@ -292,7 +309,32 @@ public sealed class AtendimentoClinicoService : IAtendimentoClinicoService
         }
 
         var detalhe = detalheResult.Value;
-        var bytes = _pdfGenerator.GerarPdf(detalhe);
+
+        byte[]? rubricaBytes = null;
+        if (_fileStorageService is not null)
+        {
+            var keyResult = await _identidadeModuleApi.ObterAssinaturaStorageKeyAsync(detalhe.VeterinarioId, cancellationToken);
+            if (keyResult.IsSuccess && !string.IsNullOrWhiteSpace(keyResult.Value))
+            {
+                var downloadResult = await _fileStorageService.DownloadAsync(keyResult.Value, cancellationToken);
+                if (downloadResult.IsSuccess)
+                {
+                    rubricaBytes = downloadResult.Value.Conteudo;
+                }
+            }
+        }
+
+        VetApp.Shared.Contracts.Financeiro.ResumoFinanceiroVisitaDto? resumoFinanceiro = null;
+        if (_financeiroModuleApi is not null)
+        {
+            var financeiroResult = await _financeiroModuleApi.ObterResumoFinanceiroVisitaAsync(detalhe.Id, cancellationToken);
+            if (financeiroResult.IsSuccess && financeiroResult.Value is { IncluirNoPdf: true })
+            {
+                resumoFinanceiro = financeiroResult.Value;
+            }
+        }
+
+        var bytes = _pdfGenerator.GerarPdf(detalhe, rubricaBytes, resumoFinanceiro);
         var nomeArquivo = PdfArquivoHelper.GerarNomeArquivo(detalhe.NomeAnimal, detalhe.DataAtendimentoUtc);
 
         return Result.Success(new DocumentoPdfResult(bytes, nomeArquivo));

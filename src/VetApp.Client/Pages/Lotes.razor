@@ -1,0 +1,544 @@
+@page "/lotes"
+@attribute [Authorize(Roles = $"{VetAppRoles.Proprietario},{VetAppRoles.Veterinario}")]
+@inject IManejoApiClient ManejoApiClient
+@inject AnimaisApiClient AnimaisApiClient
+@inject AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager NavigationManager
+@inject NotificationService NotificationService
+@inject DialogService DialogService
+
+<PageTitle>Lotes e Manejo — VetPorte</PageTitle>
+
+<div class="vet-page-stack">
+    <div class="vet-page-header">
+        <div>
+            <h1 class="vet-page-title">Lotes e Piquetes</h1>
+            <p class="vet-page-subtitle">
+                Organize o rebanho em lotes e execute vacinação, vermifugação e pesagem coletiva com agilidade.
+            </p>
+        </div>
+
+        @if (_ehProprietario)
+        {
+            <button type="button" class="vet-btn vet-btn-lg vet-btn-primary" @onclick="AbrirFormNovoLote">
+                <span class="material-symbols-outlined" style="font-size: 20px;" aria-hidden="true">add</span>
+                <span>Novo Lote</span>
+            </button>
+        }
+    </div>
+
+    @if (_exibirFormLote && _ehProprietario)
+    {
+        <section class="vet-card" style="display: flex; flex-direction: column; gap: 0.75rem;">
+            <h2 class="vet-section-title" style="margin: 0;">@(_loteEditandoId.HasValue ? "Editar Lote" : "Novo Lote / Piquete")</h2>
+
+            <div class="rz-row">
+                <div class="rz-col-12 rz-col-md-4">
+                    <RadzenFormField Text="Nome do Lote *" Style="width: 100%;">
+                        <RadzenTextBox @bind-Value="_formNome" MaxLength="120" Placeholder="Ex.: Lote Engorda 01" Style="width: 100%;" />
+                    </RadzenFormField>
+                </div>
+                <div class="rz-col-12 rz-col-md-4">
+                    <RadzenFormField Text="Piquete / Localização" Style="width: 100%;">
+                        <RadzenTextBox @bind-Value="_formPiquete" MaxLength="150" Placeholder="Ex.: Pasto Norte — Piquete 3" Style="width: 100%;" />
+                    </RadzenFormField>
+                </div>
+                <div class="rz-col-12 rz-col-md-4">
+                    <RadzenFormField Text="Espécie Predominante" Style="width: 100%;">
+                        <RadzenDropDown @bind-Value="_formEspecie"
+                                        Data="@_especies"
+                                        TextProperty="Label"
+                                        ValueProperty="Valor"
+                                        AllowClear="true"
+                                        Placeholder="Opcional"
+                                        Style="width: 100%;" />
+                    </RadzenFormField>
+                </div>
+            </div>
+
+            <RadzenFormField Text="Observações" Style="width: 100%;">
+                <RadzenTextBox @bind-Value="_formObservacoes" MaxLength="500" Style="width: 100%;" />
+            </RadzenFormField>
+
+            <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End" Gap="0.5rem">
+                <RadzenButton Text="Cancelar" ButtonStyle="ButtonStyle.Light" Click="@(() => _exibirFormLote = false)" />
+                <RadzenButton Text="@(_salvandoLote ? "Salvando..." : "Salvar Lote")"
+                              ButtonStyle="ButtonStyle.Primary"
+                              Disabled="@_salvandoLote"
+                              Click="SalvarLoteAsync" />
+            </RadzenStack>
+        </section>
+    }
+
+    @if (_carregando)
+    {
+        <RadzenStack AlignItems="AlignItems.Center" class="rz-p-4">
+            <RadzenProgressBarCircular ShowValue="false" Mode="ProgressBarMode.Indeterminate" />
+        </RadzenStack>
+    }
+    else if (_lotes.Count == 0)
+    {
+        <div class="vet-empty-state">
+            <span class="material-symbols-outlined" style="font-size: 32px; color: var(--vet-on-surface-variant);" aria-hidden="true">fence</span>
+            <p class="vet-entity-card-title" style="margin: 0;">Nenhum lote ativo encontrado</p>
+            <p class="vet-page-subtitle" style="margin: 0;">
+                @(_ehProprietario
+                    ? "Clique em \"Novo Lote\" para cadastrar o primeiro lote ou piquete da propriedade."
+                    : "Nenhum dos seus pacientes autorizados está vinculado a um lote ativo no momento.")
+            </p>
+        </div>
+    }
+    else
+    {
+        <section class="vet-card-grid" aria-label="Lotes ativos">
+            @foreach (var lote in _lotes)
+            {
+                <article class="vet-entity-card" style="@(_detalheSelecionado?.Lote.Id == lote.Id ? "border: 2px solid var(--rz-primary);" : string.Empty)">
+                    <header class="vet-entity-card-header">
+                        <div>
+                            <h2 class="vet-entity-card-title">@lote.Nome</h2>
+                            @if (!string.IsNullOrWhiteSpace(lote.PiqueteLocalizacao))
+                            {
+                                <p class="vet-page-subtitle" style="margin: 0.15rem 0 0; font-size: 0.88rem;">
+                                    @lote.PiqueteLocalizacao
+                                </p>
+                            }
+                        </div>
+                        <RadzenBadge BadgeStyle="BadgeStyle.Info" Text="@($"{lote.TotalAnimaisAtivos} cab.")" />
+                    </header>
+
+                    @if (lote.EspeciePredominante.HasValue)
+                    {
+                        <p class="vet-page-subtitle" style="margin: 0; font-size: 0.86rem;">
+                            Espécie: <strong>@lote.EspeciePredominante.Value</strong>
+                        </p>
+                    }
+
+                    <footer class="vet-entity-card-footer" style="flex-wrap: wrap; gap: 0.4rem;">
+                        <div class="vet-action-group">
+                            <button type="button" class="vet-btn vet-btn-sm vet-btn-primary" @onclick="@(() => SelecionarLoteAsync(lote.Id))">
+                                Abrir Lote
+                            </button>
+                            <button type="button" class="vet-btn vet-btn-sm vet-btn-outline" @onclick="@(() => AbrirAcaoSanitariaAsync(lote, TipoAplicacaoSanitaria.Vacina))">
+                                Vacinar
+                            </button>
+                            <button type="button" class="vet-btn vet-btn-sm vet-btn-outline" @onclick="@(() => AbrirAcaoSanitariaAsync(lote, TipoAplicacaoSanitaria.Vermifugo))">
+                                Vermifugar
+                            </button>
+                            <button type="button" class="vet-btn vet-btn-sm vet-btn-secondary-soft" @onclick="@(() => AbrirPesagemLoteAsync(lote.Id))">
+                                Pesar Lote
+                            </button>
+                        </div>
+
+                        @if (_ehProprietario)
+                        {
+                            <div class="vet-action-group">
+                                <button type="button" class="vet-btn-icon" title="Editar lote" @onclick="@(() => AbrirFormEditarLote(lote))">
+                                    <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">edit</span>
+                                </button>
+                                <button type="button" class="vet-btn-icon vet-btn-icon-danger" title="Inativar lote" @onclick="@(() => InativarLoteAsync(lote))">
+                                    <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">delete</span>
+                                </button>
+                            </div>
+                        }
+                    </footer>
+                </article>
+            }
+        </section>
+    }
+
+    @if (_detalheSelecionado is not null)
+    {
+        <section class="vet-card" style="display: flex; flex-direction: column; gap: 1rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+                <div>
+                    <h2 class="vet-section-title" style="margin: 0;">@_detalheSelecionado.Lote.Nome — Animais (@_detalheSelecionado.Animais.Count)</h2>
+                    @if (!string.IsNullOrWhiteSpace(_detalheSelecionado.Lote.PiqueteLocalizacao))
+                    {
+                        <p class="vet-page-subtitle" style="margin: 0.15rem 0 0;">@_detalheSelecionado.Lote.PiqueteLocalizacao</p>
+                    }
+                </div>
+
+                @if (_ehProprietario && _meusAnimaisDisponiveis.Count > 0)
+                {
+                    <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+                        <RadzenDropDown @bind-Value="_animaisParaAdicionar"
+                                        Data="@_meusAnimaisDisponiveis"
+                                        TextProperty="Nome"
+                                        ValueProperty="Id"
+                                        Multiple="true"
+                                        Chips="true"
+                                        Placeholder="Selecionar animais para vincular..."
+                                        Style="min-width: 240px;" />
+                        <RadzenButton Text="Vincular" ButtonStyle="ButtonStyle.Primary" Size="ButtonSize.Small" Click="AdicionarAnimaisSelecionadosAsync" />
+                    </div>
+                }
+            </div>
+
+            @if (_detalheSelecionado.Animais.Count == 0)
+            {
+                <p class="vet-page-subtitle" style="margin: 0;">Nenhum animal ativo vinculado a este lote.</p>
+            }
+            else
+            {
+                <RadzenDataGrid Data="@_detalheSelecionado.Animais" TItem="LoteAnimalItemDto" Density="Density.Compact">
+                    <Columns>
+                        <RadzenDataGridColumn TItem="LoteAnimalItemDto" Property="NomeAnimal" Title="Animal" />
+                        <RadzenDataGridColumn TItem="LoteAnimalItemDto" Property="Especie" Title="Espécie" Width="120px" />
+                        <RadzenDataGridColumn TItem="LoteAnimalItemDto" Title="Peso Atual" Width="130px">
+                            <Template Context="a">
+                                @(a.PesoAtualKg.HasValue ? $"{a.PesoAtualKg.Value:N1} kg" : "—")
+                            </Template>
+                        </RadzenDataGridColumn>
+                        <RadzenDataGridColumn TItem="LoteAnimalItemDto" Title="Ações" Width="260px">
+                            <Template Context="a">
+                                <RadzenStack Orientation="Orientation.Horizontal" Gap="0.35rem">
+                                    <RadzenButton Text="Curva GMD"
+                                                  Size="ButtonSize.ExtraSmall"
+                                                  ButtonStyle="ButtonStyle.Info"
+                                                  Click="@(() => NavigationManager.NavigateTo($"/animais/{a.AnimalId}/pesagens"))" />
+                                    @if (_ehProprietario && _lotes.Count > 1)
+                                    {
+                                        <RadzenButton Text="Transferir"
+                                                      Size="ButtonSize.ExtraSmall"
+                                                      ButtonStyle="ButtonStyle.Light"
+                                                      Click="@(() => TransferirUnicoAnimalAsync(a))" />
+                                    }
+                                    @if (_ehProprietario)
+                                    {
+                                        <RadzenButton Icon="close"
+                                                      Size="ButtonSize.ExtraSmall"
+                                                      ButtonStyle="ButtonStyle.Danger"
+                                                      Click="@(() => RemoverAnimalAsync(a.AnimalId))" />
+                                    }
+                                </RadzenStack>
+                            </Template>
+                        </RadzenDataGridColumn>
+                    </Columns>
+                </RadzenDataGrid>
+            }
+
+            @if (_detalheSelecionado.UltimasOperacoes.Count > 0)
+            {
+                <div>
+                    <h3 class="vet-section-title" style="font-size: 1rem; margin: 0 0 0.5rem;">Últimas Operações Coletivas</h3>
+                    <RadzenDataGrid Data="@_detalheSelecionado.UltimasOperacoes" TItem="OperacaoManejoLoteDto" Density="Density.Compact">
+                        <Columns>
+                            <RadzenDataGridColumn TItem="OperacaoManejoLoteDto" Property="DataOperacao" Title="Data" Width="120px" FormatString="{0:dd/MM/yyyy}" />
+                            <RadzenDataGridColumn TItem="OperacaoManejoLoteDto" Property="TipoOperacao" Title="Operação" Width="140px" />
+                            <RadzenDataGridColumn TItem="OperacaoManejoLoteDto" Property="TotalAnimaisAfetados" Title="Animais" Width="100px" />
+                            <RadzenDataGridColumn TItem="OperacaoManejoLoteDto" Property="ResumoObservacoes" Title="Resumo" />
+                        </Columns>
+                    </RadzenDataGrid>
+                </div>
+            }
+        </section>
+    }
+</div>
+
+@code {
+    private List<LoteDto> _lotes = [];
+    private LoteDetalheDto? _detalheSelecionado;
+    private List<AnimalDto> _meusAnimaisDisponiveis = [];
+    private IEnumerable<Guid> _animaisParaAdicionar = [];
+    private bool _carregando = true;
+    private bool _ehProprietario;
+
+    private bool _exibirFormLote;
+    private bool _salvandoLote;
+    private Guid? _loteEditandoId;
+    private string _formNome = string.Empty;
+    private string? _formPiquete;
+    private EspecieAnimal? _formEspecie;
+    private string? _formObservacoes;
+
+    private readonly List<(EspecieAnimal Valor, string Label)> _especies =
+    [
+        (EspecieAnimal.Bovino, "Bovino"),
+        (EspecieAnimal.Equino, "Equino"),
+        (EspecieAnimal.Caprino, "Caprino"),
+        (EspecieAnimal.Outro, "Outro")
+    ];
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        var auth = await AuthStateProvider.GetAuthenticationStateAsync();
+        _ehProprietario = auth.User.IsInRole(VetAppRoles.Proprietario);
+
+        await CarregarLotesAsync();
+
+        if (_ehProprietario)
+        {
+            var animaisResult = await AnimaisApiClient.ListarAsync(null, null);
+            if (animaisResult.IsSuccess)
+            {
+                _meusAnimaisDisponiveis = animaisResult.Value.ToList();
+            }
+        }
+    }
+
+    private async Task CarregarLotesAsync()
+    {
+        _carregando = true;
+        try
+        {
+            var result = await ManejoApiClient.ListarLotesAsync();
+            if (result.IsFailure)
+            {
+                NotificationService.Notify(NotificationSeverity.Error, "Erro ao carregar lotes", result.Error.Message);
+                return;
+            }
+
+            _lotes = result.Value.ToList();
+        }
+        finally
+        {
+            _carregando = false;
+        }
+    }
+
+    private async Task SelecionarLoteAsync(Guid loteId)
+    {
+        var result = await ManejoApiClient.ObterDetalheLoteAsync(loteId);
+        if (result.IsFailure)
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Erro ao abrir lote", result.Error.Message);
+            return;
+        }
+
+        _detalheSelecionado = result.Value;
+        _animaisParaAdicionar = [];
+    }
+
+    private void AbrirFormNovoLote()
+    {
+        _loteEditandoId = null;
+        _formNome = string.Empty;
+        _formPiquete = null;
+        _formEspecie = null;
+        _formObservacoes = null;
+        _exibirFormLote = true;
+    }
+
+    private void AbrirFormEditarLote(LoteDto lote)
+    {
+        _loteEditandoId = lote.Id;
+        _formNome = lote.Nome;
+        _formPiquete = lote.PiqueteLocalizacao;
+        _formEspecie = lote.EspeciePredominante;
+        _formObservacoes = lote.Observacoes;
+        _exibirFormLote = true;
+    }
+
+    private async Task SalvarLoteAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_formNome))
+        {
+            NotificationService.Notify(NotificationSeverity.Warning, "Nome obrigatório", "Informe o nome do lote.");
+            return;
+        }
+
+        _salvandoLote = true;
+        try
+        {
+            var result = _loteEditandoId.HasValue
+                ? await ManejoApiClient.AtualizarLoteAsync(
+                    _loteEditandoId.Value,
+                    new AtualizarLoteRequest(_formNome.Trim(), _formPiquete, _formEspecie, _formObservacoes))
+                : await ManejoApiClient.CriarLoteAsync(
+                    new CriarLoteRequest(_formNome.Trim(), _formPiquete, _formEspecie, _formObservacoes));
+
+            if (result.IsFailure)
+            {
+                NotificationService.Notify(NotificationSeverity.Error, "Erro ao salvar lote", result.Error.Message);
+                return;
+            }
+
+            _exibirFormLote = false;
+            NotificationService.Notify(NotificationSeverity.Success, "Lote salvo", $"Lote '{result.Value.Nome}' atualizado com sucesso.");
+            await CarregarLotesAsync();
+
+            if (_detalheSelecionado?.Lote.Id == result.Value.Id)
+            {
+                await SelecionarLoteAsync(result.Value.Id);
+            }
+        }
+        finally
+        {
+            _salvandoLote = false;
+        }
+    }
+
+    private async Task InativarLoteAsync(LoteDto lote)
+    {
+        var confirmar = await DialogService.Confirm(
+            $"Deseja inativar o lote '{lote.Nome}'? O histórico de movimentações e operações será preservado.",
+            "Inativar Lote",
+            new ConfirmOptions { OkButtonText = "Inativar", CancelButtonText = "Cancelar" });
+
+        if (confirmar != true)
+        {
+            return;
+        }
+
+        var result = await ManejoApiClient.InativarLoteAsync(lote.Id);
+        if (result.IsFailure)
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Erro ao inativar", result.Error.Message);
+            return;
+        }
+
+        if (_detalheSelecionado?.Lote.Id == lote.Id)
+        {
+            _detalheSelecionado = null;
+        }
+
+        NotificationService.Notify(NotificationSeverity.Success, "Lote inativado", $"Lote '{lote.Nome}' foi inativado.");
+        await CarregarLotesAsync();
+    }
+
+    private async Task AdicionarAnimaisSelecionadosAsync()
+    {
+        if (_detalheSelecionado is null)
+        {
+            return;
+        }
+
+        var ids = _animaisParaAdicionar.ToList();
+        if (ids.Count == 0)
+        {
+            NotificationService.Notify(NotificationSeverity.Warning, "Selecione animais", "Escolha ao menos um animal para vincular.");
+            return;
+        }
+
+        var result = await ManejoApiClient.AdicionarAnimaisAsync(_detalheSelecionado.Lote.Id, new GerenciarAnimaisLoteRequest(ids));
+        if (result.IsFailure)
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Erro ao vincular", result.Error.Message);
+            return;
+        }
+
+        NotificationService.Notify(
+            NotificationSeverity.Success,
+            "Animais vinculados",
+            $"{result.Value.TotalMovimentados} animal(is) vinculado(s) ao lote.");
+        await CarregarLotesAsync();
+        await SelecionarLoteAsync(_detalheSelecionado.Lote.Id);
+    }
+
+    private async Task RemoverAnimalAsync(Guid animalId)
+    {
+        if (_detalheSelecionado is null)
+        {
+            return;
+        }
+
+        var result = await ManejoApiClient.RemoverAnimalAsync(_detalheSelecionado.Lote.Id, animalId);
+        if (result.IsFailure)
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Erro ao remover", result.Error.Message);
+            return;
+        }
+
+        await CarregarLotesAsync();
+        await SelecionarLoteAsync(_detalheSelecionado.Lote.Id);
+    }
+
+    private async Task TransferirUnicoAnimalAsync(LoteAnimalItemDto animal)
+    {
+        if (_detalheSelecionado is null)
+        {
+            return;
+        }
+
+        var outroLote = _lotes.FirstOrDefault(l => l.Id != _detalheSelecionado.Lote.Id);
+        if (outroLote is null)
+        {
+            return;
+        }
+
+        var confirmar = await DialogService.Confirm(
+            $"Transferir '{animal.NomeAnimal}' para o lote '{outroLote.Nome}'?",
+            "Transferir Animal",
+            new ConfirmOptions { OkButtonText = "Transferir", CancelButtonText = "Cancelar" });
+
+        if (confirmar != true)
+        {
+            return;
+        }
+
+        var result = await ManejoApiClient.TransferirAnimaisAsync(
+            _detalheSelecionado.Lote.Id,
+            new TransferirAnimaisLoteRequest(outroLote.Id, [animal.AnimalId]));
+
+        if (result.IsFailure)
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Erro na transferência", result.Error.Message);
+            return;
+        }
+
+        NotificationService.Notify(NotificationSeverity.Success, "Animal transferido", $"'{animal.NomeAnimal}' movido para '{outroLote.Nome}'.");
+        await CarregarLotesAsync();
+        await SelecionarLoteAsync(_detalheSelecionado.Lote.Id);
+    }
+
+    private async Task AbrirAcaoSanitariaAsync(LoteDto lote, TipoAplicacaoSanitaria tipo)
+    {
+        if (lote.TotalAnimaisAtivos == 0)
+        {
+            NotificationService.Notify(NotificationSeverity.Warning, "Lote vazio", "Vincule animais ao lote antes de executar manejo sanitário.");
+            return;
+        }
+
+        var titulo = tipo == TipoAplicacaoSanitaria.Vacina ? "Vacinar Lote" : "Vermifugar Lote";
+        var ok = await DialogService.OpenAsync<AplicacaoSanitariaLoteDialog>(
+            titulo,
+            new Dictionary<string, object?>
+            {
+                [nameof(AplicacaoSanitariaLoteDialog.LoteId)] = lote.Id,
+                [nameof(AplicacaoSanitariaLoteDialog.NomeLote)] = lote.Nome,
+                [nameof(AplicacaoSanitariaLoteDialog.TotalAnimais)] = lote.TotalAnimaisAtivos,
+                [nameof(AplicacaoSanitariaLoteDialog.TipoInicial)] = tipo
+            },
+            new DialogOptions { Width = "640px", Resizable = true, Draggable = true });
+
+        if (ok is true && _detalheSelecionado?.Lote.Id == lote.Id)
+        {
+            await SelecionarLoteAsync(lote.Id);
+        }
+    }
+
+    private async Task AbrirPesagemLoteAsync(Guid loteId)
+    {
+        var detalheResult = await ManejoApiClient.ObterDetalheLoteAsync(loteId);
+        if (detalheResult.IsFailure)
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Erro ao abrir lote", detalheResult.Error.Message);
+            return;
+        }
+
+        if (detalheResult.Value.Animais.Count == 0)
+        {
+            NotificationService.Notify(NotificationSeverity.Warning, "Lote vazio", "Vincule animais ao lote antes de registrar pesagens.");
+            return;
+        }
+
+        var ok = await DialogService.OpenAsync<PesagemLoteWizardDialog>(
+            "Pesagem em Lote (Curral)",
+            new Dictionary<string, object?>
+            {
+                [nameof(PesagemLoteWizardDialog.Detalhe)] = detalheResult.Value
+            },
+            new DialogOptions { Width = "680px", Resizable = true, Draggable = true });
+
+        if (ok is true)
+        {
+            await CarregarLotesAsync();
+            if (_detalheSelecionado?.Lote.Id == loteId)
+            {
+                await SelecionarLoteAsync(loteId);
+            }
+        }
+    }
+}

@@ -212,4 +212,46 @@ public sealed class AtendimentoClinicoValidacoesXUnitTests
         Assert.Equal(ErrorType.Validation, result.Error.Type);
         Assert.Equal("AtendimentoClinico.EnumInvalido", result.Error.Code);
     }
+
+    /// <summary>
+    /// Garante que os sistemas Gênito-urinário e Reprodutor são aceitos simultaneamente na mesma ficha.
+    /// </summary>
+    [Fact]
+    public void ValidarCriacao_DeveRetornarSucesso_QuandoIncluirSistemaGenitoUrinarioEReprodutor()
+    {
+        var request = CriarRequestValidoMinimo() with
+        {
+            ExamesSistemas =
+            [
+                new ExameSistemaRequest(SistemaCorporal.GenitoUrinario, "Micção normal", null, "Bexiga sem distensão", null),
+                new ExameSistemaRequest(SistemaCorporal.Reprodutor, "Vulva sem secreções anormais", null, "Útero involuído", null)
+            ]
+        };
+
+        var result = AtendimentoClinicoValidacoes.ValidarCriacao(request);
+
+        Assert.True(result.IsSuccess);
+    }
+
+    /// <summary>
+    /// Rejeita duplicidade do sistema Reprodutor na mesma ficha.
+    /// </summary>
+    [Fact]
+    public void ValidarCriacao_DeveRetornarValidation_QuandoSistemaReprodutorForDuplicado()
+    {
+        var request = CriarRequestValidoMinimo() with
+        {
+            ExamesSistemas =
+            [
+                new ExameSistemaRequest(SistemaCorporal.Reprodutor, "Achado 1", null, null, null),
+                new ExameSistemaRequest(SistemaCorporal.Reprodutor, "Achado 2", null, null, null)
+            ]
+        };
+
+        var result = AtendimentoClinicoValidacoes.ValidarCriacao(request);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(ErrorType.Validation, result.Error.Type);
+        Assert.Equal("AtendimentoClinico.SistemaDuplicado", result.Error.Code);
+    }
 }

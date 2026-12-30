@@ -21,6 +21,18 @@ public interface IAcessoModuleApi
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Verifica se o médico veterinário possui permissão ativa com nível de edição total sobre o animal informado.
+    /// </summary>
+    /// <param name="veterinarioId">Identificador único do médico veterinário.</param>
+    /// <param name="animalId">Identificador único do animal.</param>
+    /// <param name="cancellationToken">Token de cancelamento da operação.</param>
+    /// <returns><see cref="Result{T}"/> contendo <c>true</c> quando o acesso estiver ativo com <c>EdicaoTotal</c>; caso contrário, <c>false</c>.</returns>
+    Task<Result<bool>> VeterinarioPossuiPermissaoEdicaoAsync(
+        Guid veterinarioId,
+        Guid animalId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Lista os identificadores de todos os animais para os quais o médico veterinário possui acesso ativo.
     /// </summary>
     /// <param name="veterinarioId">Identificador único do médico veterinário.</param>

@@ -136,6 +136,53 @@ namespace VetApp.Modules.AtendimentoClinico.Data.Migrations
                     b.ToTable("AtendimentosClinicos", "clinico");
                 });
 
+            modelBuilder.Entity("VetApp.Modules.AtendimentoClinico.Data.Entities.DocumentoClinico", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AnimalId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("AtendimentoId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CodigoVerificacao")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("ConteudoEstruturadoJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset>("DataEmissaoUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("Tipo")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("VeterinarioId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AtendimentoId");
+
+                    b.HasIndex("CodigoVerificacao")
+                        .IsUnique()
+                        .HasDatabaseName("UX_DocumentosClinicos_CodigoVerificacao");
+
+                    b.HasIndex("VeterinarioId")
+                        .HasDatabaseName("IX_DocumentosClinicos_VeterinarioId");
+
+                    b.HasIndex("AnimalId", "DataEmissaoUtc")
+                        .HasDatabaseName("IX_DocumentosClinicos_AnimalId_DataEmissaoUtc");
+
+                    b.ToTable("DocumentosClinicos", "clinico");
+                });
+
             modelBuilder.Entity("VetApp.Modules.AtendimentoClinico.Data.Entities.ExameSistema", b =>
                 {
                     b.Property<Guid>("Id")
@@ -171,6 +218,16 @@ namespace VetApp.Modules.AtendimentoClinico.Data.Migrations
                         .HasDatabaseName("UX_ExamesSistemas_AtendimentoClinicoId_Sistema");
 
                     b.ToTable("ExamesSistemas", "clinico");
+                });
+
+            modelBuilder.Entity("VetApp.Modules.AtendimentoClinico.Data.Entities.DocumentoClinico", b =>
+                {
+                    b.HasOne("VetApp.Modules.AtendimentoClinico.Data.Entities.AtendimentoClinico", "AtendimentoClinico")
+                        .WithMany()
+                        .HasForeignKey("AtendimentoId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("AtendimentoClinico");
                 });
 
             modelBuilder.Entity("VetApp.Modules.AtendimentoClinico.Data.Entities.ExameSistema", b =>

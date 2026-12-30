@@ -33,5 +33,10 @@ public enum ErrorType
     /// <summary>
     /// Falha inesperada ou interna na execução da operação (HTTP 500 Internal Server Error).
     /// </summary>
-    Failure = 5
+    Failure = 5,
+
+    /// <summary>
+    /// Plano ou período de teste expirado, exigindo ativação/assinatura para operações de escrita (HTTP 402 Payment Required).
+    /// </summary>
+    PaymentRequired = 6
 }

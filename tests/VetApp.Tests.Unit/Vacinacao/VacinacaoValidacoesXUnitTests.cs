@@ -132,4 +132,56 @@ public sealed class VacinacaoValidacoesXUnitTests
         Assert.Equal(esperadoProxima, proximaDoVencimento);
         Assert.Equal(esperadoStatus, status);
     }
+
+    /// <summary>
+    /// Garante cálculo exato das datas de liberação de carência e dos dias restantes (ativo enquanto hoje &lt; dataLiberacao).
+    /// </summary>
+    [Fact]
+    public void CalcularCarencia_DeveCalcularDataLiberacaoEDiasRestantesComPrecisao()
+    {
+        var dataAplicacao = new DateOnly(2026, 12, 10);
+        var liberacaoCarne = VacinacaoValidacoes.CalcularDataLiberacao(dataAplicacao, 14);
+        var liberacaoLeite = VacinacaoValidacoes.CalcularDataLiberacao(dataAplicacao, 5);
+        var semCarencia = VacinacaoValidacoes.CalcularDataLiberacao(dataAplicacao, 0);
+
+        Assert.Equal(new DateOnly(2026, 12, 24), liberacaoCarne);
+        Assert.Equal(new DateOnly(2026, 12, 15), liberacaoLeite);
+        Assert.Null(semCarencia);
+
+        // Em 2026-12-20: carne tem 4 dias restantes (libera em 24/12), leite já venceu em 15/12 (0 dias).
+        Assert.Equal(4, VacinacaoValidacoes.CalcularDiasRestantesCarencia(liberacaoCarne, HojeReferencia));
+        Assert.Equal(0, VacinacaoValidacoes.CalcularDiasRestantesCarencia(liberacaoLeite, HojeReferencia));
+        // No próprio dia da liberação, restam 0 dias.
+        Assert.Equal(0, VacinacaoValidacoes.CalcularDiasRestantesCarencia(liberacaoCarne, new DateOnly(2026, 12, 24)));
+    }
+
+    /// <summary>
+    /// Garante que dias de carência negativos (carne ou leite) são rejeitados com erro de validação.
+    /// </summary>
+    [Fact]
+    public void ValidarRegistro_ComCarenciaNegativa_DeveRetornarValidation()
+    {
+        var resCarne = VacinacaoValidacoes.ValidarRegistro(
+            TipoAplicacaoSanitaria.Vermifugo,
+            "Ivermectina 1%",
+            new DateOnly(2026, 12, 10),
+            null,
+            null,
+            HojeReferencia,
+            carenciaCarneDias: -1);
+
+        var resLeite = VacinacaoValidacoes.ValidarRegistro(
+            TipoAplicacaoSanitaria.Vermifugo,
+            "Ivermectina 1%",
+            new DateOnly(2026, 12, 10),
+            null,
+            null,
+            HojeReferencia,
+            carenciaLeiteDias: -5);
+
+        Assert.True(resCarne.IsFailure);
+        Assert.Equal("Vacinacao.CarenciaCarneInvalida", resCarne.Error.Code);
+        Assert.True(resLeite.IsFailure);
+        Assert.Equal("Vacinacao.CarenciaLeiteInvalida", resLeite.Error.Code);
+    }
 }

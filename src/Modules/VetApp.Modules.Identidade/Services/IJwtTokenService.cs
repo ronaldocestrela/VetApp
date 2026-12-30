@@ -1,3 +1,5 @@
+using VetApp.Shared.Contracts.Identidade;
+
 namespace VetApp.Modules.Identidade.Services;
 
 /// <summary>
@@ -8,12 +10,16 @@ namespace VetApp.Modules.Identidade.Services;
 /// <param name="NomeCompleto">Nome de exibição (<c>name</c>).</param>
 /// <param name="Role">Role principal (<c>role</c>).</param>
 /// <param name="Crmv">Número do CRMV quando aplicável ao perfil veterinário (<c>crmv</c>).</param>
+/// <param name="StatusPlano">Status efetivo do plano/trial emitido na claim <c>plan_status</c>.</param>
+/// <param name="DataFimTrialUtc">Data UTC de término do período de teste emitida na claim <c>trial_ends_at</c>.</param>
 public sealed record JwtTokenUserData(
     Guid UserId,
     string Email,
     string NomeCompleto,
     string Role,
-    string? Crmv = null);
+    string? Crmv = null,
+    StatusPlano StatusPlano = StatusPlano.Trial,
+    DateTime? DataFimTrialUtc = null);
 
 /// <summary>
 /// Resultado da emissão de um token JWT contendo o token serializado e sua data de expiração UTC.

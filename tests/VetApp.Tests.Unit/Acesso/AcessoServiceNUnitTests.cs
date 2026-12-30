@@ -23,6 +23,8 @@ public sealed class AcessoServiceNUnitTests
     private AcessoDbContext _dbContext = null!;
     private StubAnimaisModuleApi _animaisStub = null!;
     private StubIdentidadeModuleApi _identidadeStub = null!;
+    private StubVacinacaoModuleApi _vacinacaoStub = null!;
+    private StubAtendimentoClinicoModuleApi _atendimentoStub = null!;
     private MutableTimeProvider _timeProvider = null!;
     private AcessoService _service = null!;
     private AcessoModuleApi _moduleApi = null!;
@@ -68,7 +70,10 @@ public sealed class AcessoServiceNUnitTests
             "João da Fazenda",
             "joao@fazenda.com",
             TipoPerfilUsuario.Proprietario,
-            VetAppRoles.Proprietario);
+            VetAppRoles.Proprietario,
+            NomePropriedade: "Fazenda Boa Vista",
+            Cidade: "Uberaba",
+            Estado: "MG");
         _identidadeStub.Usuarios[_veterinarioId] = new UsuarioResumoDto(
             _veterinarioId,
             "Dra. Ana Vet",
@@ -78,8 +83,10 @@ public sealed class AcessoServiceNUnitTests
             Crmv: "12345",
             UfCrmv: "MG");
 
+        _vacinacaoStub = new StubVacinacaoModuleApi();
+        _atendimentoStub = new StubAtendimentoClinicoModuleApi();
         _timeProvider = new MutableTimeProvider(new DateTimeOffset(2026, 12, 20, 12, 0, 0, TimeSpan.Zero));
-        _service = new AcessoService(_dbContext, _animaisStub, _identidadeStub, _timeProvider);
+        _service = new AcessoService(_dbContext, _animaisStub, _identidadeStub, _vacinacaoStub, _atendimentoStub, _timeProvider);
         _moduleApi = new AcessoModuleApi(_dbContext);
     }
 
@@ -264,6 +271,129 @@ public sealed class AcessoServiceNUnitTests
         Assert.That(idsAutorizados.Value, Is.EquivalentTo(new[] { _animalId }));
     }
 
+    /// <summary>
+    /// Garante que convite SomenteLeitura propaga o nível ao resgatar, bloqueia VeterinarioPossuiPermissaoEdicaoAsync
+    /// e permite promoção posterior para EdicaoTotal pelo proprietário.
+    /// </summary>
+    [Test]
+    public async Task NivelPermissao_ConviteSomenteLeituraEAtualizacaoParaEdicaoTotal()
+    {
+        var convite = await _service.GerarConviteAsync(
+            _proprietarioId,
+            new GerarConviteAcessoRequest(_animalId, NivelPermissaoAcesso.SomenteLeitura));
+
+        Assert.That(convite.IsSuccess, Is.True);
+        Assert.That(convite.Value.NivelPermissao, Is.EqualTo(NivelPermissaoAcesso.SomenteLeitura));
+
+        var acesso = await _service.ResgatarConviteAsync(
+            _veterinarioId,
+            new ResgatarConviteAcessoRequest(convite.Value.CodigoAcesso));
+
+        Assert.That(acesso.IsSuccess, Is.True);
+        Assert.That(acesso.Value.NivelPermissao, Is.EqualTo(NivelPermissaoAcesso.SomenteLeitura));
+
+        Assert.That((await _moduleApi.VeterinarioPossuiAcessoAsync(_veterinarioId, _animalId)).Value, Is.True);
+        Assert.That((await _moduleApi.VeterinarioPossuiPermissaoEdicaoAsync(_veterinarioId, _animalId)).Value, Is.False);
+
+        var atualizado = await _service.AtualizarPermissaoAsync(
+            acesso.Value.Id,
+            _proprietarioId,
+            new AtualizarPermissaoAcessoRequest(NivelPermissaoAcesso.EdicaoTotal));
+
+        Assert.That(atualizado.IsSuccess, Is.True);
+        Assert.That(atualizado.Value.NivelPermissao, Is.EqualTo(NivelPermissaoAcesso.EdicaoTotal));
+        Assert.That((await _moduleApi.VeterinarioPossuiPermissaoEdicaoAsync(_veterinarioId, _animalId)).Value, Is.True);
+    }
+
+    /// <summary>
+    /// Garante busca de veterinário por e-mail/CRMV e concessão direta de acesso com bloqueio de duplicidade.
+    /// </summary>
+    [Test]
+    public async Task ConcederAcessoDiretoAsync_DeveConcederSemCodigoEBloquearDuplicidade()
+    {
+        var busca = await _service.BuscarVeterinariosAsync("12345/MG");
+        Assert.That(busca.IsSuccess, Is.True);
+        Assert.That(busca.Value, Has.Count.EqualTo(1));
+        Assert.That(busca.Value[0].VeterinarioId, Is.EqualTo(_veterinarioId));
+
+        var concessao = await _service.ConcederAcessoDiretoAsync(
+            _proprietarioId,
+            new ConcederAcessoDiretoRequest(_animalId, _veterinarioId, NivelPermissaoAcesso.SomenteLeitura));
+
+        Assert.That(concessao.IsSuccess, Is.True);
+        Assert.That(concessao.Value.NivelPermissao, Is.EqualTo(NivelPermissaoAcesso.SomenteLeitura));
+
+        var duplicada = await _service.ConcederAcessoDiretoAsync(
+            _proprietarioId,
+            new ConcederAcessoDiretoRequest(_animalId, _veterinarioId, NivelPermissaoAcesso.EdicaoTotal));
+
+        Assert.That(duplicada.IsFailure, Is.True);
+        Assert.That(duplicada.Error.Type, Is.EqualTo(ErrorType.Conflict));
+    }
+
+    /// <summary>
+    /// Garante fluxo completo de solicitação rápida sem AnimalId específico:
+    /// veterinário solicita por e-mail, proprietário escolhe animais e ajusta o nível na aprovação.
+    /// </summary>
+    [Test]
+    public async Task SolicitacaoAcesso_FluxoCompletoComSelecaoDeAnimaisEAjusteDeNivel()
+    {
+        var segundoAnimalId = Guid.NewGuid();
+        _animaisStub.Animais[segundoAnimalId] = new AnimalResumoDto(
+            segundoAnimalId, _proprietarioId, "Trovão", EspecieAnimal.Bovino, "Nelore", Ativo: true);
+
+        var solicitacao = await _service.CriarSolicitacaoAsync(
+            _veterinarioId,
+            new CriarSolicitacaoAcessoRequest("joao@fazenda.com", AnimalId: null, NivelSolicitado: NivelPermissaoAcesso.EdicaoTotal));
+
+        Assert.That(solicitacao.IsSuccess, Is.True);
+        Assert.That(solicitacao.Value.Status, Is.EqualTo(StatusSolicitacaoAcesso.Pendente));
+
+        var pendentes = await _service.ListarSolicitacoesPendentesAsync(_proprietarioId);
+        Assert.That(pendentes.IsSuccess, Is.True);
+        Assert.That(pendentes.Value, Has.Count.EqualTo(1));
+
+        // Proprietário aprova liberando apenas o segundo animal e reduzindo para SomenteLeitura.
+        var aprovacao = await _service.AprovarSolicitacaoAsync(
+            solicitacao.Value.Id,
+            _proprietarioId,
+            new AprovarSolicitacaoAcessoRequest(
+                AnimalIds: [segundoAnimalId],
+                LiberarTodosAnimais: false,
+                NivelPermissaoAprovado: NivelPermissaoAcesso.SomenteLeitura));
+
+        Assert.That(aprovacao.IsSuccess, Is.True);
+        Assert.That(aprovacao.Value, Has.Count.EqualTo(1));
+        Assert.That(aprovacao.Value[0].AnimalId, Is.EqualTo(segundoAnimalId));
+        Assert.That(aprovacao.Value[0].NivelPermissao, Is.EqualTo(NivelPermissaoAcesso.SomenteLeitura));
+
+        Assert.That((await _moduleApi.VeterinarioPossuiAcessoAsync(_veterinarioId, segundoAnimalId)).Value, Is.True);
+        Assert.That((await _moduleApi.VeterinarioPossuiPermissaoEdicaoAsync(_veterinarioId, segundoAnimalId)).Value, Is.False);
+        Assert.That((await _moduleApi.VeterinarioPossuiAcessoAsync(_veterinarioId, _animalId)).Value, Is.False);
+
+        var pendentesApos = await _service.ListarSolicitacoesPendentesAsync(_proprietarioId);
+        Assert.That(pendentesApos.Value, Is.Empty);
+    }
+
+    /// <summary>
+    /// Garante que a recusa de solicitação não concede acesso ao veterinário.
+    /// </summary>
+    [Test]
+    public async Task RecusarSolicitacaoAsync_DeveMarcarComoRecusadaSemConcederAcesso()
+    {
+        var solicitacao = await _service.CriarSolicitacaoAsync(
+            _veterinarioId,
+            new CriarSolicitacaoAcessoRequest("joao@fazenda.com", _animalId, NivelPermissaoAcesso.EdicaoTotal));
+
+        Assert.That(solicitacao.IsSuccess, Is.True);
+
+        var recusa = await _service.RecusarSolicitacaoAsync(solicitacao.Value.Id, _proprietarioId);
+        Assert.That(recusa.IsSuccess, Is.True);
+
+        Assert.That((await _moduleApi.VeterinarioPossuiAcessoAsync(_veterinarioId, _animalId)).Value, Is.False);
+        Assert.That((await _service.ListarSolicitacoesPendentesAsync(_proprietarioId)).Value, Is.Empty);
+    }
+
     private sealed class StubAnimaisModuleApi : IAnimaisModuleApi
     {
         public Dictionary<Guid, AnimalResumoDto> Animais { get; } = [];
@@ -292,6 +422,30 @@ public sealed class AcessoServiceNUnitTests
 
             return Task.FromResult(Result.Success(lista));
         }
+
+        public Task<Result<IReadOnlyList<AnimalResumoDto>>> ListarResumosAnimaisPorProprietarioAsync(
+            Guid proprietarioId,
+            CancellationToken cancellationToken = default)
+        {
+            IReadOnlyList<AnimalResumoDto> lista = Animais.Values
+                .Where(a => a.Ativo && a.ProprietarioId == proprietarioId)
+                .OrderBy(a => a.Nome)
+                .ToList();
+
+            return Task.FromResult(Result.Success(lista));
+        }
+
+        public Task<Result<int>> AtualizarPesosEmLoteAsync(
+            IReadOnlyDictionary<Guid, decimal> pesosPorAnimalId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success(pesosPorAnimalId.Count));
+
+        public Task<Result> VincularFiliacaoCriaAsync(
+            Guid animalCriaId,
+            Guid maeId,
+            Guid? paiId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success());
     }
 
     private sealed class StubIdentidadeModuleApi : IIdentidadeModuleApi
@@ -337,6 +491,196 @@ public sealed class AcessoServiceNUnitTests
             Guid veterinarioId,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(Result.Success<IReadOnlyList<ProprietarioPendenteDto>>([]));
+
+        public Task<Result<IReadOnlyList<VeterinarioBuscaDto>>> BuscarVeterinariosAsync(
+            string termo,
+            int limite = 10,
+            CancellationToken cancellationToken = default)
+        {
+            var upper = termo.Trim().ToUpperInvariant();
+            IReadOnlyList<VeterinarioBuscaDto> lista = Usuarios.Values
+                .Where(u => u.TipoPerfil == TipoPerfilUsuario.Veterinario
+                            && (u.Email.ToUpperInvariant().Contains(upper)
+                                || $"{u.Crmv}/{u.UfCrmv}".ToUpperInvariant().Contains(upper)))
+                .Select(u => new VeterinarioBuscaDto(u.Id, u.NomeCompleto, u.Email, u.Crmv, u.UfCrmv))
+                .Take(limite)
+                .ToList();
+            return Task.FromResult(Result.Success(lista));
+        }
+
+        public Task<Result<UsuarioResumoDto>> ObterProprietarioPorEmailOuTelefoneAsync(
+            string identificador,
+            CancellationToken cancellationToken = default)
+        {
+            var prop = Usuarios.Values.FirstOrDefault(u =>
+                u.TipoPerfil == TipoPerfilUsuario.Proprietario
+                && string.Equals(u.Email, identificador.Trim(), StringComparison.OrdinalIgnoreCase));
+
+            return Task.FromResult(prop is not null
+                ? Result.Success(prop)
+                : Result.Failure<UsuarioResumoDto>(Error.NotFound("Identidade.ProprietarioNaoEncontrado", "Não encontrado.")));
+        }
+
+        public Task<Result<string?>> ObterAssinaturaStorageKeyAsync(
+            Guid veterinarioId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success<string?>(null));
+
+        public Task<Result<VetApp.Shared.Contracts.Financeiro.DadosPixVeterinarioDto?>> ObterDadosPixVeterinarioAsync(
+            Guid veterinarioId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success<VetApp.Shared.Contracts.Financeiro.DadosPixVeterinarioDto?>(null));
+
+        public Task<Result<StatusPlano>> ObterStatusPlanoEfetivoAsync(
+            Guid userId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success(StatusPlano.Trial));
+    }
+
+    /// <summary>
+    /// Garante que o painel multi-propriedades agrupa corretamente animais por proprietário,
+    /// soma pendências sanitárias, identifica o último atendimento mais recente e ignora acessos revogados.
+    /// </summary>
+    [Test]
+    public async Task ListarMeusPacientesPorPropriedadeAsync_DeveAgruparPorPropriedadeComContadoresEUltimoAtendimento()
+    {
+        var animal2Id = Guid.NewGuid();
+        var animalProp2Id = Guid.NewGuid();
+        var animalRevogadoId = Guid.NewGuid();
+
+        _animaisStub.Animais[animal2Id] = new AnimalResumoDto(
+            animal2Id, _proprietarioId, "Estrela", EspecieAnimal.Bovino, "Nelore", Ativo: true);
+        _animaisStub.Animais[animalProp2Id] = new AnimalResumoDto(
+            animalProp2Id, _outroProprietarioId, "Alazão", EspecieAnimal.Equino, "Mangalarga", Ativo: true);
+        _animaisStub.Animais[animalRevogadoId] = new AnimalResumoDto(
+            animalRevogadoId, _outroProprietarioId, "Revogado", EspecieAnimal.Caprino, null, Ativo: true);
+
+        _identidadeStub.Usuarios[_outroProprietarioId] = new UsuarioResumoDto(
+            _outroProprietarioId,
+            "Maria Criadora",
+            "maria@sitio.com",
+            TipoPerfilUsuario.Proprietario,
+            VetAppRoles.Proprietario,
+            NomePropriedade: "Haras Alvorada",
+            Cidade: "Campinas",
+            Estado: "SP");
+
+        await _service.ConcederAcessoDiretoAsync(
+            _proprietarioId,
+            new ConcederAcessoDiretoRequest(_animalId, _veterinarioId, NivelPermissaoAcesso.EdicaoTotal));
+        await _service.ConcederAcessoDiretoAsync(
+            _proprietarioId,
+            new ConcederAcessoDiretoRequest(animal2Id, _veterinarioId, NivelPermissaoAcesso.SomenteLeitura));
+        await _service.ConcederAcessoDiretoAsync(
+            _outroProprietarioId,
+            new ConcederAcessoDiretoRequest(animalProp2Id, _veterinarioId, NivelPermissaoAcesso.EdicaoTotal));
+        var acessoRevogado = await _service.ConcederAcessoDiretoAsync(
+            _outroProprietarioId,
+            new ConcederAcessoDiretoRequest(animalRevogadoId, _veterinarioId, NivelPermissaoAcesso.EdicaoTotal));
+        await _service.RevogarAcessoAsync(acessoRevogado.Value.Id, _outroProprietarioId);
+
+        _vacinacaoStub.Resumos[_animalId] = new ResumoSanitarioAnimalDto(_animalId, TotalVencidas: 2, TotalProximasDoVencimento: 1);
+        _vacinacaoStub.Resumos[animal2Id] = new ResumoSanitarioAnimalDto(animal2Id, TotalVencidas: 0, TotalProximasDoVencimento: 1);
+
+        var dataAntiga = new DateTime(2026, 12, 10, 9, 0, 0, DateTimeKind.Utc);
+        var dataRecente = new DateTime(2026, 12, 19, 15, 30, 0, DateTimeKind.Utc);
+        _atendimentoStub.UltimosAtendimentos[_animalId] = dataAntiga;
+        _atendimentoStub.UltimosAtendimentos[animal2Id] = dataRecente;
+
+        var resultado = await _service.ListarMeusPacientesPorPropriedadeAsync(_veterinarioId);
+
+        Assert.That(resultado.IsSuccess, Is.True);
+        Assert.That(resultado.Value.Count, Is.EqualTo(2));
+
+        // Ordenação alfabética por nome de exibição da propriedade: "Fazenda Boa Vista" antes de "Haras Alvorada".
+        var fazenda = resultado.Value[0];
+        Assert.That(fazenda.ProprietarioId, Is.EqualTo(_proprietarioId));
+        Assert.That(fazenda.NomePropriedade, Is.EqualTo("Fazenda Boa Vista"));
+        Assert.That(fazenda.Cidade, Is.EqualTo("Uberaba"));
+        Assert.That(fazenda.Estado, Is.EqualTo("MG"));
+        Assert.That(fazenda.TotalAnimais, Is.EqualTo(2));
+        Assert.That(fazenda.TotalVacinasVencidas, Is.EqualTo(2));
+        Assert.That(fazenda.TotalVacinasProximas, Is.EqualTo(2));
+        Assert.That(fazenda.TotalPendenciasSanitarias, Is.EqualTo(4));
+        Assert.That(fazenda.UltimoAtendimentoUtc, Is.EqualTo(dataRecente));
+        Assert.That(fazenda.Animais.Select(a => a.NomeAnimal), Is.EqualTo(new[] { "Estrela", "Relâmpago" }));
+
+        var haras = resultado.Value[1];
+        Assert.That(haras.ProprietarioId, Is.EqualTo(_outroProprietarioId));
+        Assert.That(haras.NomePropriedade, Is.EqualTo("Haras Alvorada"));
+        Assert.That(haras.TotalAnimais, Is.EqualTo(1));
+        Assert.That(haras.TotalPendenciasSanitarias, Is.EqualTo(0));
+        Assert.That(haras.UltimoAtendimentoUtc, Is.Null);
+    }
+
+    /// <summary>
+    /// Garante retorno de lista vazia quando o veterinário não possui acessos ativos.
+    /// </summary>
+    [Test]
+    public async Task ListarMeusPacientesPorPropriedadeAsync_SemAcessosAtivos_DeveRetornarListaVazia()
+    {
+        var resultado = await _service.ListarMeusPacientesPorPropriedadeAsync(_veterinarioId);
+
+        Assert.That(resultado.IsSuccess, Is.True);
+        Assert.That(resultado.Value, Is.Empty);
+    }
+
+    private sealed class StubVacinacaoModuleApi : IVacinacaoModuleApi
+    {
+        public Dictionary<Guid, ResumoSanitarioAnimalDto> Resumos { get; } = [];
+
+        public Task<Result<IReadOnlyDictionary<Guid, ResumoSanitarioAnimalDto>>> ObterResumosSanitariosAnimaisAsync(
+            IReadOnlyCollection<Guid> animalIds,
+            CancellationToken cancellationToken = default)
+        {
+            IReadOnlyDictionary<Guid, ResumoSanitarioAnimalDto> dict = Resumos
+                .Where(kv => animalIds.Contains(kv.Key))
+                .ToDictionary(kv => kv.Key, kv => kv.Value);
+            return Task.FromResult(Result.Success(dict));
+        }
+
+        public Task<Result<IReadOnlyList<VetApp.Shared.Contracts.Vacinacao.CarenciaAtivaDto>>> ObterCarenciasAtivasAsync(
+            Guid animalId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success<IReadOnlyList<VetApp.Shared.Contracts.Vacinacao.CarenciaAtivaDto>>([]));
+
+        public Task<Result<IReadOnlyDictionary<Guid, VetApp.Shared.Contracts.Vacinacao.ResumoCarenciasAnimalDto>>> ObterResumosCarenciasAnimaisAsync(
+            IReadOnlyCollection<Guid> animalIds,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success<IReadOnlyDictionary<Guid, VetApp.Shared.Contracts.Vacinacao.ResumoCarenciasAnimalDto>>(
+                new Dictionary<Guid, VetApp.Shared.Contracts.Vacinacao.ResumoCarenciasAnimalDto>()));
+
+        public Task<Result<IReadOnlyList<VetApp.Shared.Contracts.Vacinacao.RegistroVacinaDto>>> RegistrarEmLoteAsync(
+            IReadOnlyCollection<Guid> animalIds,
+            Guid registradoPorUserId,
+            VetApp.Shared.Contracts.Vacinacao.CriarRegistroVacinaRequest request,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success<IReadOnlyList<VetApp.Shared.Contracts.Vacinacao.RegistroVacinaDto>>([]));
+
+        public Task<Result<IReadOnlyList<VetApp.Shared.Contracts.Vacinacao.RegistroVacinaDto>>> ListarVacinasVigentesAsync(
+            Guid animalId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success<IReadOnlyList<VetApp.Shared.Contracts.Vacinacao.RegistroVacinaDto>>([]));
+    }
+
+    private sealed class StubAtendimentoClinicoModuleApi : IAtendimentoClinicoModuleApi
+    {
+        public Dictionary<Guid, DateTime> UltimosAtendimentos { get; } = [];
+
+        public Task<Result<IReadOnlyDictionary<Guid, DateTime>>> ObterUltimosAtendimentosPorAnimaisAsync(
+            IReadOnlyCollection<Guid> animalIds,
+            CancellationToken cancellationToken = default)
+        {
+            IReadOnlyDictionary<Guid, DateTime> dict = UltimosAtendimentos
+                .Where(kv => animalIds.Contains(kv.Key))
+                .ToDictionary(kv => kv.Key, kv => kv.Value);
+            return Task.FromResult(Result.Success(dict));
+        }
+
+        public Task<Result<AtendimentoResumoModuloDto>> ObterResumoAtendimentoAsync(
+            Guid atendimentoId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Failure<AtendimentoResumoModuloDto>(Error.NotFound("AtendimentoClinico.NaoEncontrado", "Não encontrado.")));
     }
 
     private sealed class MutableTimeProvider(DateTimeOffset initialUtcNow) : TimeProvider

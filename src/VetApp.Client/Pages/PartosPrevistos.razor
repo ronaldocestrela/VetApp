@@ -1,0 +1,111 @@
+@page "/reproducao/partos-previstos"
+@attribute [Authorize(Roles = $"{VetAppRoles.Proprietario},{VetAppRoles.Veterinario}")]
+@inject IReproducaoApiClient ReproducaoApiClient
+@inject NavigationManager NavigationManager
+@inject NotificationService NotificationService
+
+<PageTitle>Partos Previstos — VetPorte</PageTitle>
+
+<div class="vet-page-stack">
+    <div class="vet-page-header">
+        <div>
+            <h1 class="vet-page-title">Agenda de Partos Previstos</h1>
+            <p class="vet-page-subtitle" style="margin: 0;">Acompanhamento de gestações ativas e previsões de nascimento no rebanho.</p>
+        </div>
+
+        <RadzenDropDown @bind-Value="_diasHorizonte"
+                        Data="@_horizontes"
+                        TextProperty="Rotulo"
+                        ValueProperty="Valor"
+                        Change="@(_ => CarregarAsync())"
+                        Style="min-width: 190px;" />
+    </div>
+
+    <RadzenCard>
+        @if (_carregando)
+        {
+            <RadzenStack AlignItems="AlignItems.Center" class="rz-p-4">
+                <RadzenProgressBarCircular ShowValue="false" Mode="ProgressBarMode.Indeterminate" />
+            </RadzenStack>
+        }
+        else if (_partos.Count == 0)
+        {
+            <p style="margin: 0; color: var(--vet-on-surface-variant);">
+                Nenhum parto previsto encontrado para o horizonte selecionado.
+            </p>
+        }
+        else
+        {
+            <RadzenDataGrid Data="@_partos" TItem="PartoPrevistoDto" AllowPaging="false">
+                <Columns>
+                    <RadzenDataGridColumn TItem="PartoPrevistoDto" Property="NomeFemea" Title="Fêmea" />
+                    <RadzenDataGridColumn TItem="PartoPrevistoDto" Property="Especie" Title="Espécie" />
+                    <RadzenDataGridColumn TItem="PartoPrevistoDto" Property="NomeReprodutor" Title="Reprodutor / Sêmen" />
+                    <RadzenDataGridColumn TItem="PartoPrevistoDto" Title="Previsão de Parto">
+                        <Template Context="p">@p.DataPrevistaParto.ToString("dd/MM/yyyy")</Template>
+                    </RadzenDataGridColumn>
+                    <RadzenDataGridColumn TItem="PartoPrevistoDto" Title="Status">
+                        <Template Context="p">
+                            @if (p.DiasParaParto < 0)
+                            {
+                                <span class="vet-pill vet-pill-danger">Atraso (@Math.Abs(p.DiasParaParto) d)</span>
+                            }
+                            else if (p.DiasParaParto <= 15)
+                            {
+                                <span class="vet-pill vet-pill-warning">Em @p.DiasParaParto d</span>
+                            }
+                            else
+                            {
+                                <span class="vet-pill vet-pill-info">Em @p.DiasParaParto d</span>
+                            }
+                        </Template>
+                    </RadzenDataGridColumn>
+                    <RadzenDataGridColumn TItem="PartoPrevistoDto" Title="Ação" Width="130px">
+                        <Template Context="p">
+                            <RadzenButton Text="Abrir" Size="ButtonSize.Small" ButtonStyle="ButtonStyle.Light"
+                                          Click="@(() => NavigationManager.NavigateTo($"/animais/{p.AnimalFemeaId}/reproducao"))" />
+                        </Template>
+                    </RadzenDataGridColumn>
+                </Columns>
+            </RadzenDataGrid>
+        }
+    </RadzenCard>
+</div>
+
+@code {
+    private List<PartoPrevistoDto> _partos = [];
+    private int? _diasHorizonte = 90;
+    private bool _carregando = true;
+
+    private readonly List<OpcaoHorizonte> _horizontes =
+    [
+        new("Próximos 30 dias", 30),
+        new("Próximos 60 dias", 60),
+        new("Próximos 90 dias", 90),
+        new("Todos os partos previstos", null)
+    ];
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        await CarregarAsync();
+    }
+
+    private async Task CarregarAsync()
+    {
+        _carregando = true;
+        var res = await ReproducaoApiClient.ListarPartosPrevistosAsync(_diasHorizonte);
+        if (res.IsSuccess)
+        {
+            _partos = res.Value.ToList();
+        }
+        else
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Erro ao carregar partos previstos", res.Error.Message);
+        }
+
+        _carregando = false;
+    }
+
+    private sealed record OpcaoHorizonte(string Rotulo, int? Valor);
+}

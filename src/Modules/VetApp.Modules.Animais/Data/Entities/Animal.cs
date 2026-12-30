@@ -63,6 +63,71 @@ public sealed class Animal
     public string? AmbienteVive { get; set; }
 
     /// <summary>
+    /// Identificador opcional do pai cadastrado no sistema (FK auto-referenciada).
+    /// </summary>
+    public Guid? PaiId { get; set; }
+
+    /// <summary>
+    /// Identificador opcional da mãe cadastrada no sistema (FK auto-referenciada).
+    /// </summary>
+    public Guid? MaeId { get; set; }
+
+    /// <summary>
+    /// Nome do pai externo quando não cadastrado no sistema (opcional, máximo de 120 caracteres).
+    /// </summary>
+    public string? NomePaiExterno { get; set; }
+
+    /// <summary>
+    /// Nome da mãe externa quando não cadastrada no sistema (opcional, máximo de 120 caracteres).
+    /// </summary>
+    public string? NomeMaeExterno { get; set; }
+
+    /// <summary>
+    /// Linhagem genética ou registro de sangue do animal (opcional, máximo de 150 caracteres).
+    /// </summary>
+    public string? LinhagemGenetica { get; set; }
+
+    /// <summary>
+    /// Peso ao nascimento em quilogramas (opcional).
+    /// </summary>
+    public decimal? PesoNascimentoKg { get; set; }
+
+    /// <summary>
+    /// Data de nascimento do animal (opcional).
+    /// </summary>
+    public DateOnly? DataNascimento { get; set; }
+
+    /// <summary>
+    /// Peso à desmama em quilogramas (opcional).
+    /// </summary>
+    public decimal? PesoDesmamaKg { get; set; }
+
+    /// <summary>
+    /// Data da desmama do animal (opcional).
+    /// </summary>
+    public DateOnly? DataDesmama { get; set; }
+
+    /// <summary>
+    /// Navegação opcional para o registro do pai.
+    /// </summary>
+    public Animal? Pai { get; set; }
+
+    /// <summary>
+    /// Navegação opcional para o registro da mãe.
+    /// </summary>
+    public Animal? Mae { get; set; }
+
+    /// <summary>
+    /// Coleção de identificadores físicos vinculados ao animal.
+    /// </summary>
+    public ICollection<IdentificadorAnimal> Identificadores { get; set; } = [];
+
+    /// <summary>
+    /// Coleção de documentos sanitários oficiais anexados ao animal.
+    /// </summary>
+    public ICollection<DocumentoSanitarioOficial> DocumentosOficiais { get; set; } = [];
+
+    /// <summary>
     /// Indica se o registro do animal está ativo (suporte a soft delete).
     /// </summary>
     public bool Ativo { get; set; } = true;

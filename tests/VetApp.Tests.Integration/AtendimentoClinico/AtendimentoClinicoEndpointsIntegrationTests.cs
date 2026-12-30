@@ -148,6 +148,67 @@ public sealed class AtendimentoClinicoEndpointsIntegrationTests
         Assert.Equal(HttpStatusCode.Forbidden, vetAposRevogacaoPdf.StatusCode);
     }
 
+    /// <summary>
+    /// Valida ponta a ponta a classificação automática de funções vitais por espécie (Bovino),
+    /// preservação de sobrescrita manual e persistência de <see cref="SistemaCorporal.Reprodutor"/>.
+    /// </summary>
+    [Fact]
+    public async Task CriarAtendimento_DeveClassificarVitaisAutomaticamentePreservarManualEPersistirReprodutor()
+    {
+        await using var factory = new VetAppWebApplicationFactory();
+        using var clientProp = factory.CreateClient();
+        using var clientVet = factory.CreateClient();
+
+        var authProp = await RegistrarProprietarioAsync(clientProp, "prop.vitais@vetapp.com", "Maria Fazenda");
+        clientProp.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", authProp.AccessToken);
+
+        var authVet = await RegistrarVeterinarioAsync(clientVet, "vet.vitais@vetapp.com", "Dr. Lucas Vet", "54321", "MG");
+        clientVet.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", authVet.AccessToken);
+
+        var animalResp = await clientProp.PostAsJsonAsync("/api/v1/animais", new CriarAnimalRequest(
+            Nome: "Mimosa",
+            Especie: EspecieAnimal.Bovino,
+            Raca: "Holandesa",
+            IdadeMeses: 48,
+            TamanhoCm: 145m,
+            PesoKg: 520m,
+            Alimentacao: "Silagem",
+            AmbienteVive: "Estábulo"));
+        Assert.Equal(HttpStatusCode.Created, animalResp.StatusCode);
+        var animal = (await animalResp.Content.ReadFromJsonAsync<AnimalDto>())!;
+
+        var conviteResp = await clientProp.PostAsJsonAsync("/api/v1/acessos/convites", new GerarConviteAcessoRequest(animal.Id));
+        var convite = (await conviteResp.Content.ReadFromJsonAsync<ConviteAcessoDto>())!;
+        var resgateResp = await clientVet.PostAsJsonAsync("/api/v1/acessos/resgatar", new ResgatarConviteAcessoRequest(convite.CodigoAcesso));
+        Assert.Equal(HttpStatusCode.Created, resgateResp.StatusCode);
+
+        // Bovino: FC 92 -> Taquicardia (auto); FR 20 -> Normopneia (auto); Temp 38.5 -> manual Hipertermia (preservada).
+        var request = CriarRequestFichaCompleta(animal.Id) with
+        {
+            FrequenciaCardiacaBpm = 92,
+            ClassificacaoFC = null,
+            FrequenciaRespiratoriaMpm = 20,
+            ClassificacaoFR = null,
+            TemperaturaCelsius = 38.5m,
+            ClassificacaoTemp = ClassificacaoTemperatura.Hipertermia,
+            ExamesSistemas =
+            [
+                new ExameSistemaRequest(SistemaCorporal.GenitoUrinario, "Normal", null, null, null),
+                new ExameSistemaRequest(SistemaCorporal.Reprodutor, "Exame ginecológico sem alterações", null, "Útero simétrico", null)
+            ]
+        };
+
+        var criacaoResp = await clientVet.PostAsJsonAsync("/api/v1/atendimentos", request);
+        Assert.Equal(HttpStatusCode.Created, criacaoResp.StatusCode);
+        var ficha = (await criacaoResp.Content.ReadFromJsonAsync<AtendimentoClinicoDetalheDto>())!;
+
+        Assert.Equal(ClassificacaoFrequenciaCardiaca.Taquicardia, ficha.ClassificacaoFC);
+        Assert.Equal(ClassificacaoFrequenciaRespiratoria.Normopneia, ficha.ClassificacaoFR);
+        Assert.Equal(ClassificacaoTemperatura.Hipertermia, ficha.ClassificacaoTemp);
+        Assert.Contains(ficha.ExamesSistemas, e => e.Sistema == SistemaCorporal.Reprodutor);
+        Assert.Contains(ficha.ExamesSistemas, e => e.Sistema == SistemaCorporal.GenitoUrinario);
+    }
+
     private static CriarAtendimentoClinicoRequest CriarRequestFichaCompleta(Guid animalId) => new(
         AnimalId: animalId,
         DataAtendimentoUtc: null,

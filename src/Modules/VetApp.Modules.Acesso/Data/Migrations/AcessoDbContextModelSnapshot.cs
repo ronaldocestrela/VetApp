@@ -41,6 +41,11 @@ namespace VetApp.Modules.Acesso.Data.Migrations
                     b.Property<DateTime?>("DataRevogacaoUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<int>("NivelPermissao")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(2);
+
                     b.Property<Guid>("ProprietarioId")
                         .HasColumnType("uniqueidentifier");
 
@@ -84,6 +89,11 @@ namespace VetApp.Modules.Acesso.Data.Migrations
                     b.Property<DateTime>("ExpiraEmUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<int>("NivelPermissao")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(2);
+
                     b.Property<Guid>("ProprietarioId")
                         .HasColumnType("uniqueidentifier");
 
@@ -100,6 +110,48 @@ namespace VetApp.Modules.Acesso.Data.Migrations
                         .HasDatabaseName("IX_ConvitesAcesso_AnimalId_Utilizado_ExpiraEmUtc");
 
                     b.ToTable("ConvitesAcesso", "acesso");
+                });
+
+            modelBuilder.Entity("VetApp.Modules.Acesso.Data.Entities.SolicitacaoAcesso", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("AnimalId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("DataDecisaoUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("DataSolicitacaoUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("NivelSolicitado")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(2);
+
+                    b.Property<Guid>("ProprietarioId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Status")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
+                    b.Property<Guid>("VeterinarioId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProprietarioId", "Status", "DataSolicitacaoUtc")
+                        .HasDatabaseName("IX_SolicitacoesAcesso_ProprietarioId_Status_DataSolicitacaoUtc");
+
+                    b.HasIndex("VeterinarioId", "ProprietarioId", "AnimalId", "Status")
+                        .HasDatabaseName("IX_SolicitacoesAcesso_VeterinarioId_ProprietarioId_AnimalId_Status");
+
+                    b.ToTable("SolicitacoesAcesso", "acesso");
                 });
 #pragma warning restore 612, 618
         }

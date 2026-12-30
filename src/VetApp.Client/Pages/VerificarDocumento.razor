@@ -1,0 +1,118 @@
+@page "/verificar/{Codigo}"
+@layout AuthLayout
+@attribute [AllowAnonymous]
+@inject DocumentoClinicoApiClient DocumentoClinicoApiClient
+
+<PageTitle>Verificação de Documento — VetPorte</PageTitle>
+
+<RadzenStack Gap="1rem" Style="max-width: 560px; margin: 0 auto;">
+    <RadzenStack Gap="0.2rem" AlignItems="AlignItems.Center" Style="text-align: center;">
+        <RadzenText TextStyle="TextStyle.H4" TagName="TagName.H1" class="rz-mb-0">
+            Verificação de Autenticidade
+        </RadzenText>
+        <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">
+            Consulta pública de documentos clínicos emitidos pelo VetPorte
+        </RadzenText>
+    </RadzenStack>
+
+    @if (_carregando)
+    {
+        <RadzenStack AlignItems="AlignItems.Center" class="rz-p-4">
+            <RadzenProgressBarCircular ShowValue="false" Mode="ProgressBarMode.Indeterminate" />
+        </RadzenStack>
+    }
+    else if (_resultado is not null && _resultado.Valido)
+    {
+        <RadzenAlert AlertStyle="AlertStyle.Success" Variant="Variant.Flat" Shade="Shade.Lighter" AllowClose="false">
+            <strong>Documento autêntico confirmado!</strong> Este registro foi emitido oficialmente no sistema VetPorte.
+        </RadzenAlert>
+
+        <RadzenCard>
+            <RadzenStack Gap="0.65rem">
+                <RadzenRow>
+                    <RadzenColumn Size="12" SizeSM="6">
+                        <RadzenText TextStyle="TextStyle.Caption" class="rz-mb-0">Código de Verificação</RadzenText>
+                        <RadzenText TextStyle="TextStyle.Body1" class="rz-mb-0"><strong>@_resultado.CodigoVerificacao</strong></RadzenText>
+                    </RadzenColumn>
+                    <RadzenColumn Size="12" SizeSM="6">
+                        <RadzenText TextStyle="TextStyle.Caption" class="rz-mb-0">Tipo de Documento</RadzenText>
+                        <RadzenText TextStyle="TextStyle.Body1" class="rz-mb-0"><strong>@ObterRotuloTipo(_resultado.Tipo)</strong></RadzenText>
+                    </RadzenColumn>
+                </RadzenRow>
+
+                <RadzenRow>
+                    <RadzenColumn Size="12" SizeSM="6">
+                        <RadzenText TextStyle="TextStyle.Caption" class="rz-mb-0">Médico Veterinário</RadzenText>
+                        <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">
+                            <strong>@_resultado.NomeVeterinario</strong>
+                            @if (!string.IsNullOrWhiteSpace(_resultado.CrmvVeterinario))
+                            {
+                                <span> · CRMV @_resultado.CrmvVeterinario/@_resultado.UfCrmvVeterinario</span>
+                            }
+                        </RadzenText>
+                    </RadzenColumn>
+                    <RadzenColumn Size="12" SizeSM="6">
+                        <RadzenText TextStyle="TextStyle.Caption" class="rz-mb-0">Data/Hora de Emissão (UTC)</RadzenText>
+                        <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">
+                            @_resultado.DataEmissaoUtc.ToUniversalTime().ToString("dd/MM/yyyy 'às' HH:mm 'UTC'")
+                        </RadzenText>
+                    </RadzenColumn>
+                </RadzenRow>
+
+                <RadzenRow>
+                    <RadzenColumn Size="12">
+                        <RadzenText TextStyle="TextStyle.Caption" class="rz-mb-0">Paciente</RadzenText>
+                        <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">
+                            @_resultado.NomeAnimal (@_resultado.EspecieAnimal)
+                        </RadzenText>
+                    </RadzenColumn>
+                </RadzenRow>
+            </RadzenStack>
+        </RadzenCard>
+    }
+    else
+    {
+        <RadzenAlert AlertStyle="AlertStyle.Danger" Variant="Variant.Flat" Shade="Shade.Lighter" AllowClose="false">
+            <strong>Código não encontrado.</strong> @(_mensagemErro ?? "Verifique se o código digitado ou o QR Code está correto.")
+        </RadzenAlert>
+    }
+</RadzenStack>
+
+@code {
+    /// <summary>
+    /// Código curto de verificação extraído da URL <c>/verificar/{Codigo}</c>.
+    /// </summary>
+    [Parameter]
+    public string Codigo { get; set; } = string.Empty;
+
+    private bool _carregando = true;
+    private VerificacaoDocumentoPublicoDto? _resultado;
+    private string? _mensagemErro;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _carregando = true;
+        _resultado = null;
+        _mensagemErro = null;
+
+        var response = await DocumentoClinicoApiClient.VerificarPorCodigoAsync(Codigo);
+        if (response.IsSuccess)
+        {
+            _resultado = response.Value;
+        }
+        else
+        {
+            _mensagemErro = response.Error.Message;
+        }
+
+        _carregando = false;
+    }
+
+    private static string ObterRotuloTipo(TipoDocumentoClinico tipo) => tipo switch
+    {
+        TipoDocumentoClinico.Receita => "Receituário Veterinário",
+        TipoDocumentoClinico.Laudo => "Laudo Clínico Veterinário",
+        TipoDocumentoClinico.Atestado => "Atestado Veterinário",
+        _ => tipo.ToString()
+    };
+}

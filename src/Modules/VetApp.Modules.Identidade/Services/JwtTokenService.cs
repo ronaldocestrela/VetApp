@@ -36,8 +36,15 @@ public sealed class JwtTokenService : IJwtTokenService
             new(JwtRegisteredClaimNames.Email, userData.Email),
             new("name", userData.NomeCompleto),
             new("role", userData.Role),
+            new("plan_status", userData.StatusPlano.ToString()),
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
         };
+
+        if (userData.DataFimTrialUtc.HasValue)
+        {
+            var trialFimUtc = DateTime.SpecifyKind(userData.DataFimTrialUtc.Value, DateTimeKind.Utc);
+            claims.Add(new Claim("trial_ends_at", trialFimUtc.ToString("O")));
+        }
 
         if (!string.IsNullOrWhiteSpace(userData.Crmv))
         {

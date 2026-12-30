@@ -1,0 +1,243 @@
+@page "/acessos/solicitacoes"
+@attribute [Authorize(Roles = VetAppRoles.Proprietario)]
+@inject AuthApiClient AuthApiClient
+@inject AcessoApiClient AcessoApiClient
+@inject AnimaisApiClient AnimaisApiClient
+@inject NavigationManager NavigationManager
+@inject NotificationService NotificationService
+
+<PageTitle>Solicitações de Acesso — VetPorte</PageTitle>
+
+<RadzenStack Gap="1rem">
+    <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.5rem" Wrap="FlexWrap.Wrap">
+        <RadzenButton Icon="arrow_back"
+                      ButtonStyle="ButtonStyle.Light"
+                      Size="ButtonSize.Small"
+                      Click="@(() => NavigationManager.NavigateTo("/meus-animais"))" />
+        <RadzenText TextStyle="TextStyle.H4" TagName="TagName.H1" class="rz-mb-0">
+            Solicitações de Acesso
+        </RadzenText>
+    </RadzenStack>
+
+    @if (_perfil is not null && !string.IsNullOrWhiteSpace(_perfil.Email))
+    {
+        <RadzenCard>
+            <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap" Gap="1rem">
+                <QrCodeSvg Valor="@($"vetapp:produtor:{_perfil.Email}")" TamanhoPx="140" />
+
+                <RadzenStack Gap="0.25rem">
+                    <RadzenText TextStyle="TextStyle.H6" class="rz-mb-0">Seu QR Code Presencial de Produtor</RadzenText>
+                    <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-0">
+                        Mostre este QR Code ao médico veterinário no curral para que ele envie uma solicitação rápida de acesso. Você escolhe quais animais e qual nível de permissão liberar.
+                    </RadzenText>
+                    <RadzenText TextStyle="TextStyle.Caption" class="rz-mb-0">
+                        Identificador: @_perfil.Email@(!string.IsNullOrWhiteSpace(_perfil.Telefone) ? $" · {_perfil.Telefone}" : string.Empty)
+                    </RadzenText>
+                </RadzenStack>
+            </RadzenStack>
+        </RadzenCard>
+    }
+
+    @if (_carregando)
+    {
+        <RadzenStack AlignItems="AlignItems.Center" class="rz-p-4">
+            <RadzenProgressBarCircular ShowValue="false" Mode="ProgressBarMode.Indeterminate" />
+        </RadzenStack>
+    }
+    else if (_solicitacoes.Count == 0)
+    {
+        <RadzenCard>
+            <RadzenText TextStyle="TextStyle.Body1" class="rz-mb-0">
+                Nenhuma solicitação de acesso pendente no momento.
+            </RadzenText>
+        </RadzenCard>
+    }
+    else
+    {
+        @foreach (var sol in _solicitacoes)
+        {
+            var estado = ObterEstado(sol);
+            <RadzenCard>
+                <RadzenStack Gap="0.75rem">
+                    <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" AlignItems="AlignItems.Start" Wrap="FlexWrap.Wrap" Gap="0.5rem">
+                        <RadzenStack Gap="0.15rem">
+                            <RadzenText TextStyle="TextStyle.H6" class="rz-mb-0">@sol.NomeVeterinario</RadzenText>
+                            <RadzenText TextStyle="TextStyle.Caption" class="rz-mb-0">
+                                @sol.EmailVeterinario@(!string.IsNullOrWhiteSpace(sol.Crmv) ? $" · CRMV {sol.Crmv}/{sol.UfCrmv}" : string.Empty)
+                                · Solicitado em @sol.DataSolicitacaoUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")
+                            </RadzenText>
+                        </RadzenStack>
+
+                        <RadzenBadge BadgeStyle="BadgeStyle.Info"
+                                     Text="@(sol.AnimalId.HasValue ? $"Animal: {sol.NomeAnimal ?? "Específico"}" : "Propriedade (escolha os animais)")" />
+                    </RadzenStack>
+
+                    <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap" Gap="0.75rem">
+                        <RadzenStack Gap="0.2rem">
+                            <RadzenLabel Text="Nível de permissão na aprovação" />
+                            <RadzenDropDown TValue="NivelPermissaoAcesso"
+                                            Data="@OpcoesNivel"
+                                            TextProperty="Label"
+                                            ValueProperty="Value"
+                                            @bind-Value="estado.NivelAprovado"
+                                            Style="min-width: 190px;" />
+                        </RadzenStack>
+
+                        @if (!sol.AnimalId.HasValue)
+                        {
+                            <RadzenStack Gap="0.2rem" Style="flex: 1; min-width: 240px;">
+                                <RadzenCheckBox TValue="bool" Name="@($"todos-{sol.Id}")" @bind-Value="estado.LiberarTodos" />
+                                <RadzenLabel Text="Liberar todos os meus animais ativos" Component="@($"todos-{sol.Id}")" />
+
+                                @if (!estado.LiberarTodos)
+                                {
+                                    <RadzenDropDown TValue="IEnumerable<Guid>"
+                                                    Data="@_meusAnimais"
+                                                    TextProperty="Nome"
+                                                    ValueProperty="Id"
+                                                    Multiple="true"
+                                                    AllowClear="true"
+                                                    Placeholder="Selecione os animais para liberar..."
+                                                    @bind-Value="estado.AnimaisSelecionados"
+                                                    Style="width: 100%;" />
+                                }
+                            </RadzenStack>
+                        }
+                    </RadzenStack>
+
+                    <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem" Wrap="FlexWrap.Wrap">
+                        <RadzenButton Text="Aprovar Acesso"
+                                      Icon="check_circle"
+                                      ButtonStyle="ButtonStyle.Primary"
+                                      IsBusy="@(_processandoId == sol.Id)"
+                                      Click="@(() => AprovarAsync(sol, estado))" />
+
+                        <RadzenButton Text="Recusar"
+                                      Icon="cancel"
+                                      ButtonStyle="ButtonStyle.Danger"
+                                      Variant="Variant.Outlined"
+                                      IsBusy="@(_processandoId == sol.Id)"
+                                      Click="@(() => RecusarAsync(sol))" />
+                    </RadzenStack>
+                </RadzenStack>
+            </RadzenCard>
+        }
+    }
+</RadzenStack>
+
+@code {
+    private static readonly NivelOpcao[] OpcoesNivel =
+    [
+        new(NivelPermissaoAcesso.EdicaoTotal, "Edição Total"),
+        new(NivelPermissaoAcesso.SomenteLeitura, "Somente Leitura")
+    ];
+
+    private UsuarioMeDto? _perfil;
+    private List<SolicitacaoAcessoDto> _solicitacoes = [];
+    private List<AnimalDto> _meusAnimais = [];
+    private readonly Dictionary<Guid, EstadoAprovacao> _estados = [];
+    private bool _carregando = true;
+    private Guid? _processandoId;
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        await CarregarTudoAsync();
+    }
+
+    private async Task CarregarTudoAsync()
+    {
+        _carregando = true;
+
+        var perfilTask = AuthApiClient.ObterPerfilAtualAsync();
+        var solTask = AcessoApiClient.ListarSolicitacoesPendentesAsync();
+        var animaisTask = AnimaisApiClient.ListarAsync();
+
+        await Task.WhenAll(perfilTask, solTask, animaisTask);
+
+        if (perfilTask.Result.IsSuccess)
+        {
+            _perfil = perfilTask.Result.Value;
+        }
+
+        if (solTask.Result.IsSuccess)
+        {
+            _solicitacoes = solTask.Result.Value.ToList();
+        }
+        else
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Erro ao carregar solicitações", solTask.Result.Error.Message);
+        }
+
+        if (animaisTask.Result.IsSuccess)
+        {
+            _meusAnimais = animaisTask.Result.Value.ToList();
+        }
+
+        _carregando = false;
+    }
+
+    private EstadoAprovacao ObterEstado(SolicitacaoAcessoDto sol)
+    {
+        if (!_estados.TryGetValue(sol.Id, out var estado))
+        {
+            estado = new EstadoAprovacao { NivelAprovado = sol.NivelSolicitado };
+            _estados[sol.Id] = estado;
+        }
+
+        return estado;
+    }
+
+    private async Task AprovarAsync(SolicitacaoAcessoDto sol, EstadoAprovacao estado)
+    {
+        _processandoId = sol.Id;
+        var request = new AprovarSolicitacaoAcessoRequest(
+            AnimalIds: sol.AnimalId.HasValue || estado.LiberarTodos ? null : estado.AnimaisSelecionados.ToList(),
+            LiberarTodosAnimais: !sol.AnimalId.HasValue && estado.LiberarTodos,
+            NivelPermissaoAprovado: estado.NivelAprovado);
+
+        var result = await AcessoApiClient.AprovarSolicitacaoAsync(sol.Id, request);
+        if (result.IsSuccess)
+        {
+            NotificationService.Notify(
+                NotificationSeverity.Success,
+                "Solicitação aprovada",
+                $"{result.Value.Count} acesso(s) liberado(s) para {sol.NomeVeterinario}.");
+            _estados.Remove(sol.Id);
+            await CarregarTudoAsync();
+        }
+        else
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Não foi possível aprovar", result.Error.Message);
+        }
+
+        _processandoId = null;
+    }
+
+    private async Task RecusarAsync(SolicitacaoAcessoDto sol)
+    {
+        _processandoId = sol.Id;
+        var result = await AcessoApiClient.RecusarSolicitacaoAsync(sol.Id);
+        if (result.IsSuccess)
+        {
+            NotificationService.Notify(NotificationSeverity.Info, "Solicitação recusada", $"Solicitação de {sol.NomeVeterinario} foi recusada.");
+            _estados.Remove(sol.Id);
+            await CarregarTudoAsync();
+        }
+        else
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Erro ao recusar", result.Error.Message);
+        }
+
+        _processandoId = null;
+    }
+
+    private sealed record NivelOpcao(NivelPermissaoAcesso Value, string Label);
+
+    private sealed class EstadoAprovacao
+    {
+        public NivelPermissaoAcesso NivelAprovado { get; set; } = NivelPermissaoAcesso.EdicaoTotal;
+        public bool LiberarTodos { get; set; }
+        public IEnumerable<Guid> AnimaisSelecionados { get; set; } = [];
+    }
+}

@@ -17,14 +17,51 @@
                         <span class="material-symbols-outlined" style="font-size: 20px;" aria-hidden="true">pets</span>
                         <span>Meus Animais</span>
                     </NavLink>
+                    <NavLink class="vet-nav-link" href="financeiro">
+                        <span class="material-symbols-outlined" style="font-size: 20px;" aria-hidden="true">payments</span>
+                        <span>Financeiro</span>
+                    </NavLink>
                 </Authorized>
             </AuthorizeView>
 
             <AuthorizeView Roles="@VetAppRoles.Veterinario">
                 <Authorized>
+                    <NavLink class="vet-nav-link" href="propriedades">
+                        <span class="material-symbols-outlined" style="font-size: 20px;" aria-hidden="true">agriculture</span>
+                        <span>Propriedades</span>
+                    </NavLink>
                     <NavLink class="vet-nav-link" href="pacientes">
                         <span class="material-symbols-outlined" style="font-size: 20px;" aria-hidden="true">medical_services</span>
                         <span>Pacientes</span>
+                    </NavLink>
+                    <NavLink class="vet-nav-link" href="perfil">
+                        <span class="material-symbols-outlined" style="font-size: 20px;" aria-hidden="true">draw</span>
+                        <span>Meu Perfil</span>
+                    </NavLink>
+                </Authorized>
+            </AuthorizeView>
+
+            <AuthorizeView Roles="@($"{VetAppRoles.Proprietario},{VetAppRoles.Veterinario}")">
+                <Authorized>
+                    <NavLink class="vet-nav-link" href="agenda">
+                        <span class="material-symbols-outlined" style="font-size: 20px;" aria-hidden="true">event_note</span>
+                        <span>Agenda</span>
+                    </NavLink>
+                    <NavLink class="vet-nav-link" href="lotes">
+                        <span class="material-symbols-outlined" style="font-size: 20px;" aria-hidden="true">fence</span>
+                        <span>Lotes e Manejo</span>
+                    </NavLink>
+                    <NavLink class="vet-nav-link" href="reproducao/partos-previstos">
+                        <span class="material-symbols-outlined" style="font-size: 20px;" aria-hidden="true">pregnant_woman</span>
+                        <span>Partos Previstos</span>
+                    </NavLink>
+                    <NavLink class="vet-nav-link" href="calendario-sanitario">
+                        <span class="material-symbols-outlined" style="font-size: 20px;" aria-hidden="true">calendar_month</span>
+                        <span>Calendário Sanitário</span>
+                    </NavLink>
+                    <NavLink class="vet-nav-link" href="calculadora-dosagem">
+                        <span class="material-symbols-outlined" style="font-size: 20px;" aria-hidden="true">calculate</span>
+                        <span>Calculadora de Dosagem</span>
                     </NavLink>
                 </Authorized>
             </AuthorizeView>
