@@ -10,11 +10,15 @@ WORKDIR /src
 COPY Directory.Build.props ./
 COPY src/Directory.Build.props ./src/
 COPY src/VetApp.Shared/VetApp.Shared.csproj ./src/VetApp.Shared/
-COPY src/Modules/VetApp.Modules.Identidade/VetApp.Modules.Identidade.csproj ./src/Modules/VetApp.Modules.Identidade/
-COPY src/Modules/VetApp.Modules.Animais/VetApp.Modules.Animais.csproj ./src/Modules/VetApp.Modules.Animais/
-COPY src/Modules/VetApp.Modules.Vacinacao/VetApp.Modules.Vacinacao.csproj ./src/Modules/VetApp.Modules.Vacinacao/
 COPY src/Modules/VetApp.Modules.Acesso/VetApp.Modules.Acesso.csproj ./src/Modules/VetApp.Modules.Acesso/
+COPY src/Modules/VetApp.Modules.Agenda/VetApp.Modules.Agenda.csproj ./src/Modules/VetApp.Modules.Agenda/
+COPY src/Modules/VetApp.Modules.Animais/VetApp.Modules.Animais.csproj ./src/Modules/VetApp.Modules.Animais/
 COPY src/Modules/VetApp.Modules.AtendimentoClinico/VetApp.Modules.AtendimentoClinico.csproj ./src/Modules/VetApp.Modules.AtendimentoClinico/
+COPY src/Modules/VetApp.Modules.Financeiro/VetApp.Modules.Financeiro.csproj ./src/Modules/VetApp.Modules.Financeiro/
+COPY src/Modules/VetApp.Modules.Identidade/VetApp.Modules.Identidade.csproj ./src/Modules/VetApp.Modules.Identidade/
+COPY src/Modules/VetApp.Modules.Manejo/VetApp.Modules.Manejo.csproj ./src/Modules/VetApp.Modules.Manejo/
+COPY src/Modules/VetApp.Modules.Reproducao/VetApp.Modules.Reproducao.csproj ./src/Modules/VetApp.Modules.Reproducao/
+COPY src/Modules/VetApp.Modules.Vacinacao/VetApp.Modules.Vacinacao.csproj ./src/Modules/VetApp.Modules.Vacinacao/
 COPY src/VetApp.Api/VetApp.Api.csproj ./src/VetApp.Api/
 
 RUN dotnet restore src/VetApp.Api/VetApp.Api.csproj
