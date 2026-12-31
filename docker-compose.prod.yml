@@ -59,7 +59,7 @@ services:
     logging: *default-logging
 
   minio:
-    image: minio/minio:RELEASE.2025-02-28T09-55-16Z
+    image: coollabsio/minio:latest
     container_name: vetapp-minio-prod
     restart: always
     command: server /data --console-address ":9001"
@@ -74,7 +74,7 @@ services:
     security_opt:
       - no-new-privileges:true
     healthcheck:
-      test: [ "CMD-SHELL", "curl -fsS http://localhost:9000/minio/health/live || exit 1" ]
+      test: [ "CMD", "mc", "ready", "local" ]
       interval: 15s
       timeout: 5s
       retries: 5
